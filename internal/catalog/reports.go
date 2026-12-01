@@ -303,16 +303,15 @@ func reportMessage(store *Store, period reportPeriod, items []ReportItem, more b
 	}
 }
 
-// carryCoverageGap keeps an unreported gap for the next period: with send_empty false an empty period
-// sends nothing, but the next report with evidence must still say that coverage was incomplete.
-func carryCoverageGap(transaction *transaction, period reportPeriod, skipped bool) {
-	if skipped && period.CoverageGap {
-		transaction.state.Reports.CoverageGap = true
-	}
-}
-
-func (store *Store) finishReportPeriod(transaction *transaction, now time.Time) {
+// finishReportPeriod closes the period. A skipped one keeps an unreported gap for the next period: with
+// send_empty false an empty period sends nothing, but the next report with evidence must still say that
+// coverage was incomplete.
+func (store *Store) finishReportPeriod(transaction *transaction, now time.Time, skipped bool) {
 	state := &transaction.state.Reports
+	if skipped && state.Period.CoverageGap {
+		state.CoverageGap = true
+	}
+
 	state.Since = state.Period.Until
 	state.Through = state.Period.Through
 	state.Next = store.reportCalendar.Next(now).UnixNano()

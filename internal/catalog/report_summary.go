@@ -124,10 +124,7 @@ func (store *Store) nextSummary(ctx context.Context, transaction *transaction, n
 		transaction.put([]byte(reportDraftKey), draft)
 	}
 
-	closed := *period
-
-	store.finishReportPeriod(transaction, now)
-	carryCoverageGap(transaction, closed, draft == nil)
+	store.finishReportPeriod(transaction, now, draft == nil)
 
 	return draft, transaction.commit()
 }

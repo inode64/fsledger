@@ -105,8 +105,7 @@ func (store *Store) nextDetailedReport(
 
 	transaction.state.Reports.Period.Part++
 	if !more {
-		store.finishReportPeriod(transaction, now)
-		carryCoverageGap(transaction, period, draft == nil)
+		store.finishReportPeriod(transaction, now, draft == nil)
 	}
 
 	return draft, transaction.commit()
