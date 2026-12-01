@@ -430,6 +430,8 @@ func TestRunCountsBytesOfSharedFilesOnly(t *testing.T) {
 
 	summary, err := runOnce(t, records, []string{root}, func(_ int, value *unix.FileDedupeRange) error {
 		value.Info[0].Status = unix.FILE_DEDUPE_RANGE_SAME
+
+		value.Info[0].Bytes_deduped = value.Src_length
 		if value.Src_offset > 0 {
 			value.Info[0].Status = unix.FILE_DEDUPE_RANGE_DIFFERS
 		}

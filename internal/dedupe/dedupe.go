@@ -295,10 +295,10 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 	active := targets
 	size := source.record.Size
 
-	for offset := int64(0); offset < size && len(active) > 0; offset += chunkBytes {
+	for offset := int64(0); offset < size && len(active) > 0; {
 		length := min(chunkBytes, size-offset)
 
-		statuses, whole, err := work.ask(ctx, source, active, offset, length)
+		statuses, whole, shared, err := work.ask(ctx, source, active, offset, length)
 		if err != nil {
 			return leftover, err
 		}
@@ -318,7 +318,7 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 
 			switch {
 			case status == nil:
-				target.shared += length
+				target.shared += shared
 
 				remaining = append(remaining, target)
 			case elsewhere(source, target, status, whole):
@@ -329,6 +329,9 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 		}
 
 		active = remaining
+		// A filesystem may shorten successful ranges. Advance only through the prefix every
+		// remaining target confirmed; repeating another target's longer prefix is harmless.
+		offset += shared
 	}
 
 	for _, target := range active {
@@ -341,10 +344,11 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 }
 
 // ask requests one chunk for every active target and returns each target's outcome, and whether the
-// kernel refused the request as a whole, whose error is then every target's outcome.
+// kernel refused the request as a whole, whose error is then every target's outcome. Shared is the
+// common completed prefix of the successful destinations, never just the requested length.
 func (work *pass) ask(
 	ctx context.Context, source *member, active []*member, offset, length int64,
-) ([]error, bool, error) {
+) ([]error, bool, int64, error) {
 	var request unix.FileDedupeRange
 
 	request.Src_offset, request.Src_length = unsigned(offset), unsigned(length)
@@ -359,18 +363,25 @@ func (work *pass) ask(
 		return fault.Wrap("deduplicate", work.ioctl(int(source.file.Fd()), &request))
 	})
 	if ctx.Err() != nil {
-		return nil, false, fault.Wrap("deduplication cancelled", ctx.Err())
+		return nil, false, 0, fault.Wrap("deduplication cancelled", ctx.Err())
 	}
+
+	shared := length
 
 	statuses := make([]error, len(active))
 	for index := range active {
 		statuses[index] = err
 		if err == nil {
-			statuses[index] = rangeStatus(request.Info[index].Status)
+			var completed int64
+
+			completed, statuses[index] = rangeStatus(request.Info[index], length)
+			if statuses[index] == nil {
+				shared = min(shared, completed)
+			}
 		}
 	}
 
-	return statuses, err != nil, nil
+	return statuses, err != nil, shared, nil
 }
 
 // sourceAtFault counts the source, once, when the request failed because of it: it changed since it was
@@ -416,15 +427,19 @@ func (work *pass) refusedTarget(target *member, err error) {
 // errDiffers reports bytes that differ although sizes and hashes matched: a changed file or a collision.
 var errDiffers = errors.New("contents differ")
 
-func rangeStatus(status int32) error {
-	switch status {
+func rangeStatus(info unix.FileDedupeRangeInfo, length int64) (int64, error) {
+	switch info.Status {
 	case unix.FILE_DEDUPE_RANGE_SAME:
-		return nil
+		if info.Bytes_deduped == 0 || info.Bytes_deduped > chunkBytes || info.Bytes_deduped > unsigned(length) {
+			return 0, fault.New("invalid deduplication progress")
+		}
+
+		return int64(info.Bytes_deduped), nil
 	case unix.FILE_DEDUPE_RANGE_DIFFERS:
-		return errDiffers
+		return 0, errDiffers
 	default:
 		// The kernel reports a destination's failure as a negated errno.
-		return fault.Wrap("deduplicate destination", unix.Errno(-status)) //nolint:gosec // -status is an errno.
+		return 0, fault.Wrap("deduplicate destination", unix.Errno(-info.Status)) //nolint:gosec // -status is an errno.
 	}
 }
 
