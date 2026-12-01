@@ -357,8 +357,9 @@ func newWorker(
 	runner := &worker{
 		probePIDFD: probe,
 		// A full queue never blocks forwarding: it remembers the dropped paths, and latches a loss beyond them.
-		queue:   watcher.NewRememberingQueue(eventQueueSize, droppedPathBytes),
-		catalog: store, scanner: scanner,
+		queue: watcher.NewRememberingQueue(eventQueueSize, droppedPathBytes),
+		// Each run pins its roots afresh, as a restart does; the catalog's recorded mount points outlive both.
+		catalog: store, scanner: scanner.ForRepository(),
 		audit:          auditProvider,
 		cfg:            cfg,
 		name:           name,

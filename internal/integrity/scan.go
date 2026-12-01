@@ -40,6 +40,13 @@ func NewScanner(workers, concurrent int) *Scanner {
 	return scanner
 }
 
+// ForRepository shares the budget but pins source roots apart. Repositories may watch the same root, and one
+// accepting a filesystem mounted there again, or forgetting the root, must not hide that change from the walk
+// of another, whose Confirm would then pass.
+func (scanner *Scanner) ForRepository() *Scanner {
+	return &Scanner{slots: scanner.slots, scans: scanner.scans, roots: RootGuard{}}
+}
+
 // Observe shares the same global budget with full scans.
 func (scanner *Scanner) Observe(
 	ctx context.Context,

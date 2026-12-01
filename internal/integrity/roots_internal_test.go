@@ -252,3 +252,38 @@ func TestMissingMountsListsThePointsNothingIsMountedAt(t *testing.T) {
 		t.Fatal("wrong missing points", missing, len(table), err)
 	}
 }
+
+// Repositories may watch one root: another repository forgetting it, or accepting a filesystem mounted there
+// again, must not hide a filesystem change from this repository's walk.
+func TestRepositoriesPinSharedRootsApart(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	shared := NewScanner(1, 1)
+	first, second := shared.ForRepository(), shared.ForRepository()
+
+	if first.slots != shared.slots || second.scans != shared.scans {
+		t.Fatal("repositories do not share the scan budget")
+	}
+
+	err := errors.Join(first.CheckRoots([]string{root}), second.CheckRoots([]string{root}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The filesystem first pinned changed while its walk was running.
+	identity := first.roots.roots[root]
+	identity.mount++
+	first.roots.roots[root] = identity
+
+	second.ForgetRoots([]string{root})
+
+	err = second.CheckRoots([]string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if first.roots.Confirm([]string{root}) == nil {
+		t.Fatal("another repository hid a filesystem change from this walk")
+	}
+}
