@@ -272,19 +272,22 @@ después de superar las comprobaciones del proyecto:
   archivos de servicio de systemd y OpenRC;
 - `fsledger-linux-<arq>` y `fsledgerd-linux-<arq>`, los ejecutables sueltos, donde `<arq>`
   es `x86_64` o `arm64`;
-- los mismos assets de x86_64 compilados para CPUs más recientes, como
+- los mismos assets compilados para CPUs más recientes, con su nivel en el nombre, como
   `fsledger_<versión>_amd64v3.deb`, `fsledger-<tag>-linux-x86_64-v3.tar.gz` y
-  `fsledger-linux-x86_64-v3`, para cada uno de los niveles `v2`, `v3` y `v4`;
+  `fsledger-linux-x86_64-v3`: los niveles x86-64 `v2`, `v3` y `v4`, y ARMv8.1 como
+  `arm64v8.1` y `arm64-v8.1`;
 - `LICENSE` y `SHA256SUMS`.
 
 Los binarios incluyen el tag de la release en `--version` y se compilan sin CGO. Los assets
 sin nivel usan el nivel base de cada arquitectura, así que también funcionan en CPUs
-antiguas: `GOAMD64=v1` en x86-64 y ARMv8.0 en arm64. Las compilaciones `v2`, `v3` y `v4` usan
-las instrucciones de ese nivel de microarquitectura x86-64: no arrancan en una CPU que no las
-tenga, y su `.deb` se niega a instalarse en ella. glibc muestra los niveles que admite tu CPU:
+antiguas: `GOAMD64=v1` en x86-64 y ARMv8.0 en arm64. Los demás usan las instrucciones de su
+nivel de microarquitectura: no arrancan en una CPU que no las tenga, y su `.deb` se niega a
+instalarse en ella. ARMv8.1 añade las operaciones atómicas LSE, lo único de los niveles ARM
+posteriores que usa Go. Para ver qué admite tu CPU:
 
 ```sh
-/lib64/ld-linux-x86-64.so.2 --help | grep supported
+/lib64/ld-linux-x86-64.so.2 --help | grep supported    # niveles x86-64
+grep -qw atomics /proc/cpuinfo && echo ARMv8.1          # arm64
 ```
 
 Descarga `SHA256SUMS` junto con los assets que necesites y verifícalos antes de usarlos:

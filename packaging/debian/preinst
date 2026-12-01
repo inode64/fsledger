@@ -1,11 +1,22 @@
 #!/bin/sh
 set -e
 
-# This package was built for x86-64-@LEVEL@ CPUs. Refuse it on another before it replaces a working daemon with one
-# that cannot start: the baseline fsledger_<version>_amd64.deb runs on every x86-64 CPU.
+# This package was built for @LEVEL@ CPUs. Refuse it on another before it replaces a working daemon with one
+# that cannot start: the baseline fsledger_<version>_@ARCH@.deb runs on every CPU of its architecture.
+level=@LEVEL@
+
+supported() {
+	case $level in
+	x86-64-v*) /lib64/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q "^ *$level (supported" ;;
+	# Go requires only the Large System Extensions of ARMv8.1, which the kernel reports as atomics.
+	armv8.1) grep -qw atomics /proc/cpuinfo ;;
+	*) false ;;
+	esac
+}
+
 if [ "$1" = install ] || [ "$1" = upgrade ]; then
-	if ! /lib64/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q '^ *x86-64-@LEVEL@ (supported'; then
-		echo "fsledger: this CPU does not support x86-64-@LEVEL@; install fsledger_<version>_amd64.deb instead" >&2
+	if ! supported; then
+		echo "fsledger: this CPU does not support $level; install fsledger_<version>_@ARCH@.deb instead" >&2
 		exit 1
 	fi
 fi

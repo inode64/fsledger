@@ -256,19 +256,22 @@ after the project checks pass:
   systemd and OpenRC service files;
 - `fsledger-linux-<arch>` and `fsledgerd-linux-<arch>`, the bare executables, where
   `<arch>` is `x86_64` or `arm64`;
-- the same x86_64 assets built for newer CPUs, such as `fsledger_<version>_amd64v3.deb`,
-  `fsledger-<tag>-linux-x86_64-v3.tar.gz` and `fsledger-linux-x86_64-v3`, for each of the
-  levels `v2`, `v3` and `v4`;
+- the same assets built for newer CPUs, named after their level, such as
+  `fsledger_<version>_amd64v3.deb`, `fsledger-<tag>-linux-x86_64-v3.tar.gz` and
+  `fsledger-linux-x86_64-v3`: x86-64 levels `v2`, `v3` and `v4`, and ARMv8.1 as `arm64v8.1`
+  and `arm64-v8.1`;
 - `LICENSE` and `SHA256SUMS`.
 
 The binaries include the release tag in `--version` and are built without CGO. The assets
 without a level target the baseline of each architecture, so they run on older CPUs too:
-`GOAMD64=v1` on x86-64 and ARMv8.0 on arm64. The `v2`, `v3` and `v4` builds use the
-instructions of that x86-64 microarchitecture level: they refuse to start on a CPU without
-them, and their `.deb` refuses to install there. glibc lists the levels your CPU supports:
+`GOAMD64=v1` on x86-64 and ARMv8.0 on arm64. The others use the instructions of their
+microarchitecture level: they refuse to start on a CPU without them, and their `.deb`
+refuses to install there. ARMv8.1 adds the LSE atomics, the only later ARM feature Go uses.
+To see what your CPU supports:
 
 ```sh
-/lib64/ld-linux-x86-64.so.2 --help | grep supported
+/lib64/ld-linux-x86-64.so.2 --help | grep supported    # x86-64 levels
+grep -qw atomics /proc/cpuinfo && echo ARMv8.1          # arm64
 ```
 
 Download `SHA256SUMS` with the assets you need and verify them before use:

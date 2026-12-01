@@ -17,12 +17,15 @@ arch=$3
 level=$4
 root=$release/root-$arch-$level
 
-# The baseline keeps the names earlier releases used, x86_64 included. A newer x86-64 level adds its own:
-# x86_64-v3 for the executables and the archive, and amd64v3, as Ubuntu names that variant, for the .deb.
+# The baseline keeps the names earlier releases used, x86_64 included. A newer level adds its own: x86_64-v3
+# for the executables and the archive, and amd64v3, as Ubuntu names that variant, for the .deb. cpu names the
+# level the .deb checks before installing.
+cpu=
 case $arch-$level in
 amd64-v1) label=x86_64 debarch=amd64 ;;
-amd64-v2 | amd64-v3 | amd64-v4) label=x86_64-$level debarch=amd64$level ;;
+amd64-v2 | amd64-v3 | amd64-v4) label=x86_64-$level debarch=amd64$level cpu=x86-64-$level ;;
 arm64-v8.0) label=arm64 debarch=arm64 ;;
+arm64-v8.1) label=arm64-$level debarch=arm64$level cpu=armv8.1 ;;
 *)
 	echo "unsupported architecture or level: $arch $level" >&2
 	exit 2
@@ -79,8 +82,8 @@ size=$(du -sk --exclude=DEBIAN "$deb" | cut -f1)
 sed -e "s|@VERSION@|$debversion|" -e "s|@ARCH@|$arch|" -e "s|@SIZE@|$size|" packaging/debian/control \
 	>"$deb/DEBIAN/control"
 install -m 0755 packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm "$deb/DEBIAN/"
-if [ "$debarch" != "$arch" ]; then
-	sed -e "s|@LEVEL@|$level|g" packaging/debian/preinst >"$deb/DEBIAN/preinst"
+if [ -n "$cpu" ]; then
+	sed -e "s|@LEVEL@|$cpu|g" -e "s|@ARCH@|$arch|g" packaging/debian/preinst >"$deb/DEBIAN/preinst"
 	chmod 0755 "$deb/DEBIAN/preinst"
 fi
 SOURCE_DATE_EPOCH=$epoch dpkg-deb --root-owner-group -Zxz --build "$deb" \
