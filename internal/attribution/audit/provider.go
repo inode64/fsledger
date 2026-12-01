@@ -272,12 +272,7 @@ func (provider *Provider) prune() {
 
 	cutoff := time.Now().Add(-retention)
 
-	kept := provider.observations[:0]
-	for _, value := range provider.observations {
-		if !value.time.Before(cutoff) {
-			kept = append(kept, value)
-		}
-	}
-
-	provider.observations = kept
+	provider.observations = slices.DeleteFunc(provider.observations, func(value observation) bool {
+		return value.time.Before(cutoff)
+	})
 }
