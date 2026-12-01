@@ -117,9 +117,9 @@ func (store *Store) nextSummary(ctx context.Context, transaction *transaction, n
 	var draft *ReportDraft
 
 	if aggregate.Observations > 0 || store.reports.SendEmpty {
-		message := reportMessage(store, *period, aggregate.Sample, false)
-		message.Count = int(aggregate.Observations)
-		draft = &ReportDraft{Destinations: period.Destinations, Message: message}
+		draft = &ReportDraft{
+			Destinations: period.Destinations, Message: reportMessage(store, *period, aggregate.Sample, false),
+		}
 		transaction.put([]byte(reportDraftKey), draft)
 	}
 
@@ -269,8 +269,6 @@ func (store *Store) previewSummary(ctx context.Context, period reportPeriod) (Me
 	}
 
 	period.Aggregate = &aggregate
-	message := reportMessage(store, period, aggregate.Sample, false)
-	message.Count = int(aggregate.Observations)
 
-	return message, nil
+	return reportMessage(store, period, aggregate.Sample, false), nil
 }

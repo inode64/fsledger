@@ -294,9 +294,15 @@ func (store *Store) readReportDraft() (*ReportDraft, error) {
 }
 
 func reportMessage(store *Store, period reportPeriod, items []ReportItem, more bool) Message {
+	count := len(items)
+	if period.Aggregate != nil {
+		// A summary carries a bounded sample, but its count covers the whole frozen period.
+		count = int(period.Aggregate.Observations)
+	}
+
 	return Message{
 		Repository: store.Repository, Host: store.Host, Hostname: "", Event: ReportEvent,
-		ChangeID: fmt.Sprintf("%s-%d", period.ID, period.Part), Paths: nil, Details: nil, Count: len(items),
+		ChangeID: fmt.Sprintf("%s-%d", period.ID, period.Part), Paths: nil, Details: nil, Count: count,
 		Report: &ReportInfo{
 			Aggregate: period.Aggregate,
 			ID:        period.ID, From: period.From, Until: period.Until, Part: period.Part,
