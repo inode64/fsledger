@@ -2,6 +2,7 @@
 package pathutil
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,28 +82,14 @@ func CompactRoots(paths []string) []string {
 		selected[path] = struct{}{}
 	}
 
-	result := make([]string, 0, len(selected))
-	for path := range selected {
-		covered := false
-
-		for parent := filepath.Dir(path); parent != path; parent = filepath.Dir(parent) {
-			if _, exists := selected[parent]; exists {
-				covered = true
-
-				break
-			}
-
-			if parent == filepath.Dir(parent) {
-				break
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(selected)), func(path string) bool {
+		for parent := path; parent != filepath.Dir(parent); {
+			parent = filepath.Dir(parent)
+			if _, covered := selected[parent]; covered {
+				return true
 			}
 		}
 
-		if !covered {
-			result = append(result, path)
-		}
-	}
-
-	slices.Sort(result)
-
-	return result
+		return false
+	})
 }
