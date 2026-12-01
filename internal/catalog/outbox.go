@@ -591,17 +591,7 @@ func (store *Store) DiscardPending(ctx context.Context) (int, error) {
 		count++
 
 		transaction.remove(deliveryDue(delivery))
-
-		if delivery.Message.Event == ReportEvent {
-			transaction.acknowledgeReportSummary(delivery.Message)
-		}
-
-		transaction.remove(numberKey(outboxPrefix, delivery.ID))
-		transaction.state.Stats.PendingNotifications--
-
-		if delivery.Exhausted {
-			transaction.state.Stats.ExhaustedNotifications--
-		}
+		transaction.dequeue(delivery)
 
 		return nil
 	})
@@ -620,6 +610,14 @@ func (store *Store) DiscardPending(ctx context.Context) (int, error) {
 func (transaction *transaction) acknowledge(delivery Delivery, now time.Time) {
 	if delivery.Message.Event == ReportEvent {
 		transaction.state.Reports.LastDelivered = now.UnixNano()
+	}
+
+	transaction.dequeue(delivery)
+}
+
+// dequeue removes a delivery, whose due index the caller removed, and releases what it held.
+func (transaction *transaction) dequeue(delivery Delivery) {
+	if delivery.Message.Event == ReportEvent {
 		transaction.acknowledgeReportSummary(delivery.Message)
 	}
 
