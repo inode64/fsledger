@@ -43,7 +43,7 @@ func TestRootParentRemovalIsCanonical(t *testing.T) {
 
 	select {
 	case raw := <-detector.Events():
-		if raw.Dirty || raw.Path != root || raw.Operation != event.Remove {
+		if raw.Path != root || raw.Operation != event.Remove {
 			t.Fatal("root removal reported under the wrong path", raw)
 		}
 	default:
@@ -108,7 +108,7 @@ func TestCoverageRecoversAfterLoss(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	detector.queue.Send(event.Raw{Dirty: true, Reason: "inotify queue overflow", Backend: event.Inotify})
+	detector.queue.Lose("inotify queue overflow")
 
 	if !detector.Dirty() {
 		t.Fatal("loss not reported")

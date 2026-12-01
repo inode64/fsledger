@@ -367,7 +367,7 @@ func (w *Watcher) finishCoverageRefresh(epoch uint64, verified map[string]bool) 
 
 func (w *Watcher) loss(reason string) {
 	w.invalidateCoverage()
-	w.queue.Send(event.Raw{Dirty: true, Reason: reason, Backend: w.Name()})
+	w.queue.Lose(reason)
 }
 
 func (w *Watcher) invalidateCoverage() {
@@ -399,7 +399,7 @@ func (w *Watcher) requestTree(path string) {
 }
 
 func (w *Watcher) transientPath() {
-	w.queue.Send(event.Raw{Dirty: true, Reason: event.Reconciliation, Backend: w.Name()})
+	w.queue.RequestReconciliation()
 }
 
 func (w *Watcher) read(ctx context.Context) {

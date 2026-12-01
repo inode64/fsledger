@@ -329,7 +329,7 @@ func expectRemount(t *testing.T, detector *Watcher, point string) {
 
 	select {
 	case raw := <-detector.Events():
-		if raw.Dirty || raw.Path != point || raw.Reason != RemountReason || raw.Operation != event.Create {
+		if raw.Path != point || raw.Reason != RemountReason || raw.Operation != event.Create {
 			t.Fatal("wrong remount request", raw)
 		}
 	default:

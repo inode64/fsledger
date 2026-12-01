@@ -71,32 +71,21 @@ func NewRememberingQueue(size, remember int) *Queue {
 	return queue
 }
 
-// Send emits data events; control requests are latched once, independently of capacity.
+// Send emits a data event; Lose and RequestReconciliation latch control requests independently of capacity.
 func (q *Queue) Send(raw event.Raw) {
-	if raw.Dirty {
-		if raw.Reason == event.Reconciliation {
-			q.reconcile.Store(true)
-		} else {
-			q.lose(raw.Reason)
-		}
-
-		resource.OptionalFile(raw.PIDFD)
-
-		return
-	}
-
-	queued := raw
-
 	select {
-	case q.Channel <- &queued:
+	case q.Channel <- &raw:
 	default:
 		resource.OptionalFile(raw.PIDFD)
 
 		if !q.rememberDropped(raw.Path, raw.OldPath) {
-			q.lose("event queue overflow")
+			q.Lose("event queue overflow")
 		}
 	}
 }
+
+// RequestReconciliation latches an ordinary scan request without reporting event loss.
+func (q *Queue) RequestReconciliation() { q.reconcile.Store(true) }
 
 // Dropped consumes the paths whose events a full queue dropped: their actors are unknown.
 func (q *Queue) Dropped() []string {
@@ -110,7 +99,7 @@ func (q *Queue) Dropped() []string {
 	return paths
 }
 
-// LossReason consumes the cause of the loss reported by Dirty; control requests never enter Channel.
+// LossReason consumes the cause of the loss reported by Dirty.
 func (q *Queue) LossReason() string {
 	reason := q.reason.Swap(nil)
 	if reason == nil {
@@ -128,6 +117,12 @@ func (q *Queue) ReconciliationPending() bool { return q.reconcile.Swap(false) }
 
 // HasLoss reports loss without consuming the worker's recovery request.
 func (q *Queue) HasLoss() bool { return q.lost.Load() }
+
+// Lose latches an event loss. It keeps the first cause: later losses are consequences the operator does not need.
+func (q *Queue) Lose(reason string) {
+	q.reason.CompareAndSwap(nil, &reason)
+	q.lost.Store(true)
+}
 
 func (q *Queue) rememberDropped(paths ...string) bool {
 	if q.remember == 0 {
@@ -157,10 +152,4 @@ func (q *Queue) rememberDropped(paths ...string) bool {
 	}
 
 	return true
-}
-
-// lose keeps the first cause: later losses are consequences the operator does not need.
-func (q *Queue) lose(reason string) {
-	q.reason.CompareAndSwap(nil, &reason)
-	q.lost.Store(true)
 }

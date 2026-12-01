@@ -73,7 +73,7 @@ func TestRoutineRescanDoesNotEnablePermanentPolling(t *testing.T) {
 	runner.watchers = []watcher.Watcher{&queuedDetector{Queue: queue}}
 	path := writeSource(t, runner, "routine", "discovered by scan")
 
-	queue.Send(event.Raw{Dirty: true, Reason: event.Reconciliation})
+	queue.RequestReconciliation()
 	runner.flush(t.Context(), time.Now())
 
 	if runner.dirty || runner.periodicReconciliation() || runner.pendingError {
@@ -90,7 +90,7 @@ func TestExplicitWatcherLossIsReportedOnce(t *testing.T) {
 	runner := makeWorker(t)
 	queue := watcher.NewQueue(1)
 	runner.watchers = []watcher.Watcher{&queuedDetector{Queue: queue}}
-	queue.Send(event.Raw{Dirty: true, Reason: "kernel loss"})
+	queue.Lose("kernel loss")
 	runner.checkLosses()
 	runner.checkLosses()
 

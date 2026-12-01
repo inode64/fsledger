@@ -276,7 +276,7 @@ func TestWatcherReconciliationFlushDoesNotAnnounceFailure(t *testing.T) {
 
 	runner.watchers = []watcher.Watcher{&queuedDetector{Queue: queue}}
 	for range 3 {
-		queue.Send(event.Raw{Dirty: true, Reason: event.Reconciliation, Backend: event.Fanotify})
+		queue.RequestReconciliation()
 	}
 
 	runner.checkLosses()

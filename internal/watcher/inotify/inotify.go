@@ -439,7 +439,7 @@ func (w *Watcher) read(ctx context.Context) {
 // reports some errors while holding the lock its Add and Remove take, and the reader calls them.
 func (w *Watcher) readErrors() {
 	for err := range w.native.Errors {
-		w.queue.Send(event.Raw{Dirty: true, Reason: err.Error(), Backend: w.Name()})
+		w.queue.Lose(err.Error())
 	}
 }
 
@@ -607,7 +607,7 @@ func (w *Watcher) maintainCoverage(native fsnotify.Event) {
 
 func (w *Watcher) reportCoverageError(err error) {
 	if err != nil {
-		w.queue.Send(event.Raw{Dirty: true, Reason: err.Error(), Backend: w.Name()})
+		w.queue.Lose(err.Error())
 	}
 }
 

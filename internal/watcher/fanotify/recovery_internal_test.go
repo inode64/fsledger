@@ -305,7 +305,7 @@ func TestRealDeletedSuffixIsNotDiscarded(t *testing.T) {
 	}
 
 	raw := <-detector.queue.Channel
-	if raw.Dirty || raw.Path != file.Name() {
+	if raw.Path != file.Name() {
 		t.Fatal("real pathname discarded", raw)
 	}
 }

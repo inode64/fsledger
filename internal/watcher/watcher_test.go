@@ -24,9 +24,9 @@ func TestSaturationAndOverflowAreSticky(t *testing.T) {
 		t.Fatal("dirty not consumed")
 	}
 
-	queue.Send(event.Raw{Dirty: true, Reason: "IN_Q_OVERFLOW"})
+	queue.Lose("IN_Q_OVERFLOW")
 
-	queue.Send(event.Raw{Dirty: true, Reason: "later loss"})
+	queue.Lose("later loss")
 
 	if reason := queue.LossReason(); reason != "event queue overflow" {
 		t.Fatal("first loss reason not kept:", reason)
@@ -42,7 +42,7 @@ func TestScheduledReconciliationIsNotLoss(t *testing.T) {
 
 	queue := watcher.NewQueue(1)
 	for range 3 {
-		queue.Send(event.Raw{Dirty: true, Reason: event.Reconciliation, Backend: event.Polling})
+		queue.RequestReconciliation()
 	}
 
 	if queue.Dirty() || queue.HasLoss() {
