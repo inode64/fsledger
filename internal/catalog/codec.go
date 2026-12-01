@@ -57,21 +57,18 @@ func packObservation(record, previous integrity.Record, oldData []byte) ([]byte,
 }
 
 func sameObservation(first, second integrity.Record) bool {
-	return sameIdentity(first, second) && sameTimes(first, second) &&
+	return integrity.SameVersion(first, second) && sameMetadata(first, second) &&
 		bytes.Equal(first.Target, second.Target) &&
 		integrity.AttributesEqual(first.ACL, second.ACL) &&
 		integrity.AttributesEqual(first.Xattrs, second.Xattrs)
 }
 
-func sameIdentity(first, second integrity.Record) bool {
-	return first.Type == second.Type && first.AttributesStatus == second.AttributesStatus &&
+// Metadata outside SameVersion still changes the stored evidence, even when the file's digest is reusable.
+func sameMetadata(first, second integrity.Record) bool {
+	return first.AttributesStatus == second.AttributesStatus &&
 		first.Algorithm == second.Algorithm && first.Hash == second.Hash &&
-		first.Size == second.Size && first.Inode == second.Inode && first.Device == second.Device &&
-		first.Nlink == second.Nlink && first.UID == second.UID && first.GID == second.GID && first.Mode == second.Mode
-}
-
-func sameTimes(first, second integrity.Record) bool {
-	return first.Mtime == second.Mtime && first.Ctime == second.Ctime && first.Btime == second.Btime &&
+		first.Nlink == second.Nlink && first.UID == second.UID && first.GID == second.GID && first.Mode == second.Mode &&
+		first.Btime == second.Btime &&
 		first.Atime == second.Atime && first.HashedAt == second.HashedAt && first.NoAtime == second.NoAtime &&
 		first.HasBtime == second.HasBtime
 }
