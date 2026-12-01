@@ -170,7 +170,7 @@ func (c *Config) resolveSource(
 		return "", fault.New("resolves to " + root)
 	case pathutil.HasGitComponent(root):
 		return "", fault.New("resolves to Git metadata " + root)
-	case outsideState(root, reserved) != nil:
+	case pathutil.Within(reserved, root):
 		return "", fault.New("resolves into reserved state " + root)
 	case c.Logging.File != "" && Overlaps(root, c.Logging.File):
 		return "", fault.New("resolves onto the log file " + root)

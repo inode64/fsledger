@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
-	"sort"
 	"time"
 
 	"github.com/inode64/fsledger/internal/event"
@@ -131,23 +131,12 @@ func (repo *Repository) AuditEnabled() bool {
 
 // Names returns deterministic repository order.
 func (c *Config) Names() []string {
-	return repositoryNames(c.Repositories)
-}
-
-func repositoryNames(repositories map[string]Repository) []string {
-	names := make([]string, 0, len(repositories))
-	for name := range repositories {
-		names = append(names, name)
-	}
-
-	sort.Strings(names)
-
-	return names
+	return slices.Sorted(maps.Keys(c.Repositories))
 }
 
 // Matcher combines exclusions additively.
 func (c *Config) Matcher(name string) (*exclude.Matcher, error) {
-	matcher, err := exclude.New(append(append([]string(nil), c.Exclude...), c.Repositories[name].Exclude...)...)
+	matcher, err := exclude.New(slices.Concat(c.Exclude, c.Repositories[name].Exclude)...)
 	if err != nil {
 		return nil, err
 	}
