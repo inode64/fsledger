@@ -1,6 +1,7 @@
 package exclude
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -113,52 +114,25 @@ func (r *rules) matches(candidate string) bool {
 	slash := strings.LastIndexByte(candidate, '/')
 	name := candidate[slash+1:]
 
-	if r.matchesRelative(relative, name) ||
-		strings.HasPrefix(candidate, "/") && r.matchesAbsolute(candidate, candidate[:slash], name) {
-		return true
-	}
-
-	for _, rule := range r.fallback {
-		if rule.matches(candidate, relative) {
-			return true
-		}
-	}
-
-	return false
+	return r.matchesRelative(relative, name) ||
+		strings.HasPrefix(candidate, "/") && r.matchesAbsolute(candidate, candidate[:slash], name) ||
+		slices.ContainsFunc(r.fallback, func(rule fallback) bool { return rule.matches(candidate, relative) })
 }
 
 func (r *rules) matchesRelative(relative, name string) bool {
-	if _, ok := r.names[name]; ok {
-		return true
-	}
+	_, named := r.names[name]
 
-	for _, suffix := range r.suffixes {
-		if relative == suffix[1:] || strings.HasSuffix(relative, suffix) {
-			return true
-		}
-	}
-
-	for _, parts := range r.globs {
-		if globMatch(parts, name) {
-			return true
-		}
-	}
-
-	return false
+	return named || slices.ContainsFunc(r.suffixes, func(suffix string) bool {
+		return relative == suffix[1:] || strings.HasSuffix(relative, suffix)
+	}) || slices.ContainsFunc(r.globs, func(parts []string) bool { return globMatch(parts, name) })
 }
 
 func (r *rules) matchesAbsolute(candidate, parent, name string) bool {
-	if _, ok := r.absolute[candidate]; ok {
-		return true
-	}
+	_, named := r.absolute[candidate]
 
-	for _, parts := range r.children[parent] {
-		if globMatch(parts, name) {
-			return true
-		}
-	}
-
-	return false
+	return named || slices.ContainsFunc(r.children[parent], func(parts []string) bool {
+		return globMatch(parts, name)
+	})
 }
 
 func (rule fallback) matches(candidate, relative string) bool {
