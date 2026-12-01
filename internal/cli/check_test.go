@@ -102,3 +102,38 @@ func TestVerifyRejectsIncompleteSourceSelection(t *testing.T) {
 		t.Fatalf("incomplete expansion was reconciled: %v %s", err, output)
 	}
 }
+
+// effectiveFlag asks check for the resolved configuration.
+const effectiveFlag = "--effective"
+
+// check --effective shows the resolved configuration without credentials: a mail DSN and a Slack webhook URL carry
+// them, so both are redacted while the rest of each notifier stays visible.
+func TestCheckEffectiveRedactsNotifierCredentials(t *testing.T) {
+	t.Parallel()
+
+	const password, webhook = "dsn-password", "webhook-token"
+
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		fixtureMainYaml: "runtime: " + root + "/run\nstorage: {path: " + root + "/state}\n" +
+			"paths: {repositories: [system.yaml], notifiers: [notifiers]}\n",
+		fixtureSystemYaml: "paths: ['" + root + "/source']\n",
+		"notifiers/mail.yaml": "type: email\ndsn: smtps://user:" + password + "@unreachable.invalid\n" +
+			"from: sender@example.org\n" + "to: [reader@example.org]\n",
+		"notifiers/ops.yaml": "type: slack\nurl: https://hooks.example.org/services/" + webhook + "\n",
+	})
+
+	var effective, stderr bytes.Buffer
+
+	err := cli.Run(
+		[]string{checkCommand, effectiveFlag, "-c", filepath.Join(root, fixtureMainYaml)},
+		&effective,
+		&stderr,
+	)
+
+	text := effective.String()
+	if err != nil || strings.Contains(text, password) || strings.Contains(text, webhook) ||
+		strings.Count(text, "[redacted]") != 2 || !strings.Contains(text, "sender@example.org") {
+		t.Fatalf("credentials shown or notifiers missing: %v %q", err, text)
+	}
+}
