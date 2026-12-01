@@ -79,3 +79,42 @@ func TestCopyRetriesRegularFileReplacedBeforeOpening(t *testing.T) {
 		})
 	}
 }
+
+// A symlink replaced by another entry between the stat in copy and its readlink is retried, not a failure
+// of the whole walk or event group.
+func TestCopyRetriesSymlinkReplacedBeforeReading(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	source := filepath.Join(root, "link")
+	writeUnstableFixture(t, source, "regular")
+
+	matcher, err := exclude.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	syncer, err := Open(t.TempDir(), []string{root}, matcher, "sha256")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { resource.Close(syncer) })
+
+	parent, name, err := integrity.OpenParent(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { resource.FD(parent) })
+
+	relative, err := Relative(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = syncer.copyLink(parent, name, source, relative)
+	if !errors.Is(err, integrity.ErrUnstable) {
+		t.Fatal("replaced symlink was not retried", err)
+	}
+}

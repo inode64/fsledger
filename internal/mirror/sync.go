@@ -412,6 +412,11 @@ func (s *Sync) copyLink(parent int, name, path, relative string) error {
 	buffer := make([]byte, symlinkBufferSize)
 
 	n, readErr := unix.Readlinkat(parent, name, buffer)
+	// The caller saw a symlink: EINVAL means another entry replaced it since.
+	if errors.Is(readErr, unix.EINVAL) {
+		return fmt.Errorf("%w: source replaced before reading its target: %s", integrity.ErrUnstable, path)
+	}
+
 	if readErr != nil {
 		return fault.Wrap("mirror operation", readErr)
 	}
