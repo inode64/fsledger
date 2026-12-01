@@ -106,7 +106,7 @@ deadcode:
 
 lint-shell:
 	shellcheck --shell=sh packaging/openrc/fsledger.initd packaging/openrc/fsledger.confd packaging/release.sh \
-		packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm
+		packaging/debian/preinst packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm
 
 lint-workflows:
 	actionlint
@@ -136,10 +136,12 @@ build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o "$(BUILD_DIR)/fsledger" ./cmd/fsledger
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o "$(BUILD_DIR)/fsledgerd" ./cmd/fsledgerd
 
-# Release assets target the portable baseline of each architecture: GOAMD64=v1 and ARMv8.0. The packages of
-# each one are assembled from a tree staged by the install targets, with the systemd unit in the vendor
-# directory; building the .deb needs dpkg-deb.
+# Release assets target the portable baseline of each architecture, GOAMD64=v1 and ARMv8.0, under the names
+# earlier releases used. x86-64 also gets one build per newer microarchitecture level in RELEASE_AMD64_LEVELS,
+# named after it, for CPUs that support it. The packages of each build are assembled from a tree staged by
+# the install targets, with the systemd unit in the vendor directory; building the .deb needs dpkg-deb.
 RELEASE_ARCHES ?= amd64 arm64
+RELEASE_AMD64_LEVELS ?= v1 v2 v3 v4
 release:
 	@case "$(VERSION)" in \
 		''|[!a-zA-Z0-9]*|*[!a-zA-Z0-9._+-]*) \
@@ -148,11 +150,17 @@ release:
 		esac
 	rm -rf bin/release
 	@set -eu; for arch in $(RELEASE_ARCHES); do \
-		$(MAKE) install-systemd install-openrc DESTDIR="$(CURDIR)/bin/release/root-$$arch" \
-			BUILD_DIR="bin/release/build-$$arch" PREFIX=/usr SYSCONFDIR=/etc SYSTEMDUNITDIR=/usr/lib/systemd/system \
-			GOOS=linux GOARCH="$$arch" GOAMD64=v1 GOARM64=v8.0 VERSION="$(VERSION)"; \
-		packaging/release.sh "$(VERSION)" bin/release "$$arch"; \
-		rm -rf "bin/release/build-$$arch" "bin/release/root-$$arch"; \
+		levels=v8.0; [ "$$arch" != amd64 ] || levels="$(RELEASE_AMD64_LEVELS)"; \
+		for level in $$levels; do \
+			goamd64=v1; goarm64=v8.0; \
+			case $$arch in amd64) goamd64=$$level ;; arm64) goarm64=$$level ;; esac; \
+			$(MAKE) install-systemd install-openrc DESTDIR="$(CURDIR)/bin/release/root-$$arch-$$level" \
+				BUILD_DIR="bin/release/build-$$arch-$$level" PREFIX=/usr SYSCONFDIR=/etc \
+				SYSTEMDUNITDIR=/usr/lib/systemd/system GOOS=linux GOARCH="$$arch" GOAMD64="$$goamd64" \
+				GOARM64="$$goarm64" VERSION="$(VERSION)"; \
+			packaging/release.sh "$(VERSION)" bin/release "$$arch" "$$level"; \
+			rm -rf "bin/release/build-$$arch-$$level" "bin/release/root-$$arch-$$level"; \
+		done; \
 	done
 	$(INSTALL) -m 0644 LICENSE bin/release/LICENSE
 	cd bin/release && sha256sum fsledger-linux-* fsledgerd-linux-* LICENSE fsledger-*.tar.gz fsledger_*.deb \

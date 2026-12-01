@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+# This package was built for x86-64-@LEVEL@ CPUs. Refuse it on another before it replaces a working daemon with one
+# that cannot start: the baseline fsledger_<version>_amd64.deb runs on every x86-64 CPU.
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+	if ! /lib64/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q '^ *x86-64-@LEVEL@ (supported'; then
+		echo "fsledger: this CPU does not support x86-64-@LEVEL@; install fsledger_<version>_amd64.deb instead" >&2
+		exit 1
+	fi
+fi
+
+exit 0

@@ -256,12 +256,22 @@ after the project checks pass:
   systemd and OpenRC service files;
 - `fsledger-linux-<arch>` and `fsledgerd-linux-<arch>`, the bare executables, where
   `<arch>` is `x86_64` or `arm64`;
+- the same x86_64 assets built for newer CPUs, such as `fsledger_<version>_amd64v3.deb`,
+  `fsledger-<tag>-linux-x86_64-v3.tar.gz` and `fsledger-linux-x86_64-v3`, for each of the
+  levels `v2`, `v3` and `v4`;
 - `LICENSE` and `SHA256SUMS`.
 
-The binaries include the release tag in `--version`, are built without CGO, and target the
-baseline of each architecture for compatibility with older CPUs: `GOAMD64=v1` on x86-64 and
-ARMv8.0 on arm64. Download `SHA256SUMS` with the
-assets you need and verify them before use:
+The binaries include the release tag in `--version` and are built without CGO. The assets
+without a level target the baseline of each architecture, so they run on older CPUs too:
+`GOAMD64=v1` on x86-64 and ARMv8.0 on arm64. The `v2`, `v3` and `v4` builds use the
+instructions of that x86-64 microarchitecture level: they refuse to start on a CPU without
+them, and their `.deb` refuses to install there. glibc lists the levels your CPU supports:
+
+```sh
+/lib64/ld-linux-x86-64.so.2 --help | grep supported
+```
+
+Download `SHA256SUMS` with the assets you need and verify them before use:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -270,7 +280,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 #### Ubuntu and Debian
 
 ```sh
-sudo apt install ./fsledger_1.0.0_amd64.deb    # or fsledger_1.0.0_arm64.deb
+sudo apt install ./fsledger_1.0.0_amd64.deb    # or fsledger_1.0.0_amd64v3.deb, fsledger_1.0.0_arm64.deb
 sudoedit /etc/fsledger/fsledger.yaml
 sudo fsledger check
 sudo systemctl enable --now fsledger

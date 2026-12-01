@@ -32,7 +32,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - name: Build Linux x86_64 and arm64 assets
+      - name: Build Linux x86_64 (v1 to v4) and arm64 assets
         shell: bash
         run: |
           # Validate event data before passing it to Make's variable expansion.
@@ -50,11 +50,19 @@ jobs:
             [[ "$version" == *"linux/amd64)" ]]
             printf '%s\n' "$version"
           done
+          # The runner's CPU may lack a newer level, so those builds are checked without running them.
+          for level in v1 v2 v3 v4; do
+            suffix=-$level
+            [[ "$level" != v1 ]] || suffix=
+            for binary in "bin/release/fsledger-linux-x86_64$suffix" "bin/release/fsledgerd-linux-x86_64$suffix"; do
+              go version -m "$binary" | grep -qx $'\tbuild\tGOAMD64='"$level"
+            done
+          done
           # This runner cannot execute arm64; the checks run those binaries on an arm64 runner.
           for binary in bin/release/fsledger-linux-arm64 bin/release/fsledgerd-linux-arm64; do
             go version -m "$binary" | grep -qx $'\tbuild\tGOARCH=arm64'
           done
-          for label in x86_64 arm64; do
+          for label in x86_64 x86_64-v2 x86_64-v3 x86_64-v4 arm64; do
             tar -tzvf "bin/release/fsledger-$RELEASE_TAG-linux-$label.tar.gz"
           done
           for deb in bin/release/fsledger_*.deb; do
@@ -69,13 +77,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release upload "$RELEASE_TAG" \
-            bin/release/fsledger-linux-x86_64 \
-            bin/release/fsledgerd-linux-x86_64 \
-            bin/release/fsledger-linux-arm64 \
-            bin/release/fsledgerd-linux-arm64 \
-            "bin/release/fsledger-$RELEASE_TAG-linux-x86_64.tar.gz" \
-            "bin/release/fsledger-$RELEASE_TAG-linux-arm64.tar.gz" \
-            bin/release/fsledger_*_amd64.deb \
-            bin/release/fsledger_*_arm64.deb \
+            bin/release/fsledger-linux-* \
+            bin/release/fsledgerd-linux-* \
+            "bin/release/fsledger-$RELEASE_TAG-linux-"*.tar.gz \
+            bin/release/fsledger_*.deb \
             bin/release/LICENSE \
             bin/release/SHA256SUMS

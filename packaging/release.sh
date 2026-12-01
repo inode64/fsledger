@@ -1,26 +1,30 @@
 #!/bin/sh
-# Assembles the Linux release assets of one architecture from the tree that make install-systemd
-# install-openrc staged in RELEASE_DIR/root-ARCH: the bare executables, a self-contained tar.gz and a
+# Assembles the Linux release assets of one architecture and level from the tree that make install-systemd
+# install-openrc staged in RELEASE_DIR/root-ARCH-LEVEL: the bare executables, a self-contained tar.gz and a
 # Debian/Ubuntu .deb, all written to RELEASE_DIR.
-# Usage: packaging/release.sh VERSION RELEASE_DIR ARCH, where ARCH is amd64 or arm64 as Go and Debian name it.
+# Usage: packaging/release.sh VERSION RELEASE_DIR ARCH LEVEL, where ARCH is amd64 or arm64 as Go and Debian name
+# it, and LEVEL the microarchitecture level the tree was built for, as GOAMD64 or GOARM64 take it.
 set -eu
 
-if [ $# -ne 3 ]; then
-	echo "usage: $0 VERSION RELEASE_DIR ARCH" >&2
+if [ $# -ne 4 ]; then
+	echo "usage: $0 VERSION RELEASE_DIR ARCH LEVEL" >&2
 	exit 2
 fi
 
 version=$1
 release=$2
 arch=$3
-root=$release/root-$arch
+level=$4
+root=$release/root-$arch-$level
 
-# The bare executables and the archive keep the x86_64 name earlier releases used.
-case $arch in
-amd64) label=x86_64 ;;
-arm64) label=arm64 ;;
+# The baseline keeps the names earlier releases used, x86_64 included. A newer x86-64 level adds its own:
+# x86_64-v3 for the executables and the archive, and amd64v3, as Ubuntu names that variant, for the .deb.
+case $arch-$level in
+amd64-v1) label=x86_64 debarch=amd64 ;;
+amd64-v2 | amd64-v3 | amd64-v4) label=x86_64-$level debarch=amd64$level ;;
+arm64-v8.0) label=arm64 debarch=arm64 ;;
 *)
-	echo "unsupported architecture: $arch" >&2
+	echo "unsupported architecture or level: $arch $level" >&2
 	exit 2
 	;;
 esac
@@ -63,7 +67,7 @@ rm -rf "$tree"
 
 # The .deb installs what make install-systemd does, with the unit in the vendor directory. The example
 # configuration becomes conffiles, so an upgrade never overwrites a reviewed /etc/fsledger.
-deb=$release/deb-$arch
+deb=$release/deb-$arch-$level
 mkdir -p "$deb/etc" "$deb/usr/share/doc/fsledger" "$deb/DEBIAN"
 cp -pR "$root/usr" "$deb/"
 cp -pR "$root/etc/fsledger" "$deb/etc/"
@@ -75,6 +79,10 @@ size=$(du -sk --exclude=DEBIAN "$deb" | cut -f1)
 sed -e "s|@VERSION@|$debversion|" -e "s|@ARCH@|$arch|" -e "s|@SIZE@|$size|" packaging/debian/control \
 	>"$deb/DEBIAN/control"
 install -m 0755 packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm "$deb/DEBIAN/"
+if [ "$debarch" != "$arch" ]; then
+	sed -e "s|@LEVEL@|$level|g" packaging/debian/preinst >"$deb/DEBIAN/preinst"
+	chmod 0755 "$deb/DEBIAN/preinst"
+fi
 SOURCE_DATE_EPOCH=$epoch dpkg-deb --root-owner-group -Zxz --build "$deb" \
-	"$release/fsledger_${debversion}_$arch.deb"
+	"$release/fsledger_${debversion}_$debarch.deb"
 rm -rf "$deb"
