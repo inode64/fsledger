@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -122,27 +123,21 @@ func extraLinks(field FieldChange, kind, fileType string) bool {
 		return false
 	}
 
-	for _, value := range presentValues(field, kind) {
+	return slices.ContainsFunc(presentValues(field, kind), func(value string) bool {
 		links, err := strconv.ParseUint(value, 10, 64)
-		if err == nil && links > 1 {
-			return true
-		}
-	}
 
-	return false
+		return err == nil && links > 1
+	})
 }
 
 // readFailed reports whether an existing version could not have its attributes read. A filesystem
 // without attribute support is not a failure: those attributes are simply not shown.
 func readFailed(field FieldChange, kind string) bool {
-	for _, value := range presentValues(field, kind) {
+	return slices.ContainsFunc(presentValues(field, kind), func(value string) bool {
 		status := unquoted(value)
-		if status != "" && status != integrity.AttributesAvailable && integrity.AttributesSupported(status) {
-			return true
-		}
-	}
 
-	return false
+		return status != "" && status != integrity.AttributesAvailable && integrity.AttributesSupported(status)
+	})
 }
 
 // splitStatus separates a value from its " (available)" style readability suffix.
