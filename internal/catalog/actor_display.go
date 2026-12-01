@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/inode64/fsledger/internal/event"
 	gitrepo "github.com/inode64/fsledger/internal/git"
@@ -71,7 +70,7 @@ func displayActorLine(line string) string {
 	if value, found := strings.CutPrefix(content, event.ActorExecutable+" "); found {
 		unquoted, err := strconv.Unquote(value)
 		if err == nil {
-			if utf8.ValidString(unquoted) && humanize.Printable(unquoted) == unquoted {
+			if humanize.Plain(unquoted) {
 				return indent + event.ActorExecutable + " " + unquoted
 			}
 

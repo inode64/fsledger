@@ -5,6 +5,7 @@ package humanize
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -143,7 +144,7 @@ func special(text []byte, index int, set, executable bool, letter byte) {
 // Printable escapes control characters, invalid UTF-8 and backslashes with Go string-literal
 // notation, so process-controlled text cannot add lines to a message or hide characters.
 func Printable(text string) string {
-	if isPlain(text) {
+	if Plain(text) {
 		return text
 	}
 
@@ -170,16 +171,9 @@ func Printable(text string) string {
 	return string(escaped)
 }
 
-func isPlain(text string) bool {
-	if !utf8.ValidString(text) {
-		return false
-	}
-
-	for _, char := range text {
-		if char == '\\' || !unicode.IsPrint(char) {
-			return false
-		}
-	}
-
-	return true
+// Plain reports text that Printable returns unchanged.
+func Plain(text string) bool {
+	return utf8.ValidString(text) && !strings.ContainsFunc(text, func(char rune) bool {
+		return char == '\\' || !unicode.IsPrint(char)
+	})
 }
