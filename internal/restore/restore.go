@@ -204,8 +204,8 @@ func (s *run) locate(header *tar.Header) (string, bool, error) {
 }
 
 // open prepares the destination directory without following a symlink in any of its components,
-// since its owner may differ from the root running the restore. A dry run neither creates it nor
-// fails when it is absent.
+// since its owner may differ from the root running the restore. A dry run creates nothing and accepts
+// an absent directory only where the real run would create it: never the parent of a single file.
 func (s *run) open(directory string, create bool) error {
 	s.base = directory
 
@@ -225,7 +225,7 @@ func (s *run) open(directory string, create bool) error {
 	}
 
 	if err != nil {
-		if s.options.DryRun && errors.Is(err, fs.ErrNotExist) {
+		if s.options.DryRun && create && errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 

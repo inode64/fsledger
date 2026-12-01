@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -365,6 +366,28 @@ func TestApplyDryRunWritesNothing(t *testing.T) {
 	_, err = os.Lstat(destination)
 	if err == nil {
 		t.Fatal("dry run created the destination")
+	}
+}
+
+// The real run does not create the parent of a single file, so a dry run must not plan that restore either.
+func TestApplyDryRunFailsSingleFileWithoutParent(t *testing.T) {
+	t.Parallel()
+
+	for _, dryRun := range []bool{false, true} {
+		t.Run("dry="+strconv.FormatBool(dryRun), func(t *testing.T) {
+			t.Parallel()
+
+			var output bytes.Buffer
+
+			single := options(restore.Off, filepath.Join(t.TempDir(), "gone", configName), &output)
+			single.Prefix = prefix + "/" + configName
+			single.DryRun = dryRun
+
+			summary, err := restore.Apply(t.Context(), buildTar(t, file(prefix+"/"+configName, configBody)), single)
+			if err == nil || summary != (restore.Summary{Restored: 0, Skipped: 0, Failed: 0}) || output.Len() != 0 {
+				t.Fatal(summary, output.String(), err)
+			}
+		})
 	}
 }
 
