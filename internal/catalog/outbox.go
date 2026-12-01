@@ -111,6 +111,18 @@ func numberKey(prefix string, value int64) []byte {
 	return binary.BigEndian.AppendUint64([]byte(prefix), uint64(value))
 }
 
+// readDelivery reads a queued delivery; found is false once it left the outbox.
+func (store *Store) readDelivery(identifier int64) (Delivery, bool, error) {
+	data, err := get(store.database, numberKey(outboxPrefix, identifier))
+	if err != nil || data == nil {
+		return Delivery{}, false, err
+	}
+
+	delivery, err := decodeDelivery(data)
+
+	return delivery, err == nil, err
+}
+
 func decodeDelivery(data []byte) (Delivery, error) {
 	var delivery Delivery
 
@@ -454,18 +466,13 @@ func (store *Store) ProgressMany(ctx context.Context, identifiers []int64, progr
 	defer resource.Close(transaction.batch)
 
 	for _, identifier := range identifiers {
-		data, err := get(store.database, numberKey(outboxPrefix, identifier))
+		delivery, found, err := store.readDelivery(identifier)
 		if err != nil {
 			return err
 		}
 
-		if data == nil {
+		if !found {
 			continue
-		}
-
-		delivery, err := decodeDelivery(data)
-		if err != nil {
-			return err
 		}
 
 		delivery.Progress = progress
@@ -475,7 +482,7 @@ func (store *Store) ProgressMany(ctx context.Context, identifiers []int64, progr
 	return transaction.commit()
 }
 
-//nolint:funlen // One Pebble transaction must validate and update the complete delivery set.
+// updateDeliveries validates and updates the complete delivery set in one Pebble transaction.
 func (store *Store) updateDeliveries(
 	ctx context.Context,
 	identifiers []int64,
@@ -505,18 +512,13 @@ func (store *Store) updateDeliveries(
 
 		seen[identifier] = true
 
-		data, err := get(store.database, numberKey(outboxPrefix, identifier))
+		delivery, found, err := store.readDelivery(identifier)
 		if err != nil {
 			return 0, err
 		}
 
-		if data == nil {
+		if !found {
 			continue
-		}
-
-		delivery, err := decodeDelivery(data)
-		if err != nil {
-			return 0, err
 		}
 
 		transaction.remove(deliveryDue(delivery))
