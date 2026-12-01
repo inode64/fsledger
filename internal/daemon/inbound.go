@@ -167,8 +167,13 @@ func (w *worker) beginIncoming(ctx context.Context, base, target string) error {
 		return fault.New("local observations or deferred versions are pending")
 	}
 
+	// A failure may leave the mirror or catalog partly reconciled: it is retried like any other reconciliation.
 	err := w.reconcile(ctx, reconciliationMessage("before incoming synchronization"))
 	if err != nil {
+		if !w.interruptedByStop(ctx, err) {
+			w.failedReconciliation(err)
+		}
+
 		return err
 	}
 

@@ -153,6 +153,32 @@ func TestIncomingWaitsForDeferredVersions(t *testing.T) {
 	assertIncomingFile(t, filepath.Join(runner.roots[0], "b"), "deferred local version")
 }
 
+// The reconciliation before an incoming synchronization may fail after copying local bytes into the mirror: it
+// is a failed reconciliation, warned about and retried, not only a postponed synchronization.
+func TestIncomingFailedReconciliationIsRetried(t *testing.T) {
+	t.Parallel()
+	runner, _, editor := incomingWorker(t)
+
+	writeSource(t, runner, "b", "local bytes the failed commit leaves in the mirror")
+	incomingEdit(t, runner, editor, "a", "remote bytes")
+
+	lock := filepath.Join(runner.repo.Path, ".git", "index.lock")
+
+	err := os.WriteFile(lock, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runner.syncRemote(t.Context(), time.Now())
+
+	if runner.status.SyncBlocked == "" || !runner.dirty || !runner.contaminated || !runner.pendingError ||
+		runner.retryAt.IsZero() {
+		t.Fatal("failed reconciliation was only postponed", runner.status)
+	}
+
+	assertIncomingFile(t, filepath.Join(runner.roots[0], "a"), "initial")
+}
+
 func TestIncomingNetworkFailurePreservesLocalAttribution(t *testing.T) {
 	t.Parallel()
 	runner, _, _ := incomingWorker(t)
