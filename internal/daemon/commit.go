@@ -4,7 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,12 +53,7 @@ func (w *worker) commit(ctx context.Context, group event.Group) error {
 
 	ctx = filter.WithActors(ctx, func(path string) event.Actor { return groupActor(group, path) })
 
-	paths := make([]string, 0, len(group.Paths))
-	for path := range group.Paths {
-		paths = append(paths, path)
-	}
-
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(group.Paths))
 
 	identifier, message, err := w.beginIntent(ctx, groupMessage(group, w.cfg.Commit.Grouping.PreferLoginUID))
 	if err != nil {

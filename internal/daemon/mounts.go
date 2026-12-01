@@ -51,9 +51,7 @@ func (w *worker) recordMounts(ctx context.Context) error {
 	}
 
 	recorded := w.mergeMounts(table)
-	unmounted := slices.DeleteFunc(slices.Clone(recorded), func(point string) bool {
-		return !slices.Contains(missing, point)
-	})
+	unmounted := selectedRoots(recorded, missing)
 
 	for _, point := range unmounted {
 		if !slices.Contains(w.status.UnmountedPaths, point) {

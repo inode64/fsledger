@@ -2,9 +2,10 @@ package daemon
 
 import (
 	"fmt"
+	"maps"
 	"os/user"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -116,12 +117,7 @@ func groupMessage(group event.Group, preferLogin bool) string {
 		backends[raw.Backend] = true
 	}
 
-	detection := make([]string, 0, len(backends))
-	for backend := range backends {
-		detection = append(detection, backend)
-	}
-
-	sort.Strings(detection)
+	detection := slices.Sorted(maps.Keys(backends))
 
 	message := actorMessage(group.Actor, preferLogin)
 	if group.Actor.Evidence != "" {

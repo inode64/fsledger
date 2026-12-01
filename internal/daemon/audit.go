@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/inode64/fsledger/internal/pathutil"
@@ -77,14 +78,8 @@ func (w *worker) auditDelay() time.Duration {
 
 func acceptsAuditScopes(scopes []auditScope) func(string) bool {
 	return func(path string) bool {
-		for _, scope := range scopes {
-			for _, root := range scope.roots.load() {
-				if pathutil.Contains(root, path) && !scope.matcher.Match(path) {
-					return true
-				}
-			}
-		}
-
-		return false
+		return slices.ContainsFunc(scopes, func(scope auditScope) bool {
+			return pathutil.Within(scope.roots.load(), path) && !scope.matcher.Match(path)
+		})
 	}
 }
