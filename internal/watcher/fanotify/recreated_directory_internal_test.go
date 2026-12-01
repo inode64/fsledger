@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -133,6 +134,34 @@ func TestUnresolvedDirectoryDeletionDropsCoverage(t *testing.T) {
 	// A recursive removal resolves none of its nested directories: each must not raise a loss alert.
 	if detector.Dirty() || !detector.ReconciliationPending() {
 		t.Fatal("an unresolved directory deletion reported a loss instead of requesting reconciliation")
+	}
+}
+
+// A file root marks its parent, which also holds siblings outside the root: the watcher drops their events, so it
+// must not claim them and suppress inotify's, as when another source's directory root is moved into place.
+func TestFileRootDoesNotCoverItsSiblings(t *testing.T) {
+	t.Parallel()
+	parent := t.TempDir()
+
+	detector := rememberedTree(t, parent)
+	detector.path = filepath.Join(parent, "fstab")
+
+	err := os.WriteFile(detector.path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !detector.Covers(detector.path) {
+		t.Fatal("the file root lost its own coverage")
+	}
+
+	if detector.Covers(filepath.Join(parent, "ssh")) {
+		t.Fatal("the file root covered a sibling it ignores")
+	}
+
+	now := time.Now()
+	if detector.needsCoverageRefresh(now, now) {
+		t.Fatal("healthy file root coverage requested a full walk")
 	}
 }
 

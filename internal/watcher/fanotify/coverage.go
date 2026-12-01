@@ -23,8 +23,10 @@ var errOtherFilesystem = errors.New("directory is on another filesystem than the
 
 // Covers reports verified directory-entry coverage in the full FID/name mode.
 // Recreated directories must match the marked inode before companion events can be suppressed.
+// A path outside the root is never covered: a file root's marked parent also holds its siblings, such as
+// another source's directory root, whose events this watcher drops and only inotify then delivers.
 func (w *Watcher) Covers(path string) bool {
-	if w.mode != ModeDFIDName || w.coverageLost.Load() || w.queue.HasLoss() {
+	if w.mode != ModeDFIDName || w.coverageLost.Load() || w.queue.HasLoss() || !pathutil.Contains(w.path, path) {
 		return false
 	}
 
