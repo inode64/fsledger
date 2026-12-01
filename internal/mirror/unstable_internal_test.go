@@ -78,6 +78,8 @@ func unstableMirror(t *testing.T, directory bool) (*Sync, string, string) {
 func mutateCopies(t *testing.T, syncer *Sync, path string, mutations int) *int {
 	t.Helper()
 
+	copyOnly(syncer)
+
 	copies := 0
 	syncer.copyContent = func(ctx context.Context, output io.Writer, input io.Reader) error {
 		err := copyContent(ctx, output, input)

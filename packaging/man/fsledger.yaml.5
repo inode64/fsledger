@@ -12,7 +12,9 @@ only the on-disk meaning of repository paths is re-read while running.
 Host identity used in Git messages. Default: localhost.
 .TP
 .B storage.path
-Private repository root. Default: /var/lib/fsledger/repos.
+Private repository root. Default: /var/lib/fsledger/repos. On the sources'
+btrfs or XFS (reflink) filesystem, Git worktree copies share their blocks; see
+.BR fsledgerd (8).
 .TP
 .B storage.git.timeout
 Positive Go duration limiting each bulk Git command, including hooks and

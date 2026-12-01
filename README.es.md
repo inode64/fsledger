@@ -222,7 +222,9 @@ flowchart LR
 ```
 
 **Un historial separado de las aplicaciones.** Los repositorios Git guardan sus propias
-copias; los perfiles DB conservan metadatos, sin duplicar el contenido de los archivos.
+copias; desde Linux 5.18, las copias de trabajo de los archivos grandes comparten los
+bloques de las fuentes cuando ambas están en un mismo sistema de archivos btrfs o XFS
+(reflink). Los perfiles DB conservan metadatos, sin duplicar el contenido de los archivos.
 Ambos mantienen un catálogo de integridad. La vigilancia no modifica las fuentes salvo
 que habilites expresamente la sincronización bidireccional. La CLI también permite
 restaurar archivos cuando lo solicitas.

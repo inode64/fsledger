@@ -209,9 +209,11 @@ flowchart LR
 ```
 
 **History kept separate from applications.** Git repositories store their own copies;
-DB profiles preserve metadata without duplicating file contents. Both maintain an
-integrity catalog. Monitoring leaves the sources unchanged unless you explicitly enable
-bidirectional synchronization. The CLI also supports restoring files on request.
+from Linux 5.18, worktree copies of large files share the sources' blocks when both are
+on one btrfs or XFS (reflink) filesystem. DB profiles preserve metadata without
+duplicating file contents. Both maintain an integrity catalog. Monitoring leaves the
+sources unchanged unless you explicitly enable bidirectional synchronization. The CLI
+also supports restoring files on request.
 
 **Continuity for everyday operations.** Watchers detect events, and reconciliation checks
 the state on disk. An unstable file retains its last valid copy while other files can

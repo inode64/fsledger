@@ -51,6 +51,8 @@ type Sync struct {
 	unsynced pathindex.Index[struct{}]
 	// syncDirectory makes the entries of one mirror directory durable; tests observe it.
 	syncDirectory func(*os.Root, string) error
+	// clone shares a source's extents with a mirror copy (FICLONE); tests replace it.
+	clone func(destination, source int) error
 	// compareBuffer is reused by serialized comparisons and grows to at most two chunks.
 	compareBuffer []byte
 }
@@ -91,6 +93,7 @@ func Open(path string, sources []string, matcher *exclude.Matcher, algorithm str
 
 	return &Sync{
 		copyContent:   copyContent,
+		clone:         unix.IoctlFileClone,
 		syncDirectory: syncDirectory,
 		algorithm:     algorithm, hashes: make(map[string]copiedFile),
 		root:    root,
@@ -984,7 +987,7 @@ func (s *Sync) copyToTemporary(ctx context.Context, temp, source *os.File, sig s
 		return nil, err
 	}
 
-	copyErr := s.copyContent(ctx, io.MultiWriter(temp, digest), io.LimitReader(source, sig.size))
+	copyErr := s.fillTemporary(ctx, temp, source, sig.size, digest)
 	if copyErr == nil {
 		info, statErr := temp.Stat()
 
@@ -1005,6 +1008,29 @@ func (s *Sync) copyToTemporary(ctx context.Context, temp, source *os.File, sig s
 	}
 
 	return digest, nil
+}
+
+// cloneMinimum keeps small files on the plain copy: they hold a block or two, or none at all when btrfs
+// stores them inline, so sharing would save little while a clone forces out the source's dirty pages.
+const cloneMinimum = 128 << 10
+
+// fillTemporary shares the source's extents with the temporary copy where the filesystem can, so a large
+// file costs no data blocks in a mirror on the source's btrfs or XFS, and copies otherwise. Either way
+// digest hashes the bytes the temporary holds.
+func (s *Sync) fillTemporary(ctx context.Context, temp, source *os.File, size int64, digest hash.Hash) error {
+	// Any clone failure falls back to the copy, which rewrites the temporary from offset 0 and reports a
+	// real failure such as ENOSPC itself; the size and stability checks reject whatever else is left.
+	if size < cloneMinimum || s.clone(int(temp.Fd()), int(source.Fd())) != nil {
+		return s.copyContent(ctx, io.MultiWriter(temp, digest), io.LimitReader(source, size))
+	}
+
+	// The clone read nothing: verifyCopiedContent expects the source positioned after the copied bytes.
+	_, err := source.Seek(size, io.SeekStart)
+	if err != nil {
+		return fault.Wrap("seek cloned source", err)
+	}
+
+	return s.copyContent(ctx, digest, io.LimitReader(temp, size))
 }
 
 func (*Sync) overlapsRoots(path string, roots []string) bool {

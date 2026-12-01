@@ -15,7 +15,14 @@ Multiple repositories may run concurrently, but mirror and Git operations are
 serialized within each repository. Unknown actors never block a commit.
 Both Git and DB repositories maintain an integrity catalog. Only Git
 repositories
-copy file contents and create commits. Report preparation and notification
+copy file contents and create commits. The worktree copy of a file of 128 KiB
+or more shares the source's extents instead of duplicating its blocks when
+.B storage.path
+and the source are on the same btrfs, or XFS with reflink, filesystem, from
+Linux 5.18; older kernels also require the same mount, which the packaged
+ProtectSystem=strict unit prevents. Git objects stay compressed copies, and
+copies made before stay unshared until the source changes. Report preparation
+and notification
 delivery
 run independently of the repository's copy and commit worker.
 Configured sources that do not exist are skipped and adopted when they appear;
