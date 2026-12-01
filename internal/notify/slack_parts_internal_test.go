@@ -20,7 +20,8 @@ import (
 const (
 	partsTemplate = "parts"
 	partsTail     = "tail"
-	slowWebhook   = 300 * time.Millisecond
+	// slowWebhook outlasts the interval between two messages to one webhook.
+	slowWebhook   = slackMessageInterval + 300*time.Millisecond
 	probeInterval = 10 * time.Millisecond
 )
 

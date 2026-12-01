@@ -126,7 +126,10 @@ type Sender struct {
 	HTTP         *http.Client
 	TLS          *tls.Config
 	templates    map[string]config.Template
-	mutex        sync.Mutex
+	// sending holds each webhook until every part of the message posted to it is accepted or one fails: a part
+	// slower than the interval must not let another message in between.
+	sending map[string]bool
+	mutex   sync.Mutex
 }
 
 // New constructs bounded transport clients; redirects cannot leak a webhook secret.
@@ -139,7 +142,7 @@ func New(templates map[string]config.Template) *Sender {
 
 	return &Sender{
 		slackEscaper: strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;"),
-		mutex:        sync.Mutex{}, next: make(map[string]time.Time),
+		mutex:        sync.Mutex{}, next: make(map[string]time.Time), sending: make(map[string]bool),
 		HTTP: &http.Client{
 			Transport: nil, Jar: nil,
 			Timeout:       transportTimeout,
@@ -247,11 +250,14 @@ func (sender *Sender) deliver(
 		}
 
 		delay, sendErr := sender.slackParts(ctx, notifier.URL, rendered.subject+"\n"+rendered.body, ledger)
+
+		sender.mutex.Lock()
+		delete(sender.sending, notifier.URL)
+
 		if delay > 0 {
-			sender.mutex.Lock()
 			sender.next[notifier.URL] = time.Now().Add(delay)
-			sender.mutex.Unlock()
 		}
+		sender.mutex.Unlock()
 
 		return delay, sendErr
 	case config.NotifierEmail:
@@ -672,7 +678,12 @@ func (sender *Sender) reserve(ctx context.Context, key string) (time.Duration, e
 		return delay, errLocalRateLimit
 	}
 
+	if sender.sending[key] {
+		return slackMessageInterval, errLocalRateLimit
+	}
+
 	sender.next[key] = time.Now().Add(slackMessageInterval)
+	sender.sending[key] = true
 
 	return 0, nil
 }
@@ -724,8 +735,7 @@ func (sender *Sender) slackParts(
 }
 
 // partAccepted renews the webhook reservation through the pause and the next part's own interval, so
-// another message to the same webhook neither lands between two parts nor exceeds one message per
-// second, and then records the accepted prefix.
+// messages to the same webhook never exceed one per second, and then records the accepted prefix.
 func (sender *Sender) partAccepted(endpoint string, ledger partsLedger, progress catalog.Progress) error {
 	sender.mutex.Lock()
 	sender.next[endpoint] = time.Now().Add(slackMessageInterval + slackMessageInterval)
