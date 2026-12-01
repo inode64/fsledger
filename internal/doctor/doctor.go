@@ -4,8 +4,8 @@ package doctor
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/inode64/fsledger/internal/fault"
@@ -126,17 +126,15 @@ func auditStatus(cfg *config.Config) audit.Status {
 }
 
 func (report *Report) probePIDFDLifetime(runtime string) {
-	for _, path := range report.Paths {
-		if path.FanotifyPIDFD {
-			result := fanotify.ProbePIDFDLifetime(context.Background(), runtime)
+	if !slices.ContainsFunc(report.Paths, func(path Path) bool { return path.FanotifyPIDFD }) {
+		return
+	}
 
-			report.FanotifyPIDFDLifetime = &result
-			if warning := result.Warning(); warning != "" {
-				report.Warnings = append(report.Warnings, warning)
-			}
+	result := fanotify.ProbePIDFDLifetime(context.Background(), runtime)
 
-			break
-		}
+	report.FanotifyPIDFDLifetime = &result
+	if warning := result.Warning(); warning != "" {
+		report.Warnings = append(report.Warnings, warning)
 	}
 }
 
@@ -150,12 +148,7 @@ func Print(writer io.Writer, cfg *config.Config) error {
 	encoder := json.NewEncoder(writer)
 	encoder.SetIndent("", "  ")
 
-	err = encoder.Encode(report)
-	if err != nil {
-		return fmt.Errorf("write doctor: %w", err)
-	}
-
-	return nil
+	return fault.Wrap("write doctor", encoder.Encode(report))
 }
 
 // inspectRoot skips excluded mount points as the daemon does, so they are neither listed nor probed.
