@@ -317,8 +317,24 @@ func (w *worker) prepareCommit(ctx context.Context, summaries *aisummary.Manager
 	}
 
 	w.incoming, err = w.catalog.Incoming(ctx)
+	if err != nil || w.repo == nil {
+		return err
+	}
 
-	return err
+	history, err := w.repo.HasHistory(ctx)
+	if err != nil || !history {
+		return err
+	}
+
+	// Publication must resume even when startup reconciliation is disabled.
+	w.status.LastCommit, err = w.repo.Head(ctx)
+	if err != nil {
+		return err
+	}
+
+	w.catalog.ReportHead(w.status.LastCommit)
+
+	return nil
 }
 
 func newWorker(
