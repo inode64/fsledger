@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -280,9 +279,9 @@ func (store *Store) readReportDraft() (*ReportDraft, error) {
 
 	var draft ReportDraft
 
-	err = json.Unmarshal(data, &draft)
+	err = decode(data, &draft, "decode report draft")
 	if err != nil {
-		return nil, fault.Wrap("decode report draft", err)
+		return nil, err
 	}
 
 	if draft.Message.Report == nil {

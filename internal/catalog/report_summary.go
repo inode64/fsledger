@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"time"
 
@@ -148,9 +147,9 @@ func (store *Store) aggregateReportChunk(ctx context.Context, aggregate *ReportA
 
 		var item ReportItem
 
-		decodeErr := json.Unmarshal(data, &item)
+		decodeErr := decode(data, &item, "decode report observation")
 		if decodeErr != nil {
-			return fault.Wrap("decode report observation", decodeErr)
+			return decodeErr
 		}
 
 		aggregate.add(item)
@@ -185,9 +184,9 @@ func (transaction *transaction) acknowledgeReportSummary(message Message) {
 
 	var hold reportHold
 
-	err = json.Unmarshal(data, &hold)
+	err = decode(data, &hold, "decode summary retention")
 	if err != nil {
-		transaction.err = fault.Wrap("decode summary retention", err)
+		transaction.err = err
 
 		return
 	}
@@ -210,9 +209,9 @@ func (store *Store) cleanReportEvidence(ctx context.Context) error {
 	err := store.iterate(ctx, reportCleanupPrefix, func(suffix, data []byte) error {
 		lookup = key(reportCleanupPrefix, suffix)
 
-		decodeErr := json.Unmarshal(data, &hold)
+		decodeErr := decode(data, &hold, "decode report cleanup")
 		if decodeErr != nil {
-			return fault.Wrap("decode report cleanup", decodeErr)
+			return decodeErr
 		}
 
 		return errStop

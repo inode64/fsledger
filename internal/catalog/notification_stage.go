@@ -3,7 +3,6 @@ package catalog
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 
@@ -34,12 +33,9 @@ type stagedChange struct {
 func decodeStagedChange(data []byte) (stagedChange, error) {
 	var staged stagedChange
 
-	err := json.Unmarshal(data, &staged)
-	if err != nil {
-		return stagedChange{}, fault.Wrap("decode staged change", err)
-	}
+	err := decode(data, &staged, "decode staged change")
 
-	return staged, nil
+	return staged, err
 }
 
 func stagedChangeKey(identifier string, path []byte) []byte {

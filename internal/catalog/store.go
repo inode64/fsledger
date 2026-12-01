@@ -346,6 +346,11 @@ func encode(value any) ([]byte, error) {
 	return data, fault.Wrap("encode catalog value", err)
 }
 
+// decode reads a stored value into target; operation names it in the error.
+func decode(data []byte, target any, operation string) error {
+	return fault.Wrap(operation, json.Unmarshal(data, target))
+}
+
 type reader interface {
 	Get(lookup []byte) ([]byte, io.Closer, error)
 }

@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/inode64/fsledger/internal/fault"
@@ -160,9 +159,9 @@ func (store *Store) reportItems(ctx context.Context, after, through int64) ([]Re
 
 		var item ReportItem
 
-		decodeErr := json.Unmarshal(data, &item)
+		decodeErr := decode(data, &item, "decode report event")
 		if decodeErr != nil {
-			return fault.Wrap("decode report event", decodeErr)
+			return decodeErr
 		}
 
 		items = append(items, item)

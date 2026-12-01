@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/inbound"
@@ -28,9 +27,7 @@ func (store *Store) Incoming(ctx context.Context) (*inbound.Plan, error) {
 
 	var plan inbound.Plan
 
-	err = json.Unmarshal(data, &plan)
-
-	return &plan, fault.Wrap("decode incoming operation", err)
+	return &plan, decode(data, &plan, "decode incoming operation")
 }
 
 // SaveIncoming commits progress synchronously; a nil plan clears completed work.

@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/resource"
@@ -61,9 +60,9 @@ func (store *Store) readDeferred(ctx context.Context) (map[string]Deferred, erro
 	err := store.iterate(ctx, deferredPrefix, func(path, data []byte) error {
 		var item Deferred
 
-		err := json.Unmarshal(data, &item)
+		err := decode(data, &item, "decode deferred path")
 		if err != nil {
-			return fault.Wrap("decode deferred path", err)
+			return err
 		}
 
 		result[string(path)] = item

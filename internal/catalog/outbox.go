@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"log/slog"
 	"os"
 	"time"
@@ -115,12 +114,9 @@ func numberKey(prefix string, value int64) []byte {
 func decodeDelivery(data []byte) (Delivery, error) {
 	var delivery Delivery
 
-	err := json.Unmarshal(data, &delivery)
-	if err != nil {
-		return Delivery{}, fault.Wrap("decode delivery", err)
-	}
+	err := decode(data, &delivery, "decode delivery")
 
-	return delivery, nil
+	return delivery, err
 }
 
 // keyNumber decodes the number numberKey appended after a prefix.
