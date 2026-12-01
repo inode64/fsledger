@@ -42,13 +42,9 @@ func OnRemote(name string, table []Mount) bool {
 // Related reports a mount point that holds one of roots, or lies inside one and is not excluded: the points a
 // repository records.
 func Related(point string, roots []string, excluded func(string) bool) bool {
-	for _, root := range roots {
-		if pathutil.Contains(point, root) || pathutil.Contains(root, point) && !excluded(point) {
-			return true
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(roots, func(root string) bool {
+		return pathutil.Contains(point, root) || pathutil.Contains(root, point) && !excluded(point)
+	})
 }
 
 // shows reports a mount whose tree is the directory it covers, found on the mount below every one stacked at
