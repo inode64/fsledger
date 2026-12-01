@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -336,11 +337,9 @@ func (w *worker) periodicReconciliation() bool {
 		return true
 	}
 
-	for _, detector := range w.watchers {
-		if coverage, ok := detector.(interface{ PollingRequired() bool }); ok && coverage.PollingRequired() {
-			return true
-		}
-	}
+	return slices.ContainsFunc(w.watchers, func(detector watcher.Watcher) bool {
+		coverage, ok := detector.(interface{ PollingRequired() bool })
 
-	return false
+		return ok && coverage.PollingRequired()
+	})
 }

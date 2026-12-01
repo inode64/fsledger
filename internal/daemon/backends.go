@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/inode64/fsledger/internal/event"
@@ -38,14 +39,11 @@ func (w *worker) nativeCovers(raw event.Raw) bool {
 		return false
 	}
 
-	for _, detector := range w.watchers {
+	return slices.ContainsFunc(w.watchers, func(detector watcher.Watcher) bool {
 		candidate, ok := detector.(*fanotify.Watcher)
-		if ok && candidate.Covers(raw.Path) {
-			return true
-		}
-	}
 
-	return false
+		return ok && candidate.Covers(raw.Path)
+	})
 }
 
 func (w *worker) startRoot(ctx context.Context, root string, mounts []mountinfo.Mount) {
