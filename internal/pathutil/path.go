@@ -20,13 +20,7 @@ func ValidRelative(path string) bool {
 
 // HasGitComponent reserves Git metadata case-insensitively at every depth.
 func HasGitComponent(path string) bool {
-	for part := range strings.SplitSeq(path, "/") {
-		if strings.EqualFold(part, ".git") {
-			return true
-		}
-	}
-
-	return false
+	return anyComponent(path, func(part string) bool { return strings.EqualFold(part, ".git") })
 }
 
 // Temporary prefixes begin the names inbound synchronization and restore stage beside their
@@ -39,8 +33,15 @@ const (
 // HasTemporaryComponent reserves fsledger's own temporaries at every depth, so one left by a crash
 // or observed mid-operation is never recorded as a source entry. Unlike .git, case is significant.
 func HasTemporaryComponent(path string) bool {
+	return anyComponent(path, func(part string) bool {
+		return strings.HasPrefix(part, InboundTemporaryPrefix) || strings.HasPrefix(part, RestoreTemporaryPrefix)
+	})
+}
+
+// anyComponent reports a component of path that match accepts.
+func anyComponent(path string, match func(string) bool) bool {
 	for part := range strings.SplitSeq(path, "/") {
-		if strings.HasPrefix(part, InboundTemporaryPrefix) || strings.HasPrefix(part, RestoreTemporaryPrefix) {
+		if match(part) {
 			return true
 		}
 	}

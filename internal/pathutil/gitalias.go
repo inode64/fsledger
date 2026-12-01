@@ -16,13 +16,7 @@ const (
 // NTFS and HFS+ aliases such as git~1, ".git." or ".git::$INDEX_ALLOCATION". Git rejects them from
 // its index or from transferred trees even on Linux, and one rejected entry fails a whole git add.
 func HasGitAlias(path string) bool {
-	for part := range strings.SplitSeq(path, "/") {
-		if hfsAlias(part, ".git") || ntfsAlias(part, ntfsGitAlias) {
-			return true
-		}
-	}
-
-	return false
+	return anyComponent(path, func(part string) bool { return hfsAlias(part, ".git") || ntfsAlias(part, ntfsGitAlias) })
 }
 
 // HasGitModulesAlias reports components that Git treats as .gitmodules on some filesystem. Git stores no
@@ -30,13 +24,9 @@ func HasGitAlias(path string) bool {
 // Directories are matched like names, although Git lets an NTFS alias followed by a slash through unless
 // it has a stream suffix: a missed symlink fails a whole git add, one left out is still cataloged.
 func HasGitModulesAlias(path string) bool {
-	for part := range strings.SplitSeq(path, "/") {
-		if hfsAlias(part, ".gitmodules") || ntfsAlias(part, ntfsGitModulesAlias) {
-			return true
-		}
-	}
-
-	return false
+	return anyComponent(path, func(part string) bool {
+		return hfsAlias(part, ".gitmodules") || ntfsAlias(part, ntfsGitModulesAlias)
+	})
 }
 
 // ntfsAlias checks the name and every suffix after a backslash, which NTFS reads as a separator.
