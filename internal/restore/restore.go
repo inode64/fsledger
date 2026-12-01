@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -525,10 +524,7 @@ func randomTemporary() string {
 
 // removeTemporary deletes an abandoned temporary copy; a successful rename already removed it.
 func removeTemporary(parent int, name string) {
-	err := unix.Unlinkat(parent, name, 0)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		slog.Warn("temporary copy cleanup failed", "error", err)
-	}
+	resource.Cleanup(unix.Unlinkat(parent, name, 0))
 }
 
 func fill(file *os.File, reader io.Reader, existing fs.FileInfo) error {

@@ -28,7 +28,11 @@ func FD(fd int) {
 
 // Remove deletes an abandoned temporary copy; successful rename already removed it.
 func Remove(root *os.Root, name string) {
-	err := root.Remove(name)
+	Cleanup(root.Remove(name))
+}
+
+// Cleanup reports a failed removal of an abandoned temporary and ignores one that is already gone.
+func Cleanup(err error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Warn("temporary copy cleanup failed", "error", err)
 	}
