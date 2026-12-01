@@ -8,7 +8,6 @@ import (
 	"github.com/cockroachdb/pebble/v2"
 
 	"github.com/inode64/fsledger/internal/fault"
-	"github.com/inode64/fsledger/internal/resource"
 )
 
 const (
@@ -217,41 +216,40 @@ func (store *Store) cleanReportEvidence(ctx context.Context) error {
 		return withoutStop(err)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		count, more := 0, false
 
-	count, more := 0, false
+		err = store.iterateReportRange(ctx, hold.After, hold.Through, func(suffix, _ []byte) error {
+			if count == transactionBatchSize {
+				more = true
 
-	err = store.iterateReportRange(ctx, hold.After, hold.Through, func(suffix, _ []byte) error {
-		if count == transactionBatchSize {
-			more = true
+				return errStop
+			}
 
-			return errStop
+			transaction.remove(key(reportJournalPrefix, suffix))
+
+			if len(suffix) != numberBytes {
+				return fault.New("invalid report cleanup sequence")
+			}
+
+			hold.After = keyNumber(suffix)
+			count++
+
+			return nil
+		})
+		if withoutStop(err) != nil {
+			return withoutStop(err)
 		}
 
-		transaction.remove(key(reportJournalPrefix, suffix))
-
-		if len(suffix) != numberBytes {
-			return fault.New("invalid report cleanup sequence")
+		transaction.state.Reports.Pending -= int64(count)
+		if !more {
+			transaction.remove(lookup)
+		} else {
+			transaction.put(lookup, hold)
 		}
-
-		hold.After = keyNumber(suffix)
-		count++
 
 		return nil
 	})
-	if withoutStop(err) != nil {
-		return withoutStop(err)
-	}
-
-	transaction.state.Reports.Pending -= int64(count)
-	if !more {
-		transaction.remove(lookup)
-	} else {
-		transaction.put(lookup, hold)
-	}
-
-	return transaction.commit()
 }
 
 func (store *Store) previewSummary(ctx context.Context, period reportPeriod) (Message, error) {

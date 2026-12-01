@@ -12,7 +12,6 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/filter"
 	"github.com/inode64/fsledger/internal/integrity"
-	"github.com/inode64/fsledger/internal/resource"
 )
 
 func (store *Store) apply(
@@ -24,37 +23,44 @@ func (store *Store) apply(
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
-
+	// A commit failure still reports how many updates were prepared. An earlier failure prepared none:
+	// changed is assigned only after the whole batch is ready to commit.
 	changed := 0
-	seen := make(map[string]bool, len(updates))
 
-	for _, update := range updates {
-		operationErr1 := ctx.Err()
-		if operationErr1 != nil {
-			return 0, fault.Wrap("apply inventory", operationErr1)
+	err := store.commitBatch(func(transaction *transaction) error {
+		count := 0
+		seen := make(map[string]bool, len(updates))
+
+		for _, update := range updates {
+			operationErr1 := ctx.Err()
+			if operationErr1 != nil {
+				return fault.Wrap("apply inventory", operationErr1)
+			}
+
+			// Repeated paths must see preceding writes in this indexed batch.
+			path := string(update.record.Path)
+			if seen[path] {
+				update.previous = nil
+			}
+
+			seen[path] = true
+
+			didChange, err := store.applyOne(ctx, transaction, update, generation, identifier, actor)
+			if err != nil {
+				return err
+			}
+
+			if didChange {
+				count++
+			}
 		}
 
-		// Repeated paths must see preceding writes in this indexed batch.
-		path := string(update.record.Path)
-		if seen[path] {
-			update.previous = nil
-		}
+		changed = count
 
-		seen[path] = true
+		return nil
+	})
 
-		didChange, err := store.applyOne(ctx, transaction, update, generation, identifier, actor)
-		if err != nil {
-			return 0, err
-		}
-
-		if didChange {
-			changed++
-		}
-	}
-
-	return changed, transaction.commit()
+	return changed, err
 }
 
 func differences(
@@ -350,21 +356,20 @@ func (store *Store) DropRefreshes(ctx context.Context, identifier string, paths 
 		return fault.Wrap("drop mirror refreshes", err)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		for _, path := range paths {
+			operation, err := get(store.database, key(hashPrefix, path))
+			if err != nil {
+				return err
+			}
 
-	for _, path := range paths {
-		operation, err := get(store.database, key(hashPrefix, path))
-		if err != nil {
-			return err
+			if string(operation) == identifier {
+				transaction.remove(key(hashPrefix, path))
+			}
 		}
 
-		if string(operation) == identifier {
-			transaction.remove(key(hashPrefix, path))
-		}
-	}
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 // ClearOperation removes transient hash refresh work after its consumer finishes.
@@ -377,12 +382,11 @@ func (store *Store) ClearOperation(ctx context.Context) error {
 		return fault.Wrap("clear operation", err)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		transaction.clear(hashPrefix)
 
-	transaction.clear(hashPrefix)
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 func (store *Store) announceChange(

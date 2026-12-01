@@ -31,12 +31,11 @@ func (store *Store) SetInitialSnapshotPending(ctx context.Context, pending bool)
 		return nil
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		transaction.state.InitialSnapshotPending = pending
 
-	transaction.state.InitialSnapshotPending = pending
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 // Deferred identifies the exact staged version whose commit was postponed.

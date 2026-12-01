@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/inode64/fsledger/internal/fault"
-	"github.com/inode64/fsledger/internal/resource"
 )
 
 // FieldChange carries printable values; binary metadata uses JSON/base64 encoding.
@@ -275,15 +274,14 @@ func (store *Store) Announce(ctx context.Context, event, reason string) error {
 		return nil
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		message := store.notificationMessage(event, changeID(), reason, nil)
+		for _, route := range store.notificationRoutes() {
+			store.enqueueTo(transaction, message, route)
+		}
 
-	message := store.notificationMessage(event, changeID(), reason, nil)
-	for _, route := range store.notificationRoutes() {
-		store.enqueueTo(transaction, message, route)
-	}
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 // Due selects up to 1024 due messages, then completes any partly delivered digest crossing that boundary.
@@ -354,18 +352,17 @@ func (store *Store) postpone(postponed []postponement) error {
 		return nil
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		for _, item := range postponed {
+			delivery := item.delivery
+			transaction.remove(deliveryDue(delivery))
+			delivery.NextAttempt = item.due.UnixNano()
+			transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
+			transaction.set(deliveryDue(delivery), nil)
+		}
 
-	for _, item := range postponed {
-		delivery := item.delivery
-		transaction.remove(deliveryDue(delivery))
-		delivery.NextAttempt = item.due.UnixNano()
-		transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
-		transaction.set(deliveryDue(delivery), nil)
-	}
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 // DeliveredMany acknowledges every delivery in one durable transaction.
@@ -429,20 +426,19 @@ func (store *Store) RetryExhausted(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	err = store.commitBatch(func(transaction *transaction) error {
+		now := store.now()
 
-	now := store.now()
+		for _, delivery := range deliveries {
+			delivery.Exhausted, delivery.Attempts, delivery.NextAttempt = false, 0, now.UnixNano()
+			transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
+			transaction.set(deliveryDue(delivery), nil)
+		}
 
-	for _, delivery := range deliveries {
-		delivery.Exhausted, delivery.Attempts, delivery.NextAttempt = false, 0, now.UnixNano()
-		transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
-		transaction.set(deliveryDue(delivery), nil)
-	}
+		transaction.state.Stats.ExhaustedNotifications = kept
 
-	transaction.state.Stats.ExhaustedNotifications = kept
-
-	err = transaction.commit()
+		return nil
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -462,24 +458,23 @@ func (store *Store) ProgressMany(ctx context.Context, identifiers []int64, progr
 		return fault.Wrap("record delivery progress", err)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		for _, identifier := range identifiers {
+			delivery, found, err := store.readDelivery(identifier)
+			if err != nil {
+				return err
+			}
 
-	for _, identifier := range identifiers {
-		delivery, found, err := store.readDelivery(identifier)
-		if err != nil {
-			return err
+			if !found {
+				continue
+			}
+
+			delivery.Progress = progress
+			transaction.put(numberKey(outboxPrefix, identifier), delivery)
 		}
 
-		if !found {
-			continue
-		}
-
-		delivery.Progress = progress
-		transaction.put(numberKey(outboxPrefix, identifier), delivery)
-	}
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 // updateDeliveries validates and updates the complete delivery set in one Pebble transaction.
@@ -498,9 +493,28 @@ func (store *Store) updateDeliveries(
 		return 0, fault.Wrap("update delivery", operationErr1)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	exhausted := 0
 
+	err := store.commitBatch(func(transaction *transaction) error {
+		count, stageErr := store.stageDeliveryUpdates(transaction, identifiers, delay, reason, attempted)
+		if stageErr != nil {
+			return stageErr
+		}
+
+		exhausted = count
+
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	return exhausted, nil
+}
+
+func (store *Store) stageDeliveryUpdates(
+	transaction *transaction, identifiers []int64, delay time.Duration, reason string, attempted bool,
+) (int, error) {
 	now := store.now()
 	seen := make(map[int64]bool, len(identifiers))
 	exhausted := 0
@@ -532,11 +546,6 @@ func (store *Store) updateDeliveries(
 		if transaction.reschedule(delivery, now.Add(delay), reason, attempted) {
 			exhausted++
 		}
-	}
-
-	err := transaction.commit()
-	if err != nil {
-		return 0, err
 	}
 
 	return exhausted, nil
@@ -578,30 +587,33 @@ func (store *Store) DiscardPending(ctx context.Context) (int, error) {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
-
 	// Removals join the batch while iterating: only their keys are held, never every queued message.
 	count := 0
 
-	err := store.iterate(ctx, outboxPrefix, func(_, data []byte) error {
-		delivery, err := decodeDelivery(data)
+	err := store.commitBatch(func(transaction *transaction) error {
+		removed := 0
+
+		err := store.iterate(ctx, outboxPrefix, func(_, data []byte) error {
+			delivery, err := decodeDelivery(data)
+			if err != nil {
+				return err
+			}
+
+			removed++
+
+			transaction.remove(deliveryDue(delivery))
+			transaction.dequeue(delivery)
+
+			return nil
+		})
 		if err != nil {
 			return err
 		}
 
-		count++
-
-		transaction.remove(deliveryDue(delivery))
-		transaction.dequeue(delivery)
+		count = removed
 
 		return nil
 	})
-	if err != nil {
-		return 0, err
-	}
-
-	err = transaction.commit()
 	if err != nil {
 		return 0, err
 	}

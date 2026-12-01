@@ -5,7 +5,6 @@ import (
 
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/inbound"
-	"github.com/inode64/fsledger/internal/resource"
 )
 
 const inboundKey = "meta/inbound"
@@ -40,14 +39,13 @@ func (store *Store) SaveIncoming(ctx context.Context, plan *inbound.Plan) error 
 		return fault.Wrap("save incoming operation", err)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		if plan == nil {
+			transaction.remove([]byte(inboundKey))
+		} else {
+			transaction.put([]byte(inboundKey), plan)
+		}
 
-	if plan == nil {
-		transaction.remove([]byte(inboundKey))
-	} else {
-		transaction.put([]byte(inboundKey), plan)
-	}
-
-	return transaction.commit()
+		return nil
+	})
 }

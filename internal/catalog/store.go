@@ -253,12 +253,11 @@ func (store *Store) RememberMounts(ctx context.Context, mounts []string) error {
 		return fault.Wrap("record mount points", err)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		transaction.state.Mounts = slices.Clone(mounts)
 
-	transaction.state.Mounts = slices.Clone(mounts)
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 // Mounts returns the recorded mount points, those of the previous process after a restart.
@@ -287,12 +286,11 @@ func (store *Store) initialize(ctx context.Context) error {
 		return store.dropRetiredKeys(ctx)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		transaction.set([]byte(formatKey), []byte(catalogFormat))
 
-	transaction.set([]byte(formatKey), []byte(catalogFormat))
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 // dropRetiredKeys deletes the baseline (b/), pending approval (p/), token (t/) and approval (a/) keys that
@@ -397,6 +395,20 @@ func (store *Store) begin() *transaction {
 		state:         store.state,
 		err:           nil,
 	}
+}
+
+// commitBatch runs change against a new batch and closes that batch either way.
+// Nil commits the batch; any other error leaves the catalog as it was.
+func (store *Store) commitBatch(change func(*transaction) error) error {
+	transaction := store.begin()
+	defer resource.Close(transaction.batch)
+
+	err := change(transaction)
+	if err != nil {
+		return err
+	}
+
+	return transaction.commit()
 }
 
 func (transaction *transaction) set(lookup, value []byte) {

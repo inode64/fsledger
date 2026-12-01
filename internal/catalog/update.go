@@ -12,7 +12,6 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/integrity"
 	"github.com/inode64/fsledger/internal/pathutil"
-	"github.com/inode64/fsledger/internal/resource"
 )
 
 const (
@@ -68,13 +67,12 @@ func (store *Store) beginOperation(ctx context.Context) error {
 		return fault.Wrap("begin inventory", err)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		// Pending mirror refreshes outlive the operation: only their consumer clears them, once done.
+		transaction.state.Generation++
 
-	// Pending mirror refreshes outlive the operation: only their consumer clears them, once done.
-	transaction.state.Generation++
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 func (store *Store) reconcile(
@@ -191,12 +189,11 @@ func (store *Store) completeScan() error {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		transaction.state.Stats.LastFullScan = time.Now().UnixNano()
 
-	transaction.state.Stats.LastFullScan = time.Now().UnixNano()
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 func (store *Store) scanMarkers(ctx context.Context, scopes []string, visit func([]byte, []byte) error) error {

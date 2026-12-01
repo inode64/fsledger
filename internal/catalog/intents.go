@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/inode64/fsledger/internal/fault"
-	"github.com/inode64/fsledger/internal/resource"
 )
 
 var errStop = errors.New(
@@ -52,18 +51,17 @@ func (store *Store) writeIntents(ctx context.Context, identifiers []string, mess
 		return fault.Wrap("write intent", err)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
-
-	for _, identifier := range identifiers {
-		if message == nil {
-			transaction.remove([]byte(intentPrefix + identifier))
-		} else {
-			transaction.set([]byte(intentPrefix+identifier), message)
+	return store.commitBatch(func(transaction *transaction) error {
+		for _, identifier := range identifiers {
+			if message == nil {
+				transaction.remove([]byte(intentPrefix + identifier))
+			} else {
+				transaction.set([]byte(intentPrefix+identifier), message)
+			}
 		}
-	}
 
-	return transaction.commit()
+		return nil
+	})
 }
 
 // PendingIntents lists only unfinished Git operations.

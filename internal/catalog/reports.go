@@ -8,7 +8,6 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/reportclock"
-	"github.com/inode64/fsledger/internal/resource"
 )
 
 const (
@@ -140,9 +139,21 @@ func (store *Store) ConfigureReports(ctx context.Context, settings config.Report
 		return fault.New("report schedule has no upcoming occurrence")
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	err = store.commitBatch(func(transaction *transaction) error {
+		store.stageReportSettings(transaction, settings, calendar)
 
+		return nil
+	})
+	if err == nil {
+		store.reports, store.reportCalendar = settings, calendar
+	}
+
+	return err
+}
+
+func (store *Store) stageReportSettings(
+	transaction *transaction, settings config.Reports, calendar *reportclock.Schedule,
+) {
 	state := &transaction.state.Reports
 	if state.Since != 0 {
 		state.CoverageGap = true
@@ -163,13 +174,6 @@ func (store *Store) ConfigureReports(ctx context.Context, settings config.Report
 
 	state.Schedule, state.Timezone = settings.Schedule, settings.Timezone
 	state.Format = settings.Format
-
-	err = transaction.commit()
-	if err == nil {
-		store.reports, store.reportCalendar = settings, calendar
-	}
-
-	return err
 }
 
 // ReportHead annotates observations with the last known HEAD, not a claimed per-path commit.
@@ -194,12 +198,11 @@ func (store *Store) ReportGap(ctx context.Context) error {
 		return fault.Wrap("record report gap", err)
 	}
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		transaction.state.Reports.CoverageGap = true
 
-	transaction.state.Reports.CoverageGap = true
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 // Reports returns the report cursor alongside the ordinary status snapshot.
@@ -250,25 +253,24 @@ func (store *Store) PublishReport(ctx context.Context, identifier, summary, aiSt
 
 	draft.Message.Report.Summary, draft.Message.Report.AIStatus = summary, aiStatus
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		for destination, version := range draft.Destinations {
+			transaction.enqueueDelivery(draft.Message, destination, version, store.now())
+		}
 
-	for destination, version := range draft.Destinations {
-		transaction.enqueueDelivery(draft.Message, destination, version, store.now())
-	}
+		transaction.state.Reports.LastQueued = store.now().UnixNano()
 
-	transaction.state.Reports.LastQueued = store.now().UnixNano()
+		if draft.Message.Report.Aggregate != nil {
+			aggregate := draft.Message.Report.Aggregate
+			transaction.put([]byte(reportHoldPrefix+draft.Message.Report.ID), reportHold{
+				After: aggregate.After, Through: aggregate.Through, Remaining: len(draft.Destinations),
+			})
+		}
 
-	if draft.Message.Report.Aggregate != nil {
-		aggregate := draft.Message.Report.Aggregate
-		transaction.put([]byte(reportHoldPrefix+draft.Message.Report.ID), reportHold{
-			After: aggregate.After, Through: aggregate.Through, Remaining: len(draft.Destinations),
-		})
-	}
+		transaction.remove([]byte(reportDraftKey))
 
-	transaction.remove([]byte(reportDraftKey))
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 func (store *Store) readReportDraft() (*ReportDraft, error) {

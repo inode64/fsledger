@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/inode64/fsledger/internal/config"
-	"github.com/inode64/fsledger/internal/resource"
 )
 
 // Digest contains the complete deliveries represented by one transport message.
@@ -159,24 +158,23 @@ func (store *Store) resumeDigests(ctx context.Context, due []Delivery) ([]Delive
 // exhaustDigest stops every member of a digest that still retried and returns how many it stopped. The
 // sender logs only the deliveries its own failure exhausted, so these are logged here, once.
 func (store *Store) exhaustDigest(deliveries []Delivery) (int, error) {
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
-
 	exhausted := 0
 
-	for _, delivery := range deliveries {
-		if delivery.Exhausted {
-			continue
+	err := store.commitBatch(func(transaction *transaction) error {
+		for _, delivery := range deliveries {
+			if delivery.Exhausted {
+				continue
+			}
+
+			transaction.remove(deliveryDue(delivery))
+			delivery.Exhausted = true
+			transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
+			transaction.state.Stats.ExhaustedNotifications++
+			exhausted++
 		}
 
-		transaction.remove(deliveryDue(delivery))
-		delivery.Exhausted = true
-		transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
-		transaction.state.Stats.ExhaustedNotifications++
-		exhausted++
-	}
-
-	err := transaction.commit()
+		return nil
+	})
 	if err != nil || exhausted == 0 {
 		return 0, err
 	}

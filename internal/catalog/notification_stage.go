@@ -11,7 +11,6 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/integrity"
-	"github.com/inode64/fsledger/internal/resource"
 )
 
 const stagedChangeKeySeparator = "\x00"
@@ -198,23 +197,22 @@ func (store *Store) publishStagedChanges(entries []stagedChangeEntry) error {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
-	transaction := store.begin()
-	defer resource.Close(transaction.batch)
+	return store.commitBatch(func(transaction *transaction) error {
+		for _, entry := range entries {
+			detail, err := entry.change.netChange(store.policy)
+			if err != nil {
+				return fault.Wrap("finalize staged change", err)
+			}
 
-	for _, entry := range entries {
-		detail, err := entry.change.netChange(store.policy)
-		if err != nil {
-			return fault.Wrap("finalize staged change", err)
+			if entry.change.Notify && detail.Kind != "" && !store.knownFileChange(&entry.change, detail.Kind) {
+				store.enqueueRoutes(transaction, entry.change.ID, detail, entry.change.Routes)
+			}
+
+			transaction.remove(entry.lookup)
 		}
 
-		if entry.change.Notify && detail.Kind != "" && !store.knownFileChange(&entry.change, detail.Kind) {
-			store.enqueueRoutes(transaction, entry.change.ID, detail, entry.change.Routes)
-		}
-
-		transaction.remove(entry.lookup)
-	}
-
-	return transaction.commit()
+		return nil
+	})
 }
 
 func (store *Store) knownFileChange(staged *stagedChange, kind string) bool {
