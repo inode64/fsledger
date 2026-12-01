@@ -3,6 +3,7 @@ package aisummary
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -324,12 +325,9 @@ func maskedPatch(
 }
 
 func (session *Session) selected(path string) bool {
-	for _, pattern := range session.include {
+	return slices.ContainsFunc(session.include, func(pattern string) bool {
 		matched, err := doublestar.Match(pattern, path)
-		if err == nil && matched {
-			return true
-		}
-	}
 
-	return false
+		return err == nil && matched
+	})
 }
