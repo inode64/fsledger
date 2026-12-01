@@ -21,6 +21,7 @@ import (
 	"github.com/inode64/fsledger/internal/mountinfo"
 	"github.com/inode64/fsledger/internal/resource"
 	"github.com/inode64/fsledger/internal/watcher/fanotify"
+	"github.com/inode64/fsledger/internal/watcher/inotify"
 )
 
 // Path reports a source that currently exists, or one of its nested mounts.
@@ -170,20 +171,39 @@ func inspectRoot(cfg *config.Config, matcher *exclude.Matcher, name, root string
 // installedMode asks the watcher itself which representation it can install on this path, so the
 // diagnosis cannot drift from what the daemon will do. Capabilities only explain each separate flag.
 // Like the daemon, it installs the recursive marks too: a directory below the root that cannot be
-// marked makes the daemon fall back, although the group and its root mark worked.
-func installedMode(matcher *exclude.Matcher, path string) (string, bool) {
+// marked leaves the daemon reconciling, although the group and its root mark worked. The mode string
+// stays fanotify; that requirement is the returned polling flag. It is read before Close, which stops
+// the reader and would itself look like lost coverage.
+func installedMode(matcher *exclude.Matcher, path string) (string, bool, bool) {
 	detector, err := fanotify.New(path, matcher)
 	if err != nil {
-		return "", false
+		return "", false, false
 	}
 	defer resource.Close(detector)
 
 	err = detector.Start(context.Background())
 	if err != nil {
-		return "", false
+		return "", false, false
 	}
 
-	return detector.Mode(), detector.PIDFD()
+	return detector.Mode(), detector.PIDFD(), detector.PollingRequired()
+}
+
+// watchInotify starts the inotify watcher the daemon would. A start that fails is its polling fallback.
+// The polling flag is the coverage the watcher still leaves to reconciliation, read before Close stops it.
+func watchInotify(matcher *exclude.Matcher, path string) (bool, bool) {
+	detector, err := inotify.New(path, matcher)
+	if err != nil {
+		return false, false
+	}
+	defer resource.Close(detector)
+
+	err = detector.Start(context.Background())
+	if err != nil {
+		return false, false
+	}
+
+	return true, detector.PollingRequired()
 }
 
 func inspectPath(cfg *config.Config, matcher *exclude.Matcher, name, path string, mount mountinfo.Mount) Path {
@@ -195,13 +215,25 @@ func inspectPath(cfg *config.Config, matcher *exclude.Matcher, name, path string
 	detector, attribution := event.Polling, event.Unknown
 	mode := ""
 	pidfd := false
+	polling := false
 
 	if caps.Inotify.Available {
 		detector = event.Inotify
 	}
 
 	if cfg.Watch.Backend == config.BackendAuto || cfg.Watch.Backend == event.Fanotify {
-		mode, pidfd = installedMode(matcher, path)
+		mode, pidfd, polling = installedMode(matcher, path)
+	}
+
+	// The daemon still starts inotify beside fanotify. A tree it cannot watch, or a start that fails, is
+	// reconciled on the ordinary interval even when reconcile.enabled is false.
+	if cfg.Watch.Backend != event.Polling && caps.Inotify.Available {
+		started, needsPolling := watchInotify(matcher, path)
+		if started {
+			polling = polling || needsPolling
+		} else {
+			detector, polling = event.Polling, true
+		}
 	}
 
 	if mode != "" {
@@ -219,6 +251,7 @@ func inspectPath(cfg *config.Config, matcher *exclude.Matcher, name, path string
 		Capabilities:       caps,
 		Detector:           detector,
 		Attribution:        attribution,
-		Reconciliation:     cfg.Watch.Reconcile.Enabled || mount.Remote() || strings.HasSuffix(detector, event.Polling),
+		Reconciliation: cfg.Watch.Reconcile.Enabled || mount.Remote() || polling ||
+			strings.HasSuffix(detector, event.Polling),
 	}
 }
