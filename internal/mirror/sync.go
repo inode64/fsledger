@@ -257,17 +257,9 @@ func (s *Sync) apply(ctx context.Context, path string, mode copyMode) error {
 // sourceDirectory never resolves a symlinked parent: os.Lstat would find the name
 // through the link and mirror it under a path that no longer exists.
 func sourceDirectory(path string) (bool, error) {
-	parent, name, err := integrity.OpenParent(path)
-	if err != nil {
-		return false, err
-	}
-	defer resource.FD(parent)
+	stat, err := integrity.LstatAnchored(path, "stat source")
 
-	var stat unix.Stat_t
-
-	err = unix.Fstatat(parent, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
-
-	return stat.Mode&unix.S_IFMT == unix.S_IFDIR, fault.Wrap("stat source", err)
+	return stat.Mode&unix.S_IFMT == unix.S_IFDIR, err
 }
 
 // parents makes every mirror ancestor of relative a real directory. A walk visits each directory

@@ -14,7 +14,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/inode64/fsledger/internal/exclude"
-	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/integrity"
 	"github.com/inode64/fsledger/internal/pathutil"
 	"github.com/inode64/fsledger/internal/resource"
@@ -152,7 +151,7 @@ func compareChanges(first, second Change) int {
 }
 
 func pinRoot(path string) (Root, error) {
-	stat, err := statPath(path)
+	stat, err := integrity.LstatAnchored(path, "inspect incoming destination")
 	if err != nil {
 		return Root{}, err
 	}
@@ -197,17 +196,3 @@ func (plan *Plan) CheckRoots() error {
 }
 
 func conflict(message string) error { return fmt.Errorf("%w: %s", ErrConflict, message) }
-
-func statPath(path string) (unix.Stat_t, error) {
-	parent, name, err := integrity.OpenParent(path)
-	if err != nil {
-		return unix.Stat_t{}, err
-	}
-	defer resource.FD(parent)
-
-	var stat unix.Stat_t
-
-	err = unix.Fstatat(parent, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
-
-	return stat, fault.Wrap("inspect incoming destination", err)
-}
