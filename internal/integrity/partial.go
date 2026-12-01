@@ -16,6 +16,21 @@ func (paths UnstablePathsError) Error() string {
 
 func (UnstablePathsError) Unwrap() error { return ErrUnstable }
 
+// RetryUnstable repeats attempt a bounded number of times while path keeps changing under it, then reports the
+// path as unstable instead of waiting for it.
+func RetryUnstable(path string, attempt func() error) error {
+	const attempts = 3
+
+	for range attempts {
+		err := attempt()
+		if !errors.Is(err, ErrUnstable) {
+			return err
+		}
+	}
+
+	return UnstablePathsError{path}
+}
+
 // SplitUnstable separates explicitly deferred paths from operational failures.
 // In particular, a joined cancellation, I/O or root error must never become a success.
 func SplitUnstable(err error) ([]string, error) {

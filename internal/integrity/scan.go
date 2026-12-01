@@ -64,22 +64,15 @@ func (scanner *Scanner) Observe(
 
 	defer func() { scanner.slots <- workspace }()
 
-	const attempts = 3
+	var record Record
 
-	var (
-		record Record
-		err    error
-	)
-	for range attempts {
-		record, err = workspace.read(ctx, path, algorithm, content, copied)
-		if !errors.Is(err, ErrUnstable) {
-			break
-		}
-	}
+	err := RetryUnstable(path, func() error {
+		var readErr error
 
-	if errors.Is(err, ErrUnstable) {
-		err = UnstablePathsError{path}
-	}
+		record, readErr = workspace.read(ctx, path, algorithm, content, copied)
+
+		return readErr
+	})
 
 	return record, err
 }
