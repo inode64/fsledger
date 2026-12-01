@@ -328,7 +328,7 @@ func (store *Store) observePaths(
 			continue
 		}
 
-		err = batch.addObservation(ctx, update)
+		err = batch.addObservation(ctx, update, matcher)
 		if err != nil {
 			return result, err
 		}
@@ -405,7 +405,7 @@ func (batch *batcher) flush(ctx context.Context) error {
 }
 
 // addObservation removes descendants of missing names and non-directory replacements.
-func (batch *batcher) addObservation(ctx context.Context, update mutation) error {
+func (batch *batcher) addObservation(ctx context.Context, update mutation, matcher *exclude.Matcher) error {
 	if !update.deleted && update.record.Type == integrity.TypeDirectory {
 		return batch.add(ctx, update)
 	}
@@ -428,8 +428,12 @@ func (batch *batcher) addObservation(ctx context.Context, update mutation) error
 		return err
 	}
 
+	// A scan retires an excluded entry without an announcement. An event that removes its parent has
+	// to do the same, or a pattern added since the last scan still reports that path as deleted.
 	return batch.store.iterate(ctx, currentPrefix+prefix, func(suffix, _ []byte) error {
-		return batch.add(ctx, deletion(append([]byte(prefix), suffix...), false))
+		path := append([]byte(prefix), suffix...)
+
+		return batch.add(ctx, deletion(path, matcher.Match(string(path))))
 	})
 }
 
