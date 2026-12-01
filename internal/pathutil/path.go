@@ -63,13 +63,7 @@ func Contains(parent, child string) bool {
 
 // Within reports whether a canonical path belongs to any configured root.
 func Within(roots []string, path string) bool {
-	for _, root := range roots {
-		if Contains(root, path) {
-			return true
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(roots, func(root string) bool { return Contains(root, path) })
 }
 
 // CompactRoots sorts canonical roots and removes duplicates and roots covered by an ancestor.
