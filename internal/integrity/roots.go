@@ -35,6 +35,11 @@ type rootIdentity struct {
 	directory bool
 }
 
+// matchesFilesystem ignores the mount ID only when it was unavailable when the root was pinned.
+func (expected rootIdentity) matchesFilesystem(current rootIdentity) bool {
+	return expected.device == current.device && (expected.mount == 0 || expected.mount == current.mount)
+}
+
 // Check rejects missing directory roots and filesystem replacements before pruning. It accepts a filesystem
 // mounted again at the point a root was pinned on: the daemon waited while it was away.
 func (guard *RootGuard) Check(roots []string) error { return guard.check(roots, true) }
@@ -278,8 +283,7 @@ func (guard *RootGuard) Unavailable(root string) bool {
 	for ; ; path, missing = filepath.Dir(path), true {
 		current, err := identify(path)
 		if err == nil {
-			return missing && (current.device != expected.device ||
-				(expected.mount != 0 && current.mount != expected.mount))
+			return missing && !expected.matchesFilesystem(current)
 		}
 
 		if !Missing(err) || path == "/" {
@@ -315,8 +319,7 @@ func (guard *RootGuard) check(roots []string, remount bool) error {
 			return fmt.Errorf("%w: mount identity unavailable at %s", ErrUnavailable, root)
 		}
 
-		changed := known && (expected.device != current.device ||
-			(expected.mount != 0 && expected.mount != current.mount))
+		changed := known && !expected.matchesFilesystem(current)
 		if known && !changed {
 			current.point = expected.point
 		} else {
