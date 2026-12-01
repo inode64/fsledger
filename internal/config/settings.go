@@ -102,13 +102,14 @@ func notificationEvents() []string {
 
 // Notifications selects named destinations and durable delivery policy.
 type Notifications struct {
-	Ignore         []filter.Rule `yaml:"ignore"`
-	Use            []string      `yaml:"use"`
-	Events         []string      `yaml:"events"`
-	BatchWindow    time.Duration `yaml:"batch_window"`
-	MaxBatchWindow time.Duration `yaml:"max_batch_window"`
-	Debounce       time.Duration `yaml:"debounce"`
-	MaxPending     int           `yaml:"max_pending"`
+	IgnoreKnownFiles []filter.KnownFile `yaml:"ignore_known_files"`
+	Ignore           []filter.Rule      `yaml:"ignore"`
+	Use              []string           `yaml:"use"`
+	Events           []string           `yaml:"events"`
+	BatchWindow      time.Duration      `yaml:"batch_window"`
+	MaxBatchWindow   time.Duration      `yaml:"max_batch_window"`
+	Debounce         time.Duration      `yaml:"debounce"`
+	MaxPending       int                `yaml:"max_pending"`
 }
 
 // NotifierEmail and NotifierSlack select the configured transport adapter.

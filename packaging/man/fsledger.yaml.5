@@ -608,6 +608,15 @@ hook output in status, logs or notifications.
 .PP
 notifications.ignore suppresses only change notifications. Inventory, errors
 and recovery are unaffected.
+.PP
+notifications.ignore_known_files lists rules with paths, sha256 (64 lowercase
+hexadecimal digits) and mode (permission bits, for example 0644). All fields
+must match a regular file. Only creations and deletions with a known SHA256
+are suppressed; modifications, replacements, missing hashes and other hash
+algorithms still notify. A deleted file uses its last recorded hash and mode.
+Inventory and scheduled reports retain the observations. Use narrow paths and
+reviewed content for generated placeholders, not application code.
+.PP
 commit.defer waits without a deadline until a non-deferred Git change or an
 explicit
 fsledger flush request. The initial snapshot is always committed. Only the

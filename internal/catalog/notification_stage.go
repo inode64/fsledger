@@ -211,7 +211,7 @@ func (store *Store) publishStagedChanges(entries []stagedChangeEntry) error {
 			return fault.Wrap("finalize staged change", err)
 		}
 
-		if entry.change.Notify && detail.Kind != "" {
+		if entry.change.Notify && detail.Kind != "" && !store.knownFileChange(&entry.change, detail.Kind) {
 			store.enqueueRoutes(transaction, entry.change.ID, detail, entry.change.Routes)
 		}
 
@@ -219,6 +219,25 @@ func (store *Store) publishStagedChanges(entries []stagedChangeEntry) error {
 	}
 
 	return transaction.commit()
+}
+
+func (store *Store) knownFileChange(staged *stagedChange, kind string) bool {
+	const permissionsMask = 0o7777
+
+	var record *integrity.Record
+
+	switch kind {
+	case changeAdded:
+		record = staged.After
+	case changeDeleted:
+		record = staged.Before
+	default:
+		// Evaluate the final operation: replacing an existing file must still report its changes.
+		return false
+	}
+
+	return record != nil && record.Type == integrity.TypeRegular && record.Algorithm == config.HashSHA256 &&
+		store.ignoreKnown.Match(string(staged.Path), record.Hash, record.Mode&permissionsMask)
 }
 
 func (staged *stagedChange) netChange(policy config.Integrity) (Detail, error) {

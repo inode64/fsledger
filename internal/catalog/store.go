@@ -98,6 +98,7 @@ type Store struct {
 	reportCalendar *reportclock.Schedule
 	now            func() time.Time
 	ignore         *filter.Matcher
+	ignoreKnown    *filter.KnownFiles
 	copiedHashes   integrity.HashSource
 	database       *pebble.DB
 	versions       map[string]string
@@ -143,7 +144,10 @@ func Open(
 	policy config.Integrity,
 	notifications config.Notifications,
 ) (*Store, error) {
-	ignore, err := filter.Compile(notifications.Ignore)
+	ignore, identityErr := filter.Compile(notifications.Ignore)
+	ignoreKnown, contentErr := filter.CompileKnownFiles(notifications.IgnoreKnownFiles)
+
+	err := errors.Join(identityErr, contentErr)
 	if err != nil {
 		return nil, err
 	}
@@ -177,8 +181,8 @@ func Open(
 	}
 
 	store := &Store{
-		now:           time.Now,
-		ignore:        ignore,
+		now:    time.Now,
+		ignore: ignore, ignoreKnown: ignoreKnown,
 		windows:       make(map[string]notificationWindow),
 		database:      database,
 		Repository:    repository,

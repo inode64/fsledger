@@ -260,6 +260,11 @@ func (c *Config) validateIntegrity() error {
 }
 
 func (c *Config) validateNotifications() error {
+	_, err := filter.CompileKnownFiles(c.Notifications.IgnoreKnownFiles)
+	if err != nil {
+		return err
+	}
+
 	if c.Notifications.BatchWindow < 0 ||
 		c.Notifications.MaxBatchWindow < c.Notifications.BatchWindow ||
 		c.Notifications.MaxPending < 1 {

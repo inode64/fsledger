@@ -47,13 +47,14 @@ func defaults() *Config {
 		ACL:         false,
 	}
 	cfg.Notifications = Notifications{
-		Ignore:         nil,
-		Use:            nil,
-		Events:         notificationEvents(),
-		BatchWindow:    defaultBatchWindow,
-		MaxBatchWindow: defaultMaxBatchWindow,
-		Debounce:       0,
-		MaxPending:     defaultMaxPending,
+		IgnoreKnownFiles: nil,
+		Ignore:           nil,
+		Use:              nil,
+		Events:           notificationEvents(),
+		BatchWindow:      defaultBatchWindow,
+		MaxBatchWindow:   defaultMaxBatchWindow,
+		Debounce:         0,
+		MaxPending:       defaultMaxPending,
 	}
 	cfg.Server.Name = "localhost"
 	cfg.Storage.Path = "/var/lib/fsledger/repos"

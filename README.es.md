@@ -565,6 +565,15 @@ el inventario ni los informes. `commit.defer` permite
 aplazar commits de rutas o actores concretos hasta otro cambio no aplazado o un `flush`.
 No tiene un plazo máximo y conserva la última versión observada pendiente entre reinicios.
 
+`notifications.ignore_known_files` permite silenciar altas y bajas de archivos regulares
+con SHA256 y permisos conocidos. Cada regla requiere `paths`, `sha256` (64 dígitos
+hexadecimales en minúsculas) y `mode` (por ejemplo, `0644`); deben coincidir los tres.
+Las modificaciones de contenido, permisos y sustituciones de archivos existentes siguen
+avisando, incluso al restaurar el contenido conocido. Los hashes desconocidos y otros
+algoritmos no coinciden. El inventario y los informes conservan las observaciones.
+Usa rutas concretas y contenido revisado para archivos generados, no para el código de
+la aplicación.
+
 Los informes tienen su propio calendario. Este fragmento puede añadirse al YAML principal
 o a un perfil y requiere un notifier de correo `email-ops` configurado:
 

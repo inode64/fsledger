@@ -546,6 +546,14 @@ the inventory or reports. `commit.defer` lets you defer commits
 for specific paths or actors until another non-deferred change or a `flush`.
 There is no maximum delay, and the latest observed pending version survives restarts.
 
+`notifications.ignore_known_files` can suppress creations and deletions of regular files
+with an exact known SHA256 and permission mode. Each rule requires `paths`, `sha256`
+(64 lowercase hexadecimal digits) and `mode` (for example `0644`). All three must match.
+Content changes, permission changes and replacements of existing files still alert,
+including a replacement with the known content. Missing hashes and other hash algorithms
+do not match. Inventory and scheduled reports retain these observations. Use narrow paths
+and reviewed content; this is intended for generated placeholders, not application code.
+
 Reports have their own schedule. This fragment can be added to the main YAML file
 or a profile and requires a configured `email-ops` email notifier:
 
