@@ -36,14 +36,21 @@ func (m *Manager) Enrich(resolve func(event.Raw) event.Actor) {
 		group := m.add(value.raw)
 
 		group.First = minTime(group.First, value.first)
-		if value.last.After(group.Last) {
-			group.Last = value.last
-		}
+		group.Last = maxTime(value.last, group.Last)
 	}
 }
 
+// minTime and maxTime return second on a tie: a caller passing the current bound second keeps it.
 func minTime(first, second time.Time) time.Time {
 	if first.Before(second) {
+		return first
+	}
+
+	return second
+}
+
+func maxTime(first, second time.Time) time.Time {
+	if first.After(second) {
 		return first
 	}
 

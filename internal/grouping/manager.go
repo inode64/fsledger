@@ -148,13 +148,8 @@ func (m *Manager) add(raw event.Raw) *event.Group {
 	group.Paths[raw.Path] = raw
 	m.paths.Set(raw.Path, key)
 
-	if raw.Time.After(group.Last) {
-		group.Last = raw.Time
-	}
-
-	if first.Before(group.First) {
-		group.First = first
-	}
+	group.Last = maxTime(raw.Time, group.Last)
+	group.First = minTime(first, group.First)
 
 	if raw.Reason != "" {
 		group.Reason = raw.Reason
@@ -270,10 +265,7 @@ func (m *Manager) collect(raw event.Raw, key string) *collisions {
 	}
 
 	if group := m.duplicate(raw, key); group != nil {
-		if raw.Time.After(group.Last) {
-			group.Last = raw.Time
-		}
-
+		group.Last = maxTime(raw.Time, group.Last)
 		result.duplicate, result.group = true, group
 
 		return result
@@ -328,9 +320,7 @@ func (m *Manager) release(result *collisions, key string, paths []string) {
 		m.paths.Delete(path)
 	}
 
-	if group.First.Before(result.first) {
-		result.first = group.First
-	}
+	result.first = minTime(group.First, result.first)
 
 	if len(group.Paths) == 0 {
 		delete(m.groups, key)
@@ -344,9 +334,7 @@ func (c *collisions) inspect(group *event.Group, path string, raw event.Raw) {
 		c.moved[path] = previous
 	}
 
-	if group.First.Before(c.first) {
-		c.first = group.First
-	}
+	c.first = minTime(group.First, c.first)
 
 	delete(group.Paths, path)
 }
