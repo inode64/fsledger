@@ -381,15 +381,19 @@ func readRecord(source reader, prefix string, path []byte) (integrity.Record, []
 
 type transaction struct {
 	notifications map[notificationRoute]notificationBatch
-	err           error
-	store         *Store
-	batch         *pebble.Batch
-	state         diskState
+	// windows stages debounce state. It is published only after the batch commits, so a failure
+	// cannot postpone later deliveries behind a notification that was never stored.
+	windows map[string]notificationWindow
+	err     error
+	store   *Store
+	batch   *pebble.Batch
+	state   diskState
 }
 
 func (store *Store) begin() *transaction {
 	return &transaction{
 		notifications: nil,
+		windows:       nil,
 		store:         store,
 		batch:         store.database.NewIndexedBatch(),
 		state:         store.state,
@@ -454,6 +458,9 @@ func (transaction *transaction) commit() error {
 	}
 
 	transaction.store.state = transaction.state
+	if transaction.windows != nil {
+		transaction.store.windows = transaction.windows
+	}
 
 	return nil
 }

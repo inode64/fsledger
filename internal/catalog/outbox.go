@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"log/slog"
+	"maps"
 	"os"
 	"time"
 
@@ -142,9 +143,9 @@ func deliveryDue(delivery Delivery) []byte {
 
 // enqueueTo persists message for one destination; its callers have already dropped events that are not
 // enabled.
-func (store *Store) enqueueTo(transaction *transaction, message Message, route notificationRoute) {
+func (transaction *transaction) enqueueTo(message Message, route notificationRoute) {
 	// enqueueDelivery allocates the next identifier to this message.
-	due := store.notificationDue(route.Destination, message.Event, transaction.state.NextDelivery+1)
+	due := transaction.notificationDue(route.Destination, message.Event, transaction.state.NextDelivery+1)
 	transaction.enqueueDelivery(message, route.Destination, route.Version, due)
 }
 
@@ -198,7 +199,9 @@ func (transaction *transaction) enqueueDelivery(message Message, destination, ve
 }
 
 // notificationDue schedules a message whose delivery will receive the identifier next.
-func (store *Store) notificationDue(destination, event string, next int64) time.Time {
+func (transaction *transaction) notificationDue(destination, event string, next int64) time.Time {
+	store := transaction.store
+
 	now, base := store.now(), store.Notifications.BatchWindow
 	if base <= 0 {
 		return now
@@ -211,7 +214,7 @@ func (store *Store) notificationDue(destination, event string, next int64) time.
 	// Validation keeps max_batch_window at or above batch_window and debounce.
 	maximum := store.Notifications.MaxBatchWindow
 
-	window, exists := store.windows[destination]
+	window, exists := transaction.openWindow(destination)
 	switch {
 	case !exists || now.Sub(window.last) > maximum:
 		window = notificationWindow{due: now.Add(base), last: now, opened: now, duration: base, first: next}
@@ -237,9 +240,32 @@ func (store *Store) notificationDue(destination, event string, next int64) time.
 		}
 	}
 
-	store.windows[destination] = window
+	transaction.stageWindow(destination, window)
 
 	return window.due
+}
+
+func (transaction *transaction) openWindow(destination string) (notificationWindow, bool) {
+	if transaction.windows != nil {
+		window, exists := transaction.windows[destination]
+
+		return window, exists
+	}
+
+	window, exists := transaction.store.windows[destination]
+
+	return window, exists
+}
+
+func (transaction *transaction) stageWindow(destination string, window notificationWindow) {
+	if transaction.windows == nil {
+		transaction.windows = maps.Clone(transaction.store.windows)
+		if transaction.windows == nil {
+			transaction.windows = make(map[string]notificationWindow)
+		}
+	}
+
+	transaction.windows[destination] = window
 }
 
 // debounced returns the later time when the open window that delivery joined is now due. Only change
@@ -277,7 +303,7 @@ func (store *Store) Announce(ctx context.Context, event, reason string) error {
 	return store.commitBatch(func(transaction *transaction) error {
 		message := store.notificationMessage(event, changeID(), reason, nil)
 		for _, route := range store.notificationRoutes() {
-			store.enqueueTo(transaction, message, route)
+			transaction.enqueueTo(message, route)
 		}
 
 		return nil

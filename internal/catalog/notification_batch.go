@@ -121,5 +121,5 @@ func (store *Store) enqueueChange(
 	details []Detail,
 	route notificationRoute,
 ) {
-	store.enqueueTo(transaction, store.notificationMessage(config.NotificationChange, identifier, "", details), route)
+	transaction.enqueueTo(store.notificationMessage(config.NotificationChange, identifier, "", details), route)
 }
