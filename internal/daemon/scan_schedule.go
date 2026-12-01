@@ -187,6 +187,8 @@ func (w *worker) reconcile(ctx context.Context, message string) error {
 			w.fullScanRequested = false
 		}
 
+		// Every reconciliation walks all roots: one waiting for pending groups has nothing left to do.
+		w.scheduledSince = time.Time{}
 		w.scanCompleted()
 	}
 

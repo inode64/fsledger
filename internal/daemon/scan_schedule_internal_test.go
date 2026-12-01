@@ -205,3 +205,35 @@ func TestScheduledReconciliationWaitsForPendingGroups(t *testing.T) {
 		t.Fatal("commit.max_delay did not bound the wait")
 	}
 }
+
+// A reconciliation for another cause, such as a flush request, completes while a scheduled one still waits for
+// pending groups: it walked everything the scheduled one would, so the next tick must not walk again.
+func TestCompletedReconciliationSatisfiesWaitingScheduledOne(t *testing.T) {
+	t.Parallel()
+
+	runner := makeWorker(t)
+	runner.cfg.Commit.Debounce, runner.cfg.Commit.MaxDelay = 5*time.Minute, 15*time.Minute
+	runner.manager = grouping.New(runner.cfg.Commit.Grouping, runner.cfg.Commit.Debounce, runner.cfg.Commit.MaxDelay)
+	start := time.Now()
+	runner.manager.Add(event.Raw{
+		Time: start, Path: filepath.Join(runner.roots[0], "edited"), Operation: event.Write, Backend: event.Inotify,
+	})
+
+	runner.dirty = false
+	runner.scheduleReconciliation(start.Add(time.Minute))
+
+	// A dirty worker drains its groups at once and then reconciles.
+	runner.dirty = true
+	runner.manager.DueWithAttributionDelay(start.Add(time.Minute), runner.dirty, 0)
+	runner.flushReconciliation(t.Context(), start.Add(time.Minute))
+
+	if runner.dirty || runner.status.Scan.Result != "complete" {
+		t.Fatal("reconciliation did not complete", runner.status.Scan)
+	}
+
+	runner.settleScheduledReconciliation(start.Add(2 * time.Minute))
+
+	if runner.dirty {
+		t.Fatal("a scheduled reconciliation repeated the walk that had just completed")
+	}
+}
