@@ -15,7 +15,6 @@ import (
 	"github.com/inode64/fsledger/internal/event"
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/filehandle"
-	"github.com/inode64/fsledger/internal/pathutil"
 	"github.com/inode64/fsledger/internal/resource"
 )
 
@@ -227,8 +226,7 @@ func (w *Watcher) updateDirectoryCoverage(path, old string, mask uint64, hasOld 
 	// event names its departed path, and observing that missing path removes its descendants' records and
 	// mirror copies: no full reconciliation is needed (WordPress moves each updated plugin into the excluded
 	// upgrade-temp-backup).
-	pathSelected := pathutil.Contains(w.path, path) && !w.matcher.Match(path)
-	if pathSelected && mask&(unix.FAN_CREATE|unix.FAN_MOVED_TO|unix.FAN_RENAME) != 0 {
+	if !w.ignored(path) && mask&(unix.FAN_CREATE|unix.FAN_MOVED_TO|unix.FAN_RENAME) != 0 {
 		w.requestTree(path)
 	}
 }
