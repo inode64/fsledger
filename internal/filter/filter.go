@@ -5,6 +5,7 @@ import (
 	"context"
 	"os/user"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -104,13 +105,7 @@ func compileCommands(patterns []string) ([]*regexp.Regexp, error) {
 
 // Match treats missing actor evidence as a nonmatch for identity-dependent fields.
 func (matcher *Matcher) Match(path string, actor event.Actor) bool {
-	for _, rule := range matcher.rules {
-		if rule.matches(path, actor) {
-			return true
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(matcher.rules, func(rule compiled) bool { return rule.matches(path, actor) })
 }
 
 func (rule compiled) matches(path string, actor event.Actor) bool {
@@ -130,13 +125,9 @@ func (rule compiled) matches(path string, actor event.Actor) bool {
 		return false
 	}
 
-	for _, expression := range rule.commands {
-		if expression.MatchString(actor.Command) {
-			return true
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(rule.commands, func(expression *regexp.Regexp) bool {
+		return expression.MatchString(actor.Command)
+	})
 }
 
 type actorKey struct{}

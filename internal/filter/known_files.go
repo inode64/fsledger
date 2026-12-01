@@ -2,6 +2,7 @@ package filter
 
 import (
 	"encoding/hex"
+	"slices"
 	"strings"
 
 	"github.com/inode64/fsledger/internal/exclude"
@@ -52,11 +53,7 @@ func (matcher *KnownFiles) Match(path, hash string, mode uint32) bool {
 		return false
 	}
 
-	for _, rule := range matcher.rules {
-		if hash == rule.hash && mode == rule.mode && rule.paths.Match(path) {
-			return true
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(matcher.rules, func(rule knownFile) bool {
+		return hash == rule.hash && mode == rule.mode && rule.paths.Match(path)
+	})
 }
