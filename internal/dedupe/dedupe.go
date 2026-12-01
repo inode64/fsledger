@@ -245,9 +245,18 @@ func (work *pass) openSource(members []integrity.Record) (*member, []integrity.R
 func (work *pass) share(ctx context.Context, source *member, rest []integrity.Record) ([]integrity.Record, error) {
 	var leftover []integrity.Record
 
+	blamed := false
+
 	for batch := range slices.Chunk(rest, batchFiles) {
+		// A source at fault is so for the later batches too: counted once, their members regroup without it.
+		if blamed {
+			leftover = append(leftover, batch...)
+
+			continue
+		}
+
 		targets := work.openTargets(source, batch)
-		moved, err := work.dedupe(ctx, source, targets)
+		moved, atFault, err := work.dedupe(ctx, source, targets)
 
 		for _, target := range targets {
 			resource.Close(target.file)
@@ -257,6 +266,8 @@ func (work *pass) share(ctx context.Context, source *member, rest []integrity.Re
 		if err != nil {
 			return leftover, err
 		}
+
+		blamed = atFault
 	}
 
 	return leftover, nil
@@ -288,8 +299,8 @@ func (work *pass) openTargets(source *member, batch []integrity.Record) []*membe
 }
 
 // dedupe shares the source's extents with each target chunk by chunk. A target leaves at its first
-// failure; those another source may still share with are returned.
-func (work *pass) dedupe(ctx context.Context, source *member, targets []*member) ([]integrity.Record, error) {
+// failure; those another source may still share with are returned, and whether the source was blamed.
+func (work *pass) dedupe(ctx context.Context, source *member, targets []*member) ([]integrity.Record, bool, error) {
 	var leftover []integrity.Record
 
 	active := targets
@@ -300,7 +311,7 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 
 		statuses, whole, shared, err := work.ask(ctx, source, active, offset, length)
 		if err != nil {
-			return leftover, err
+			return leftover, false, err
 		}
 
 		if work.sourceAtFault(source, whole, statuses) {
@@ -308,7 +319,7 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 				leftover = append(leftover, target.record)
 			}
 
-			return leftover, nil
+			return leftover, true, nil
 		}
 
 		var remaining []*member
@@ -340,7 +351,7 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 		work.shared[pair{source: versionOf(&source.record), destination: versionOf(&target.record)}] = struct{}{}
 	}
 
-	return leftover, nil
+	return leftover, false, nil
 }
 
 // ask requests one chunk for every active target and returns each target's outcome, and whether the

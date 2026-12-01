@@ -20,6 +20,9 @@ import (
 // secondCopy is the third file duplicates writes with the prefix "file-".
 const secondCopy = "file-2"
 
+// blamedSource is the first file duplicates writes with the prefix "file-", and so its group's source.
+const blamedSource = "file-0"
+
 func listed(records []integrity.Record) Records {
 	return func(ctx context.Context, visit func(integrity.Record) error) error {
 		for _, record := range records {
@@ -472,7 +475,7 @@ func TestRunBlamesASourceEveryTargetDiffersFrom(t *testing.T) {
 
 	sharing := fakeKernel(t, nil, &calls)
 	kernel := func(source int, value *unix.FileDedupeRange) error {
-		if filepath.Base(pathOf(t, int64(source))) == "file-0" {
+		if filepath.Base(pathOf(t, int64(source))) == blamedSource {
 			for index := range value.Info {
 				value.Info[index].Status = unix.FILE_DEDUPE_RANGE_DIFFERS
 			}
@@ -490,6 +493,40 @@ func TestRunBlamesASourceEveryTargetDiffersFrom(t *testing.T) {
 	}
 }
 
+// Blamed once, a source serves no later batch of its group: a last batch with a single target would blame that
+// target instead, and drop it from the members that can still share with each other.
+func TestRunBlamesASourceOnceAcrossBatches(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	records := duplicates(t, root, "file-", batchFiles+2, integrity.MinimumSharedSize, "x")
+
+	var (
+		calls  []request
+		blamed int
+	)
+
+	sharing := fakeKernel(t, nil, &calls)
+	kernel := func(source int, value *unix.FileDedupeRange) error {
+		if filepath.Base(pathOf(t, int64(source))) == blamedSource {
+			blamed++
+
+			for index := range value.Info {
+				value.Info[index].Status = unix.FILE_DEDUPE_RANGE_DIFFERS
+			}
+
+			return nil
+		}
+
+		return sharing(source, value)
+	}
+
+	summary, err := runOnce(t, records, []string{root}, kernel)
+	if err != nil || blamed != 1 || summary.Differs != 1 || summary.Files != batchFiles {
+		t.Fatalf("summary %+v after %d requests from the blamed source: %v", summary, blamed, err)
+	}
+}
+
 // A source that changed after opening is counted as changed, not its targets.
 func TestRunBlamesASourceThatChanged(t *testing.T) {
 	t.Parallel()
@@ -501,9 +538,9 @@ func TestRunBlamesASourceThatChanged(t *testing.T) {
 
 	sharing := fakeKernel(t, nil, &calls)
 	kernel := func(source int, value *unix.FileDedupeRange) error {
-		if filepath.Base(pathOf(t, int64(source))) == "file-0" {
+		if filepath.Base(pathOf(t, int64(source))) == blamedSource {
 			// The kernel refuses the whole request once the source is shorter than the range.
-			return errors.Join(os.Truncate(filepath.Join(root, "file-0"), 0), unix.EINVAL)
+			return errors.Join(os.Truncate(filepath.Join(root, blamedSource), 0), unix.EINVAL)
 		}
 
 		return sharing(source, value)
