@@ -298,37 +298,30 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 	for offset := int64(0); offset < size && len(active) > 0; offset += chunkBytes {
 		length := min(chunkBytes, size-offset)
 
-		var request unix.FileDedupeRange
-
-		request.Src_offset, request.Src_length = unsigned(offset), unsigned(length)
-		request.Info = make([]unix.FileDedupeRangeInfo, len(active))
-
-		for index, target := range active {
-			request.Info[index].Dest_fd = int64(int(target.file.Fd()))
-			request.Info[index].Dest_offset = unsigned(offset)
+		statuses, whole, err := work.ask(ctx, source, active, offset, length)
+		if err != nil {
+			return leftover, err
 		}
 
-		err := work.scanner.Do(ctx, func() error {
-			return fault.Wrap("deduplicate", work.ioctl(int(source.file.Fd()), &request))
-		})
-		if ctx.Err() != nil {
-			return leftover, fault.Wrap("deduplication cancelled", ctx.Err())
+		if work.sourceAtFault(source, whole, statuses) {
+			for _, target := range active {
+				leftover = append(leftover, target.record)
+			}
+
+			return leftover, nil
 		}
 
 		var remaining []*member
 
 		for index, target := range active {
-			status := err
-			if status == nil {
-				status = rangeStatus(request.Info[index].Status)
-			}
+			status := statuses[index]
 
 			switch {
 			case status == nil:
 				target.shared += length
 
 				remaining = append(remaining, target)
-			case elsewhere(source, target, status, err != nil):
+			case elsewhere(source, target, status, whole):
 				leftover = append(leftover, target.record)
 			default:
 				work.refusedTarget(target, status)
@@ -347,6 +340,60 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 	return leftover, nil
 }
 
+// ask requests one chunk for every active target and returns each target's outcome, and whether the
+// kernel refused the request as a whole, whose error is then every target's outcome.
+func (work *pass) ask(
+	ctx context.Context, source *member, active []*member, offset, length int64,
+) ([]error, bool, error) {
+	var request unix.FileDedupeRange
+
+	request.Src_offset, request.Src_length = unsigned(offset), unsigned(length)
+	request.Info = make([]unix.FileDedupeRangeInfo, len(active))
+
+	for index, target := range active {
+		request.Info[index].Dest_fd = int64(int(target.file.Fd()))
+		request.Info[index].Dest_offset = unsigned(offset)
+	}
+
+	err := work.scanner.Do(ctx, func() error {
+		return fault.Wrap("deduplicate", work.ioctl(int(source.file.Fd()), &request))
+	})
+	if ctx.Err() != nil {
+		return nil, false, fault.Wrap("deduplication cancelled", ctx.Err())
+	}
+
+	statuses := make([]error, len(active))
+	for index := range active {
+		statuses[index] = err
+		if err == nil {
+			statuses[index] = rangeStatus(request.Info[index].Status)
+		}
+	}
+
+	return statuses, err != nil, nil
+}
+
+// sourceAtFault counts the source, once, when the request failed because of it: it changed since it was
+// hashed, or several targets all differ from it. Blaming the targets instead would keep them from sharing
+// with each other, on every pass while that source sorts first in its group.
+func (work *pass) sourceAtFault(source *member, whole bool, statuses []error) bool {
+	differ := !slices.ContainsFunc(statuses, func(status error) bool { return !errors.Is(status, errDiffers) })
+	if !whole && !differ {
+		return false
+	}
+
+	switch {
+	case errors.Is(integrity.CheckVersion(source.file, source.record), integrity.ErrUnstable):
+		work.summary.Changed++
+	case differ && len(statuses) > 1:
+		work.summary.Differs++
+	default:
+		return false
+	}
+
+	return true
+}
+
 // elsewhere reports a target that another source may still share with: one the kernel found on another
 // filesystem, or one on another device when the whole request was refused, as the kernel does when the
 // source's own filesystem cannot share.
@@ -358,22 +405,12 @@ func elsewhere(source, target *member, status error, whole bool) bool {
 // refusedTarget counts a refused target as changed when it no longer has its hashed version: the kernel
 // refuses a file truncated after opening as it refuses one it cannot share.
 func (work *pass) refusedTarget(target *member, err error) {
-	var stat unix.Stat_t
-
-	statErr := unix.Fstat(int(target.file.Fd()), &stat)
-	if statErr == nil && statVersion(&stat) != versionOf(&target.record) {
-		work.summary.Changed++
-
-		return
+	changed := integrity.CheckVersion(target.file, target.record)
+	if errors.Is(changed, integrity.ErrUnstable) {
+		err = changed
 	}
 
 	work.refused(err)
-}
-
-func statVersion(stat *unix.Stat_t) version {
-	return version{
-		size: stat.Size, mtime: stat.Mtim.Nano(), ctime: stat.Ctim.Nano(), inode: stat.Ino, device: stat.Dev,
-	}
 }
 
 // errDiffers reports bytes that differ although sizes and hashes matched: a changed file or a collision.

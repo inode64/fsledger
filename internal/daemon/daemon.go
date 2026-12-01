@@ -68,26 +68,25 @@ type worker struct {
 	refreshPath      refreshFunc
 	probePIDFD       pidfdProbe
 	deferred         map[string]catalog.Deferred
-	// dedupeMemo remembers the pairs earlier passes already made share extents.
-	dedupeMemo   dedupe.Memo
-	audit        *audit.Provider
-	scanner      *integrity.Scanner
-	cfg          *config.Config
-	catalog      *catalog.Store
-	matcher      *exclude.Matcher
-	deferMatcher *filter.Matcher
-	repo         *gitrepo.Repository
-	manager      *grouping.Manager
-	mirror       *mirror.Sync
-	scans        *scanSchedule
-	ai           *aisummary.Session
-	published    *activeRoots
-	name         string
-	deferPolicy  string
-	watchers     []watcher.Watcher
-	errorReasons []string
-	advisories   []string
-	roots        []string
+	audit            *audit.Provider
+	scanner          *integrity.Scanner
+	cfg              *config.Config
+	catalog          *catalog.Store
+	matcher          *exclude.Matcher
+	deferMatcher     *filter.Matcher
+	repo             *gitrepo.Repository
+	manager          *grouping.Manager
+	mirror           *mirror.Sync
+	scans            *scanSchedule
+	ai               *aisummary.Session
+	published        *activeRoots
+	name             string
+	deferPolicy      string
+	watchers         []watcher.Watcher
+	errorReasons     []string
+	advisories       []string
+	roots            []string
+	dedupeMemo       dedupe.Memo
 	// mounts are the recorded mount points holding or inside the roots; see recordMounts.
 	mounts []string
 	// watchedMounts is the mount table the watchers started with; see rebindMounted.

@@ -8,7 +8,10 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 )
 
-const pollingBackend = "watch: {backend: polling}"
+const (
+	pollingBackend = "watch: {backend: polling}"
+	mixedTypes     = "separate fsledgerd"
+)
 
 // loadDedupe loads a dedupe repository a beside repository b, with a Slack and an email notifier.
 func loadDedupe(t *testing.T, main, other string) (*config.Config, error) {
@@ -40,8 +43,9 @@ func TestDedupeRepositoriesRunApart(t *testing.T) {
 	for _, testCase := range []struct {
 		name, main, other, rejection string
 	}{
-		{"mixed with db", pollingBackend, "type: db\npaths: [/srv/b]", "separate fsledgerd"},
-		{"mixed with git", pollingBackend, "paths: [/srv/b]", "separate fsledgerd"},
+		{"mixed with db", pollingBackend, "type: db\npaths: [/srv/b]", mixedTypes},
+		{"mixed with git", pollingBackend, "paths: [/srv/b]", mixedTypes},
+		{"mixed with an event backend", "", "type: db\npaths: [/srv/b]", mixedTypes},
 		{"event backend", "", "type: dedupe\npaths: [/srv/b]", "requires watch.backend polling"},
 		{
 			"repository backend", pollingBackend, "type: dedupe\npaths: [/srv/b]\nwatch: {backend: inotify}",

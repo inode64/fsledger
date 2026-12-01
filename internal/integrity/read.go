@@ -374,8 +374,9 @@ func OpenVersion(record Record) (*os.File, error) {
 	}
 
 	// Checked before opening as well: a device that replaced the file must not be opened at all.
-	if !SameVersion(record, fromStat(path, &stat)) {
-		return nil, versionChanged(path)
+	err = checkVersion(record, &stat)
+	if err != nil {
+		return nil, err
 	}
 
 	fd, err := openHashed(parent, name, &Record{})
@@ -385,22 +386,35 @@ func OpenVersion(record Record) (*os.File, error) {
 
 	file := os.NewFile(uintptr(fd), path)
 
-	err = unix.Fstat(fd, &stat)
-	if err == nil && !SameVersion(record, fromStat(path, &stat)) {
-		err = versionChanged(path)
-	}
-
+	err = CheckVersion(file, record)
 	if err != nil {
 		resource.Close(file)
 
-		return nil, fault.Wrap("verify opened version", err)
+		return nil, err
 	}
 
 	return file, nil
 }
 
-func versionChanged(path string) error {
-	return fmt.Errorf("%w: %s changed since it was hashed", ErrUnstable, path)
+// CheckVersion fails with ErrUnstable once an open file no longer has the version record describes.
+func CheckVersion(file *os.File, record Record) error {
+	var stat unix.Stat_t
+
+	err := unix.Fstat(int(file.Fd()), &stat)
+	if err != nil {
+		return fault.Wrap("verify opened version", err)
+	}
+
+	return checkVersion(record, &stat)
+}
+
+func checkVersion(record Record, stat *unix.Stat_t) error {
+	path := string(record.Path)
+	if !SameVersion(record, fromStat(path, stat)) {
+		return fmt.Errorf("%w: %s changed since it was hashed", ErrUnstable, path)
+	}
+
+	return nil
 }
 
 // versionGone reports a path that no longer resolves without symlinks as unstable: it names no version

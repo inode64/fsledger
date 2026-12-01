@@ -178,20 +178,15 @@ func (w *worker) reconcile(ctx context.Context, message string) error {
 	w.status.Scan.Finished = time.Now()
 	w.status.Scan.Duration = w.status.Scan.Finished.Sub(w.status.Scan.Started)
 
-	w.status.Scan.Result = "complete"
-	switch {
-	case stoppedBy(ctx, err):
-		w.status.Scan.Result = "interrupted"
-	case err != nil:
-		w.status.Scan.Result = "failed"
-	case len(w.unstable) > 0:
-		w.status.Scan.Result = "partial"
-		w.settlePartialFullScan()
-	default:
-		w.fullScanRequested = false
-	}
+	w.status.Scan.Result = passResult(ctx, err, len(w.unstable) > 0)
 
 	if err == nil {
+		if len(w.unstable) > 0 {
+			w.settlePartialFullScan()
+		} else {
+			w.fullScanRequested = false
+		}
+
 		w.scanCompleted()
 	}
 
@@ -208,6 +203,21 @@ func (w *worker) reconcile(ctx context.Context, message string) error {
 	w.saveStatus(ctx)
 
 	return err
+}
+
+// passResult names how a scan or deduplication pass ended, as status reports it; partial marks one that
+// ended without doing all its work.
+func passResult(ctx context.Context, err error, partial bool) string {
+	switch {
+	case stoppedBy(ctx, err):
+		return "interrupted"
+	case err != nil:
+		return "failed"
+	case partial:
+		return "partial"
+	default:
+		return "complete"
+	}
 }
 
 // A full scan left incomplete only by unstable paths still hashed every other entry, and those paths have

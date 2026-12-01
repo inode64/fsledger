@@ -37,6 +37,14 @@ func listed(records []integrity.Record) Records {
 	}
 }
 
+func runOnce(
+	t *testing.T, records []integrity.Record, roots []string, kernel func(int, *unix.FileDedupeRange) error,
+) (Summary, error) {
+	t.Helper()
+
+	return run(t.Context(), listed(records), integrity.NewScanner(1, 1), roots, matcher(t), nil, kernel)
+}
+
 func matcher(t *testing.T, patterns ...string) *exclude.Matcher {
 	t.Helper()
 
@@ -185,8 +193,7 @@ func TestRunSharesInChunksAndBatches(t *testing.T) {
 
 	var calls []request
 
-	summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), nil,
-		fakeKernel(t, nil, &calls))
+	summary, err := runOnce(t, records, []string{root}, fakeKernel(t, nil, &calls))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,8 +247,7 @@ func TestRunCountsEachRefusal(t *testing.T) {
 		"file-4":   -int32(unix.EOPNOTSUPP),
 	}
 
-	summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), nil,
-		fakeKernel(t, statuses, &calls))
+	summary, err := runOnce(t, records, []string{root}, fakeKernel(t, statuses, &calls))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,8 +279,7 @@ func TestRunRegroupsOtherFilesystems(t *testing.T) {
 		return second(source, value)
 	}
 
-	summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), nil,
-		kernel)
+	summary, err := runOnce(t, records, []string{root}, kernel)
 	if err != nil || len(calls) != 2 || !slices.Equal(calls[1].destinations, []string{secondCopy}) ||
 		summary.Files != 1 || summary.Unsupported != 0 {
 		t.Fatalf("summary %+v after %+v: %v", summary, calls, err)
@@ -287,8 +292,12 @@ func TestRunRefusedRequestRefusesEveryDestination(t *testing.T) {
 	root := t.TempDir()
 	records := duplicates(t, root, "file-", 3, integrity.MinimumSharedSize, "x")
 
-	summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), nil,
-		func(int, *unix.FileDedupeRange) error { return unix.EOPNOTSUPP })
+	summary, err := runOnce(
+		t,
+		records,
+		[]string{root},
+		func(int, *unix.FileDedupeRange) error { return unix.EOPNOTSUPP },
+	)
 	if err != nil || summary.Unsupported != 2 || summary.Files != 0 || len(summary.Errors) != 0 {
 		t.Fatalf("summary %+v: %v", summary, err)
 	}
@@ -406,8 +415,7 @@ func TestRunRegroupsWhenTheSourceFilesystemCannotShare(t *testing.T) {
 		return sharingKernel(source, value)
 	}
 
-	summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{refusing, sharing},
-		matcher(t), nil, kernel)
+	summary, err := runOnce(t, records, []string{refusing, sharing}, kernel)
 	if err != nil || summary.Files != 1 || summary.Unsupported != 1 || len(calls) != 1 {
 		t.Fatalf("summary %+v after %+v: %v", summary, calls, err)
 	}
@@ -420,15 +428,14 @@ func TestRunCountsBytesOfSharedFilesOnly(t *testing.T) {
 	root := t.TempDir()
 	records := duplicates(t, root, "file-", 2, chunkBytes+integrity.MinimumSharedSize, "x")
 
-	summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), nil,
-		func(_ int, value *unix.FileDedupeRange) error {
-			value.Info[0].Status = unix.FILE_DEDUPE_RANGE_SAME
-			if value.Src_offset > 0 {
-				value.Info[0].Status = unix.FILE_DEDUPE_RANGE_DIFFERS
-			}
+	summary, err := runOnce(t, records, []string{root}, func(_ int, value *unix.FileDedupeRange) error {
+		value.Info[0].Status = unix.FILE_DEDUPE_RANGE_SAME
+		if value.Src_offset > 0 {
+			value.Info[0].Status = unix.FILE_DEDUPE_RANGE_DIFFERS
+		}
 
-			return nil
-		})
+		return nil
+	})
 	if err != nil || summary.Bytes != 0 || summary.Files != 0 || summary.Differs != 1 {
 		t.Fatalf("summary %+v: %v", summary, err)
 	}
@@ -441,13 +448,67 @@ func TestRunCountsDestinationsChangedAfterOpeningAsChanged(t *testing.T) {
 	root := t.TempDir()
 	records := duplicates(t, root, "file-", 2, integrity.MinimumSharedSize, "x")
 
-	summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), nil,
-		func(_ int, value *unix.FileDedupeRange) error {
-			value.Info[0].Status = -int32(unix.EINVAL)
+	summary, err := runOnce(t, records, []string{root}, func(_ int, value *unix.FileDedupeRange) error {
+		value.Info[0].Status = -int32(unix.EINVAL)
 
-			return os.Truncate(filepath.Join(root, "file-1"), 0)
-		})
+		return os.Truncate(filepath.Join(root, "file-1"), 0)
+	})
 	if err != nil || summary.Changed != 1 || summary.Unsupported != 0 {
 		t.Fatalf("summary %+v: %v", summary, err)
+	}
+}
+
+// A source that differs from every target, as after silent corruption, is counted once; the targets still
+// share with each other instead of failing on every pass while that source sorts first.
+func TestRunBlamesASourceEveryTargetDiffersFrom(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	records := duplicates(t, root, "file-", 3, integrity.MinimumSharedSize, "x")
+
+	var calls []request
+
+	sharing := fakeKernel(t, nil, &calls)
+	kernel := func(source int, value *unix.FileDedupeRange) error {
+		if filepath.Base(pathOf(t, int64(source))) == "file-0" {
+			for index := range value.Info {
+				value.Info[index].Status = unix.FILE_DEDUPE_RANGE_DIFFERS
+			}
+
+			return nil
+		}
+
+		return sharing(source, value)
+	}
+
+	summary, err := runOnce(t, records, []string{root}, kernel)
+	if err != nil || summary.Differs != 1 || summary.Files != 1 || len(calls) != 1 ||
+		!slices.Equal(calls[0].destinations, []string{secondCopy}) {
+		t.Fatalf("summary %+v after %+v: %v", summary, calls, err)
+	}
+}
+
+// A source that changed after opening is counted as changed, not its targets.
+func TestRunBlamesASourceThatChanged(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	records := duplicates(t, root, "file-", 3, integrity.MinimumSharedSize, "x")
+
+	var calls []request
+
+	sharing := fakeKernel(t, nil, &calls)
+	kernel := func(source int, value *unix.FileDedupeRange) error {
+		if filepath.Base(pathOf(t, int64(source))) == "file-0" {
+			// The kernel refuses the whole request once the source is shorter than the range.
+			return errors.Join(os.Truncate(filepath.Join(root, "file-0"), 0), unix.EINVAL)
+		}
+
+		return sharing(source, value)
+	}
+
+	summary, err := runOnce(t, records, []string{root}, kernel)
+	if err != nil || summary.Changed != 1 || summary.Files != 1 || summary.Unsupported != 0 {
+		t.Fatalf("summary %+v after %+v: %v", summary, calls, err)
 	}
 }

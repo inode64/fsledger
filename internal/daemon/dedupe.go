@@ -40,18 +40,10 @@ func (w *worker) deduplicate(ctx context.Context) {
 	summary, err := dedupe.Run(ctx, w.catalog.Records, w.scanner, w.roots, w.matcher, &w.dedupeMemo)
 	status.Summary, status.Finished = summary, time.Now()
 
-	switch {
-	case stoppedBy(ctx, err):
-		status.Result = "interrupted"
-	case err != nil:
-		status.Result = "failed"
-
+	// Refused files make the pass partial, as they make fsledger dedupe fail: the operator should see why.
+	status.Result = passResult(ctx, err, len(summary.Errors) > 0)
+	if err != nil && !stoppedBy(ctx, err) {
 		w.logger.Warn("deduplication failed", "error", err)
-	case len(summary.Errors) > 0:
-		// As fsledger dedupe fails then: the kernel refused files for a reason the operator should see.
-		status.Result = "partial"
-	default:
-		status.Result = "complete"
 	}
 
 	attributes := []any{

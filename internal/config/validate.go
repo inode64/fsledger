@@ -79,19 +79,14 @@ func (c *Config) Validate() error {
 // neither watches events nor sends notifications or reports.
 func (c *Config) validateDedupe() error {
 	names := c.Names()
-	dedupe := 0
+	dedupe := func(name string) bool { return c.Repositories[name].Type == RepositoryDedupe }
 
-	for _, name := range names {
-		if c.Repositories[name].Type == RepositoryDedupe {
-			dedupe++
-		}
-	}
-
-	if dedupe == 0 {
+	if !slices.ContainsFunc(names, dedupe) {
 		return nil
 	}
 
-	if dedupe != len(names) {
+	// Checked first: the other settings only matter once the repositories run in a daemon of their own.
+	if slices.ContainsFunc(names, func(name string) bool { return !dedupe(name) }) {
 		return fault.New("dedupe repositories cannot share a configuration with git or db repositories; " +
 			"run them in a separate fsledgerd")
 	}
