@@ -157,10 +157,12 @@ func AttributesEqual(first, second []Attribute) bool {
 }
 
 // retimed reports a modification time moved back before the birth of the same file, as touch -d or
-// utimensat leave it. A recreated file has a new birth time, so copies that keep times (tar, rsync -a,
-// unzip) only count when their content differs too.
+// utimensat leave it. Replacing a file while preserving timestamps (tar, rsync -a, unzip) is not
+// evidence of backdating; content changes are checked separately.
 func retimed(previous, current Record) bool {
-	return previous.HasBtime && previous.Btime == current.Btime && previous.Mtime != current.Mtime &&
+	// Birth timestamps can coincide for distinct files created within one filesystem clock tick.
+	return previous.Device == current.Device && previous.Inode == current.Inode &&
+		previous.HasBtime && previous.Btime == current.Btime && previous.Mtime != current.Mtime &&
 		current.Backdated() > 0
 }
 
