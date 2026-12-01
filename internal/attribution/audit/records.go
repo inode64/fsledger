@@ -62,13 +62,11 @@ func coalesce(messages []*auparse.AuditMessage, scopes map[string]func(string) b
 }
 
 func inScope(scopes map[string]func(string) bool, value observation) bool {
-	for _, key := range value.keys {
-		if accept := scopes[key]; accept != nil && accept(value.path) {
-			return true
-		}
-	}
+	return slices.ContainsFunc(value.keys, func(key string) bool {
+		accept := scopes[key]
 
-	return false
+		return accept != nil && accept(value.path)
+	})
 }
 
 func recordedPaths(value *aucoalesce.Event, actor event.Actor, operationCode string) []observation {
