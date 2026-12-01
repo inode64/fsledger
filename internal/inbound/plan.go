@@ -55,6 +55,8 @@ type Root struct {
 	Device uint64 `json:"device"`
 	Inode  uint64 `json:"inode"`
 	Mount  uint64 `json:"mount"`
+	// Older journals and kernels use the reusable mount ID; recovery must request the same kind.
+	UniqueMount bool `json:"unique_mount,omitempty"`
 }
 
 // Plan is a durable journal of identities and progress, never file contents.
@@ -151,6 +153,10 @@ func compareChanges(first, second Change) int {
 }
 
 func pinRoot(path string) (Root, error) {
+	return inspectRoot(path, unix.STATX_MNT_ID|unix.STATX_MNT_ID_UNIQUE)
+}
+
+func inspectRoot(path string, mountMask uint32) (Root, error) {
 	stat, err := integrity.LstatAnchored(path, "inspect incoming destination")
 	if err != nil {
 		return Root{}, err
@@ -169,20 +175,31 @@ func pinRoot(path string) (Root, error) {
 
 	var info unix.Statx_t
 
-	err = unix.Statx(parent, name, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_INO|unix.STATX_MNT_ID, &info)
-	if err != nil || info.Mask&unix.STATX_MNT_ID == 0 {
+	err = unix.Statx(parent, name, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_INO|int(mountMask), &info)
+	if err != nil || info.Mask&mountMask == 0 {
 		return Root{}, conflict("incoming synchronization requires filesystem mount identity: " + path)
 	}
 
 	device := unix.Mkdev(info.Dev_major, info.Dev_minor)
 
-	return Root{Path: []byte(path), Anchor: []byte(anchor), Device: device, Inode: info.Ino, Mount: info.Mnt_id}, nil
+	return Root{
+		Path: []byte(path), Anchor: []byte(anchor), Device: device, Inode: info.Ino, Mount: info.Mnt_id,
+		UniqueMount: info.Mask&unix.STATX_MNT_ID_UNIQUE != 0,
+	}, nil
+}
+
+func (root Root) mountMask() uint32 {
+	if root.UniqueMount {
+		return unix.STATX_MNT_ID_UNIQUE
+	}
+
+	return unix.STATX_MNT_ID
 }
 
 // CheckRoots rejects disappeared, replaced or remounted write destinations.
 func (plan *Plan) CheckRoots() error {
 	for _, expected := range plan.Roots {
-		actual, err := pinRoot(string(expected.Anchor))
+		actual, err := inspectRoot(string(expected.Anchor), expected.mountMask())
 		if err != nil {
 			return err
 		}
