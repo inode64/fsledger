@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/inode64/fsledger/internal/event"
 	"github.com/inode64/fsledger/internal/pathutil"
 
 	"github.com/inode64/fsledger/internal/fault"
@@ -108,6 +109,38 @@ func Resolve(path string, mounts []Mount) []Mount {
 	}
 
 	return nested
+}
+
+// Boundary is one filesystem a watched root spans: the path watched on it, its mount, and the mount points
+// nested below that path, which are boundaries of their own.
+type Boundary struct {
+	Path   string
+	Nested []string
+	Mount  Mount
+}
+
+// Boundaries splits root at the mount points it holds, leaving out the excluded ones. A root in no mount table
+// is one boundary of unknown type.
+func Boundaries(root string, mounts []Mount, excluded func(string) bool) []Boundary {
+	resolved := Resolve(root, mounts)
+	if len(resolved) == 0 {
+		resolved = []Mount{{Point: root, Type: event.Unknown}}
+	}
+
+	boundaries := make([]Boundary, 0, len(resolved))
+
+	for index, mount := range resolved {
+		path := root
+		if index > 0 {
+			path = mount.Point
+		}
+
+		if !excluded(path) {
+			boundaries = append(boundaries, Boundary{Path: path, Nested: Nested(path, resolved), Mount: mount})
+		}
+	}
+
+	return boundaries
 }
 
 // Nested lists the mount points below path among its boundaries. Each has a watcher of its own, so the

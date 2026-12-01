@@ -160,27 +160,14 @@ func Print(writer io.Writer, cfg *config.Config) error {
 
 // inspectRoot skips excluded mount points as the daemon does, so they are neither listed nor probed.
 func inspectRoot(cfg *config.Config, matcher *exclude.Matcher, name, root string, mounts []mountinfo.Mount) []Path {
-	resolved := mountinfo.Resolve(root, mounts)
-	if len(resolved) == 0 {
-		// The daemon watches such a root as one boundary of unknown type; so does its diagnosis.
-		resolved = []mountinfo.Mount{{Point: root, Type: event.Unknown}}
-	}
+	boundaries := mountinfo.Boundaries(root, mounts, matcher.Match)
 
-	result := make([]Path, 0, len(resolved))
-	for index, mount := range resolved {
-		path := root
-		if index > 0 {
-			path = mount.Point
-		}
-
-		if matcher.Match(path) {
-			continue
-		}
-
+	result := make([]Path, 0, len(boundaries))
+	for _, boundary := range boundaries {
 		// The daemon walks each boundary with its nested mount points protected; so does the diagnosis.
 		result = append(
 			result,
-			inspectPath(cfg, matcher.Protect(mountinfo.Nested(path, resolved)...), name, path, mount),
+			inspectPath(cfg, matcher.Protect(boundary.Nested...), name, boundary.Path, boundary.Mount),
 		)
 	}
 

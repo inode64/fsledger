@@ -16,13 +16,9 @@ func TestBoundaryMatcherUsesLiteralPathsAndPreservesBase(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runner := new(worker)
-	runner.matcher = matcher
+	mounts := []mountinfo.Mount{{Point: "/root/disk[1]", Type: "test", Device: "", ID: 0}}
 
-	scoped := runner.boundaryMatcher(
-		"/root",
-		[]mountinfo.Mount{{Point: "/root/disk[1]", Type: "test", Device: "", ID: 0}},
-	)
+	scoped := matcher.Protect(mountinfo.Boundaries("/root", mounts, matcher.Match)[0].Nested...)
 	if !scoped.Match("/root/disk[1]/file") || scoped.Match("/root/disk1/file") || !scoped.Match("/root/cache/file") {
 		t.Fatal("nested mount boundary was interpreted as a glob or base exclusions were lost")
 	}

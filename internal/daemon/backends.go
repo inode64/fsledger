@@ -49,24 +49,8 @@ func (w *worker) nativeCovers(raw event.Raw) bool {
 }
 
 func (w *worker) startRoot(ctx context.Context, root string, mounts []mountinfo.Mount) {
-	boundaries := mountinfo.Resolve(root, mounts)
-	if len(boundaries) == 0 {
-		boundaries = []mountinfo.Mount{{Point: root, Type: event.Unknown}}
-	}
-
-	for index, mount := range boundaries {
-		path := root
-		if index > 0 {
-			path = mount.Point
-		}
-
-		if w.matcher.Match(path) {
-			continue
-		}
-
-		pathMatcher := w.boundaryMatcher(path, boundaries)
-
-		w.startBoundary(ctx, path, mount, pathMatcher)
+	for _, boundary := range mountinfo.Boundaries(root, mounts, w.matcher.Match) {
+		w.startBoundary(ctx, boundary.Path, boundary.Mount, w.matcher.Protect(boundary.Nested...))
 	}
 }
 
@@ -199,10 +183,6 @@ func (w *worker) recordPIDFDLifetime(result fanotify.PIDFDLifetime) {
 		w.logger.Warn("fanotify attribution warning", "reason", message)
 		w.advise(message)
 	}
-}
-
-func (w *worker) boundaryMatcher(path string, boundaries []mountinfo.Mount) *exclude.Matcher {
-	return w.matcher.Protect(mountinfo.Nested(path, boundaries)...)
 }
 
 // tryInotify starts inotify for path. Its mount follower tells fanotify, when it runs for the same path, of every
