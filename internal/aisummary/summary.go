@@ -159,19 +159,17 @@ func (session *Session) attempt(
 			bounded.omitted), "omitted", nil
 	}
 
-	text, err := providerSummary(ctx, profile, instruction, prompt)
+	return session.ask(ctx, name, instruction, prompt)
+}
+
+// ask labels a provider's text; commit and report summaries share the label and status.
+func (session *Session) ask(ctx context.Context, name, system, prompt string) (string, string, error) {
+	text, err := providerSummary(ctx, session.manager.profiles[name], system, prompt)
 	if err != nil {
 		return "", "", err
 	}
 
-	summary, status := summarized(name, text)
-
-	return summary, status, nil
-}
-
-// summarized labels a provider's text; commit and report summaries share the label and status.
-func summarized(name, text string) (string, string) {
-	return "Resumen generado por IA (" + name + "):\n" + text, "summarized:" + name
+	return "Resumen generado por IA (" + name + "):\n" + text, "summarized:" + name, nil
 }
 
 type preparedPatch struct {
