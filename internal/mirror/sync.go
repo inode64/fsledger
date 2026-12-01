@@ -753,7 +753,7 @@ func (s *Sync) prune(ctx context.Context, roots []string, seen map[string]bool, 
 		}
 
 		protected := pathutil.Within(unstable, "/"+path)
-		if skipPrune(path, entry, protected, !full && !s.overlapsRoots("/"+path, roots)) {
+		if skipPrune(path, entry, protected, !full && !overlapsRoots("/"+path, roots)) {
 			return skipDirectory(entry)
 		}
 
@@ -909,15 +909,11 @@ func verifySourceName(parent int, name, path string, expected signature) error {
 	var stat unix.Stat_t
 
 	err := unix.Fstatat(parent, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
-	if err != nil {
-		if integrity.Missing(err) {
-			return fmt.Errorf("%w: source name changed after opening: %s", integrity.ErrUnstable, path)
-		}
-
+	if err != nil && !integrity.Missing(err) {
 		return fmt.Errorf("verify source name %s: %w", path, err)
 	}
 
-	if sourceSignature(stat) != expected {
+	if err != nil || sourceSignature(stat) != expected {
 		return fmt.Errorf("%w: source name changed after opening: %s", integrity.ErrUnstable, path)
 	}
 
@@ -1027,12 +1023,6 @@ func (s *Sync) fillTemporary(ctx context.Context, temp, source *os.File, size in
 	return s.copyContent(ctx, digest, io.LimitReader(temp, size))
 }
 
-func (*Sync) overlapsRoots(path string, roots []string) bool {
-	for _, root := range roots {
-		if pathutil.Contains(root, path) || pathutil.Contains(path, root) {
-			return true
-		}
-	}
-
-	return false
+func overlapsRoots(path string, roots []string) bool {
+	return slices.ContainsFunc(roots, func(root string) bool { return config.Overlaps(root, path) })
 }
