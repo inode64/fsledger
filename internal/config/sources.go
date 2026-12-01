@@ -129,21 +129,10 @@ func (c *Config) resolveRepository(
 // patterns only, and a source reached through a symlinked parent would record every push again. Only
 // trusted links count, as for sources: another owner could point the remote at / and so skip every source.
 func (c *Config) localRemotes(trusted func(uid uint32) bool) []string {
-	var remotes []string
+	remotes := make([]string, 0, len(c.Repositories))
 
 	for _, name := range c.Names() {
-		remote, local := c.pathRemote(name)
-		if !local {
-			continue
-		}
-
-		remotes = append(remotes, remote)
-
-		// The remote itself is followed too: its name may be a link.
-		resolved, err := gitRemote(remote, trusted)
-		if err == nil && resolved != remote {
-			remotes = append(remotes, resolved)
-		}
+		remotes = append(remotes, c.remoteLocations(name, trusted)...)
 	}
 
 	return remotes

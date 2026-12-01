@@ -81,7 +81,7 @@ func (c *Config) validateLocalRemotes() error {
 			continue
 		}
 
-		err := reservedRemote(name, c.remoteLocations(name), reserved)
+		err := reservedRemote(name, c.remoteLocations(name, trustedOwner), reserved)
 		if err != nil {
 			return err
 		}
@@ -152,7 +152,7 @@ func (c *Config) validateDistinctRemotes() error {
 // remoteLocations is the clean path remote plus the path Git publishes to when a trusted link resolves.
 // A missing or untrusted link stays as written: publication already fails those, and following an
 // untrusted link here could be aimed at a reserved path to skip this check.
-func (c *Config) remoteLocations(name string) []string {
+func (c *Config) remoteLocations(name string, trusted func(uid uint32) bool) []string {
 	remote, local := c.pathRemote(name)
 	if !local {
 		return nil
@@ -160,7 +160,7 @@ func (c *Config) remoteLocations(name string) []string {
 
 	locations := []string{remote}
 
-	resolved, err := gitRemote(remote, trustedOwner)
+	resolved, err := gitRemote(remote, trusted)
 	if err == nil && resolved != remote {
 		locations = append(locations, resolved)
 	}
