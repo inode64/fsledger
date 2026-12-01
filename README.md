@@ -83,6 +83,8 @@ and who changed it when Linux can tell, and gives you the previous version back.
   an earlier version to a separate directory before deciding what to put back into service.
 - **Optional AI.** Add summaries to commits or reports, with path selection and redaction
   rules applied before information is sent to the provider.
+- **Optional deduplication.** A separate service makes identical files share their blocks
+  on btrfs or reflink XFS, as duperemove does, without changing their contents.
 - **CLI administration.** Validate configuration, check status, diagnose capabilities,
   run full scans, and restore recorded versions. Includes OpenRC and systemd integration.
 
@@ -213,7 +215,8 @@ from Linux 5.18, worktree copies of large files share the sources' blocks when b
 on one btrfs or XFS (reflink) filesystem. DB profiles preserve metadata without
 duplicating file contents. Both maintain an integrity catalog. Monitoring leaves the
 sources unchanged unless you explicitly enable bidirectional synchronization. The CLI
-also supports restoring files on request.
+also supports restoring files on request. Deduplication, if you run it, is a separate
+service that only changes how identical files share their blocks.
 
 **Continuity for everyday operations.** Watchers detect events, and reconciliation checks
 the state on disk. An unstable file retains its last valid copy while other files can
@@ -347,7 +350,7 @@ sudo journalctl -u fsledger -f
 To apply configuration changes, run `sudo systemctl restart fsledger`.
 The [included unit](packaging/fsledger.service) starts after local and remote filesystems and
 restricts writable paths; adjust its configuration if you customize storage or enable writes to
-the sources.
+the sources. Deduplication has [its own unit](#deduplication).
 
 ### Upgrading
 
@@ -614,6 +617,40 @@ Reports can enable `reports.ai` separately. In that case, only selected metadata
 without file contents, attribute values, or process commands. Both features are disabled
 by default. Profile configuration and selection are described in
 [fsledger.yaml(5)](packaging/man/fsledger.yaml.5).
+
+### Deduplication
+
+A separate service can make identical files share their blocks on btrfs, or on XFS created
+with `reflink=1`, as duperemove does. It never changes file contents, but it changes how
+the sources are stored and needs them writable. That is why it runs in a daemon of its own,
+with its own configuration, [`/etc/fsledger/dedupe.yaml`](examples/dedupe.yaml), which
+accepts only `type: dedupe` repositories and needs its own `runtime` and `storage.path`:
+
+```yaml
+# /etc/fsledger/dedupe/srv.yaml
+type: dedupe
+paths:
+  - /srv
+```
+
+The daemon rescans on schedule (`watch.backend: polling`) and, after each scan, groups the
+regular files of 128 KiB or more by size and hash. The kernel compares their bytes before
+sharing them, so a fast hash such as `xxhash64` is enough. With systemd, only the
+deduplication unit gets write access to the sources:
+
+```sh
+sudo systemctl edit fsledger-dedupe   # [Service] ReadWritePaths=/srv
+sudo systemctl enable --now fsledger-dedupe
+```
+
+Exclude what can never be written, such as read-only btrfs snapshots and immutable files:
+otherwise they fail as errors on every pass.
+
+`fsledger status -c /etc/fsledger/dedupe.yaml` shows the last pass under `dedupe`, and
+`fsledger dedupe --repository srv -c /etc/fsledger/dedupe.yaml` runs one on demand while
+the service is stopped. A Git worktree copy that shares blocks with its source keeps the
+old blocks, so deduplicate trees that no Git repository on the same filesystem copies.
+See [fsledger.yaml(5)](packaging/man/fsledger.yaml.5) for details.
 
 ## Everyday use
 

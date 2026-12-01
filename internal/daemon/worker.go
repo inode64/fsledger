@@ -38,6 +38,7 @@ func (w *worker) loop(ctx context.Context) error {
 			w.checkScanSchedule(now)
 			w.flush(ctx, now)
 			w.syncRemote(ctx, now)
+			w.deduplicate(ctx)
 		case <-statusTick.C:
 			requestErr := w.checkFlushRequest()
 			if requestErr != nil {

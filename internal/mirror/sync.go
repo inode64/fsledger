@@ -1010,17 +1010,14 @@ func (s *Sync) copyToTemporary(ctx context.Context, temp, source *os.File, sig s
 	return digest, nil
 }
 
-// cloneMinimum keeps small files on the plain copy: they hold a block or two, or none at all when btrfs
-// stores them inline, so sharing would save little while a clone forces out the source's dirty pages.
-const cloneMinimum = 128 << 10
-
 // fillTemporary shares the source's extents with the temporary copy where the filesystem can, so a large
 // file costs no data blocks in a mirror on the source's btrfs or XFS, and copies otherwise. Either way
 // digest hashes the bytes the temporary holds.
 func (s *Sync) fillTemporary(ctx context.Context, temp, source *os.File, size int64, digest hash.Hash) error {
-	// Any clone failure falls back to the copy, which rewrites the temporary from offset 0 and reports a
-	// real failure such as ENOSPC itself; the size and stability checks reject whatever else is left.
-	if size < cloneMinimum || s.clone(int(temp.Fd()), int(source.Fd())) != nil {
+	// Small files keep the plain copy, since a clone also forces out the source's dirty pages. Any clone
+	// failure falls back to the copy, which rewrites the temporary from offset 0 and reports a real failure
+	// such as ENOSPC itself; the size and stability checks reject whatever else is left.
+	if size < integrity.MinimumSharedSize || s.clone(int(temp.Fd()), int(source.Fd())) != nil {
 		return s.copyContent(ctx, io.MultiWriter(temp, digest), io.LimitReader(source, size))
 	}
 

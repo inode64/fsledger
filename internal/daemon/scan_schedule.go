@@ -191,6 +191,10 @@ func (w *worker) reconcile(ctx context.Context, message string) error {
 		w.fullScanRequested = false
 	}
 
+	if err == nil {
+		w.scanCompleted()
+	}
+
 	if w.scans != nil {
 		w.scans.ordinary.advance(w.status.Scan.Finished, false)
 

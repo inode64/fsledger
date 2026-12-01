@@ -15,6 +15,7 @@ import (
 
 	"github.com/inode64/fsledger/internal/aisummary"
 	"github.com/inode64/fsledger/internal/catalog"
+	"github.com/inode64/fsledger/internal/dedupe"
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/filter"
 	"github.com/inode64/fsledger/internal/integrity"
@@ -67,24 +68,26 @@ type worker struct {
 	refreshPath      refreshFunc
 	probePIDFD       pidfdProbe
 	deferred         map[string]catalog.Deferred
-	audit            *audit.Provider
-	scanner          *integrity.Scanner
-	cfg              *config.Config
-	catalog          *catalog.Store
-	matcher          *exclude.Matcher
-	deferMatcher     *filter.Matcher
-	repo             *gitrepo.Repository
-	manager          *grouping.Manager
-	mirror           *mirror.Sync
-	scans            *scanSchedule
-	ai               *aisummary.Session
-	published        *activeRoots
-	name             string
-	deferPolicy      string
-	watchers         []watcher.Watcher
-	errorReasons     []string
-	advisories       []string
-	roots            []string
+	// dedupeMemo remembers the pairs earlier passes already made share extents.
+	dedupeMemo   dedupe.Memo
+	audit        *audit.Provider
+	scanner      *integrity.Scanner
+	cfg          *config.Config
+	catalog      *catalog.Store
+	matcher      *exclude.Matcher
+	deferMatcher *filter.Matcher
+	repo         *gitrepo.Repository
+	manager      *grouping.Manager
+	mirror       *mirror.Sync
+	scans        *scanSchedule
+	ai           *aisummary.Session
+	published    *activeRoots
+	name         string
+	deferPolicy  string
+	watchers     []watcher.Watcher
+	errorReasons []string
+	advisories   []string
+	roots        []string
 	// mounts are the recorded mount points holding or inside the roots; see recordMounts.
 	mounts []string
 	// watchedMounts is the mount table the watchers started with; see rebindMounted.
@@ -118,6 +121,8 @@ type worker struct {
 	forceReconcile bool
 	contaminated   bool
 	sourcesPending bool
+	// dedupeDue asks the loop for a deduplication pass after a completed scan of a dedupe repository.
+	dedupeDue bool
 	// gitStatusCurrent holds while no worker operation has touched the mirror since the last git status:
 	// nothing else writes it.
 	gitStatusCurrent bool

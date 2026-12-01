@@ -1,9 +1,12 @@
 package catalog_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/inode64/fsledger/internal/catalog"
@@ -29,6 +32,64 @@ func TestRecordedOutsideReturnsTopmostUnselectedPaths(t *testing.T) {
 		}
 	}
 
+	store, _, _ := reconciledInventory(t, root, roots...)
+
+	recorded, err := store.RecordedOutside(t.Context(), roots[:1])
+	if err != nil || !slices.Equal(recorded, roots[1:]) {
+		t.Fatalf("recorded sources outside the selection: %v %v", recorded, err)
+	}
+}
+
+func TestRecordsVisitsInventoryBesideOperations(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	file := filepath.Join(source, "file")
+
+	err := os.Mkdir(source, 0o700)
+	if err == nil {
+		err = os.WriteFile(file, []byte("content"), 0o600)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store, matcher, scanner := reconciledInventory(t, root, source)
+
+	var observing sync.WaitGroup
+
+	observing.Go(func() {
+		_, observeErr := store.Observe(
+			t.Context(), scanner, []string{file}, []string{source}, matcher, "unknown", "",
+		)
+		if observeErr != nil {
+			t.Error(observeErr)
+		}
+	})
+
+	records := make(map[string]integrity.Record)
+	err = store.Records(t.Context(), func(record integrity.Record) error {
+		records[string(record.Path)] = record
+
+		return nil
+	})
+
+	observing.Wait()
+
+	sum := sha256.Sum256([]byte("content"))
+	if err != nil || len(records) != 2 || records[source].Type != integrity.TypeDirectory ||
+		records[file].Type != integrity.TypeRegular || records[file].Hash != hex.EncodeToString(sum[:]) {
+		t.Fatalf("records: %+v %v", records, err)
+	}
+}
+
+// reconciledInventory opens a catalog under root holding a full scan of sources.
+func reconciledInventory(
+	t *testing.T, root string, sources ...string,
+) (*catalog.Store, *exclude.Matcher, *integrity.Scanner) {
+	t.Helper()
+
 	policy, notifications := options(t)
 
 	store, err := catalog.Open(
@@ -37,20 +98,20 @@ func TestRecordedOutsideReturnsTopmostUnselectedPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resource.Close(store)
+
+	t.Cleanup(func() { resource.Close(store) })
 
 	matcher, err := exclude.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = store.Reconcile(t.Context(), integrity.NewScanner(1, 2), roots, matcher, true, "unknown", "")
+	scanner := integrity.NewScanner(1, 2)
+
+	_, err = store.Reconcile(t.Context(), scanner, sources, matcher, true, "unknown", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	recorded, err := store.RecordedOutside(t.Context(), roots[:1])
-	if err != nil || !slices.Equal(recorded, roots[1:]) {
-		t.Fatalf("recorded sources outside the selection: %v %v", recorded, err)
-	}
+	return store, matcher, scanner
 }

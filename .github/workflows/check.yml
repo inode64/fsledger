@@ -121,10 +121,13 @@ jobs:
           done
           test "$(sudo stat -c %a /etc/fsledger)" = 700
           sudo fsledger check -c /etc/fsledger/fsledger.yaml
-          systemctl cat fsledger.service
-          # Installation must leave the service disabled and stopped until the configuration is reviewed.
-          test "$(systemctl is-enabled fsledger.service || true)" = disabled
-          test "$(systemctl is-active fsledger.service || true)" = inactive
+          sudo fsledger check -c /etc/fsledger/dedupe.yaml
+          # Installation must leave the services disabled and stopped until the configuration is reviewed.
+          for unit in fsledger.service fsledger-dedupe.service; do
+            systemctl cat "$unit"
+            test "$(systemctl is-enabled "$unit" || true)" = disabled
+            test "$(systemctl is-active "$unit" || true)" = inactive
+          done
           sudo apt-get remove -y fsledger
           test ! -e /usr/sbin/fsledgerd
           sudo test -e /etc/fsledger/fsledger.yaml

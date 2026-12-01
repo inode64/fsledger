@@ -14,6 +14,10 @@ const (
 	TypeSpecial   = "special"
 )
 
+// MinimumSharedSize is the smallest regular file worth sharing extents with another. A smaller one holds
+// at most 32 blocks of 4 KiB, or none when btrfs stores it inline, which saves little for a request.
+const MinimumSharedSize = 128 << 10
+
 // FileType translates Linux mode bits to a record type; any other file type is TypeSpecial.
 func FileType(mode uint32) string {
 	switch mode & unix.S_IFMT {

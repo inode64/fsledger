@@ -13,6 +13,7 @@ import (
 
 	"github.com/inode64/fsledger/internal/exclude"
 	"github.com/inode64/fsledger/internal/fault"
+	"github.com/inode64/fsledger/internal/integrity"
 	"github.com/inode64/fsledger/internal/resource"
 )
 
@@ -45,7 +46,7 @@ func cloneMirror(t *testing.T, content string) (*Sync, string) {
 
 // cloneable is large enough to be cloned rather than copied.
 func cloneable(fill string) string {
-	return strings.Repeat(fill, cloneMinimum)
+	return strings.Repeat(fill, integrity.MinimumSharedSize)
 }
 
 // writeClone stands in for a clone that leaves data in the destination.

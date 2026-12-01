@@ -128,7 +128,7 @@ func settleUnmounted(
 	}
 
 	if len(unmounted) > 0 && !forget {
-		return nil, fault.New("refuse manual verification while recorded filesystems are not mounted at " +
+		return nil, fault.New("refuse manual scan while recorded filesystems are not mounted at " +
 			strings.Join(
 				unmounted,
 				", ",
@@ -249,6 +249,48 @@ func clearOutbox(ctx context.Context, writer io.Writer, cfg *config.Config, name
 		})
 }
 
+// inventory is what a manual scan of one repository works with.
+type inventory struct {
+	scanner   *integrity.Scanner
+	matcher   *exclude.Matcher
+	roots     []string
+	forgotten []string
+}
+
+// openInventory prepares a manual scan of a repository whose lock is held. Like the daemon, it refuses to
+// scan an incomplete source selection, or recorded filesystems that are not mounted unless forget.
+func openInventory(
+	ctx context.Context,
+	cfg *config.Config,
+	store *catalog.Store,
+	name string,
+	forget bool,
+) (inventory, error) {
+	sources := cfg.ResolveRepository(name)
+	if sources.Incomplete {
+		// The skipped sources say which one must become readable again.
+		return inventory{}, fault.New("refuse manual scan with incomplete source selection: " +
+			strings.Join(sources.Skipped, "; "))
+	}
+
+	matcher, err := cfg.Matcher(name)
+	if err != nil {
+		return inventory{}, err
+	}
+
+	forgotten, err := settleUnmounted(ctx, store, sources.Roots, matcher, forget)
+	if err != nil {
+		return inventory{}, err
+	}
+
+	return inventory{
+		scanner:   integrity.NewScanner(cfg.Scan.Workers, cfg.Scan.MaxConcurrent),
+		matcher:   matcher,
+		roots:     sources.Roots,
+		forgotten: forgotten,
+	}, nil
+}
+
 func verifyInventory(
 	ctx context.Context,
 	writer io.Writer,
@@ -257,27 +299,13 @@ func verifyInventory(
 	name string,
 	forget bool,
 ) error {
-	sources := cfg.ResolveRepository(name)
-	if sources.Incomplete {
-		// The skipped sources say which one must become readable again.
-		return fault.New("refuse manual verification with incomplete source selection: " +
-			strings.Join(sources.Skipped, "; "))
-	}
-
-	matcher, err := cfg.Matcher(name)
+	work, err := openInventory(ctx, cfg, store, name, forget)
 	if err != nil {
 		return err
 	}
-
-	forgotten, err := settleUnmounted(ctx, store, sources.Roots, matcher, forget)
-	if err != nil {
-		return err
-	}
-
-	scanner := integrity.NewScanner(cfg.Scan.Workers, cfg.Scan.MaxConcurrent)
 
 	// Mirror refreshes the daemon left pending stay for it: verify cannot copy them.
-	result, err := store.Reconcile(ctx, scanner, sources.Roots, matcher, true, "manual verification", "")
+	result, err := store.Reconcile(ctx, work.scanner, work.roots, work.matcher, true, "manual verification", "")
 	if err != nil {
 		return err
 	}
@@ -291,7 +319,7 @@ func verifyInventory(
 		Forgotten []string       `json:"forgotten_mounts,omitempty"`
 		Result    catalog.Result `json:"result"`
 		Stats     catalog.Stats  `json:"status"`
-	}{forgotten, result, stats})
+	}{work.forgotten, result, stats})
 	if err != nil {
 		return fault.Wrap("write verification", err)
 	}

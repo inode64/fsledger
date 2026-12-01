@@ -354,6 +354,65 @@ func openHashed(parent int, name string, record *Record) (int, error) {
 	return fd, fault.Wrap("open source for hashing", err)
 }
 
+// OpenVersion opens the regular file that record describes, read-only and without following any symlink,
+// and fails with ErrUnstable once its path names another version, so callers act only on bytes the catalog
+// hashed. Being read-only, the descriptor never signals a close after write to watchers.
+func OpenVersion(record Record) (*os.File, error) {
+	path := string(record.Path)
+
+	parent, name, err := OpenParent(path)
+	if err != nil {
+		return nil, versionGone(path, err)
+	}
+	defer resource.FD(parent)
+
+	var stat unix.Stat_t
+
+	err = unix.Fstatat(parent, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
+	if err != nil {
+		return nil, versionGone(path, err)
+	}
+
+	// Checked before opening as well: a device that replaced the file must not be opened at all.
+	if !SameVersion(record, fromStat(path, &stat)) {
+		return nil, versionChanged(path)
+	}
+
+	fd, err := openHashed(parent, name, &Record{})
+	if err != nil {
+		return nil, versionGone(path, err)
+	}
+
+	file := os.NewFile(uintptr(fd), path)
+
+	err = unix.Fstat(fd, &stat)
+	if err == nil && !SameVersion(record, fromStat(path, &stat)) {
+		err = versionChanged(path)
+	}
+
+	if err != nil {
+		resource.Close(file)
+
+		return nil, fault.Wrap("verify opened version", err)
+	}
+
+	return file, nil
+}
+
+func versionChanged(path string) error {
+	return fmt.Errorf("%w: %s changed since it was hashed", ErrUnstable, path)
+}
+
+// versionGone reports a path that no longer resolves without symlinks as unstable: it names no version
+// the catalog hashed.
+func versionGone(path string, err error) error {
+	if Missing(err) || errors.Is(err, unix.ELOOP) {
+		return fmt.Errorf("%w: %s: %w", ErrUnstable, path, err)
+	}
+
+	return err
+}
+
 func verifyHashedFile(file *os.File, before *unix.Stat_t, count int64) error {
 	sizeErr := CheckContentSize(file, before.Size, count)
 

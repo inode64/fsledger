@@ -15,7 +15,7 @@ fsledger \- maintain Git histories and filesystem integrity inventories
 .RB [ \-\-debug ]
 .br
 .B fsledger
-.BR flush | verify
+.BR flush | verify | dedupe
 .BI \-\-repository " NAME"
 .RB [ \-c " configuration" ]
 .br
@@ -111,6 +111,8 @@ catalog.pending_notifications counts queued notifications;
 catalog.exhausted_notifications, omitted while zero, counts those that stopped
 retrying and adds a warning until a restart retries them or outbox clear
 discards them. See notifications in fsledger.yaml(5).
+dedupe, only for dedupe repositories, describes the last deduplication pass; see
+DEDUPLICATION in fsledger.yaml(5).
 This command is not a live daemon RPC.
 .TP
 .B run
@@ -146,6 +148,17 @@ be read; see paths in fsledger.yaml(5). It forgets the recorded points no
 source relates to. With --forget-unmounted it forgets the unmounted points
 first, lists them as forgotten_mounts and records what is there now, deletions
 included.
+.TP
+.B dedupe --repository NAME
+Only for a repository of type dedupe: rescan its sources as an ordinary scan,
+hashing only what changed, then make identical files share their extents; see
+DEDUPLICATION in fsledger.yaml(5). The repository daemon must be stopped, and
+the pass remembers no pairs, so every duplicate is compared again. It refuses
+to run when verify does, without --forget-unmounted. Prints one JSON object:
+result, as for verify, and dedupe, the pass summary that status shows under
+dedupe.summary. Unsupported filesystems, changed files and differing contents
+are not failures; errors refused by the kernel are, and exit with status 1
+after the object is printed.
 .TP
 .B report preview --repository NAME
 Render the first pending scheduled-report part from an existing catalog opened
@@ -193,7 +206,7 @@ With check, print the resolved settings and the current sources of every
 repository instead of the summary line.
 .TP
 .BI \-\-repository " name"
-Repository for flush, verify, report preview, outbox clear and restore.
+Repository for flush, verify, dedupe, report preview, outbox clear and restore.
 .TP
 .B \-\-forget\-unmounted
 With verify, forget the recorded mount points nothing is mounted at, so their
@@ -235,9 +248,14 @@ Default private repository root.
 .TP
 .I /run/fsledger/REPOSITORY.json
 Default local status snapshots.
+.TP
+.I /etc/fsledger/dedupe.yaml
+Installed example configuration of the separate deduplication daemon, with its
+state under /var/lib/fsledger-dedupe and /run/fsledger-dedupe.
 .SH EXIT STATUS
 0 on success or clean shutdown; 1 on an invalid command, configuration error
-or runtime failure; 2 when verify recorded changes. Doctor reports unavailable capabilities in JSON and may
+or runtime failure, including a dedupe pass with errors; 2 when verify recorded
+changes. Doctor reports unavailable capabilities in JSON and may
 succeed while individual capabilities are unavailable. Status likewise succeeds
 with stale or missing snapshots; an unreadable or undecodable snapshot is a
 failure.

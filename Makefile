@@ -202,11 +202,12 @@ install-man:
 # Existing configuration, including symlinks, is never overwritten.
 install-config:
 	$(INSTALL) -d -m 0700 "$(DESTDIR)$(SYSCONFDIR)/fsledger"
-	@if [ ! -e "$(DESTDIR)$(SYSCONFDIR)/fsledger/fsledger.yaml" ] && [ ! -L "$(DESTDIR)$(SYSCONFDIR)/fsledger/fsledger.yaml" ]; then \
-		$(INSTALL) -m 0600 examples/fsledger.yaml "$(DESTDIR)$(SYSCONFDIR)/fsledger/fsledger.yaml"; \
-	fi
+	@for main in fsledger.yaml dedupe.yaml; do \
+		target="$(DESTDIR)$(SYSCONFDIR)/fsledger/$$main"; \
+		if [ ! -e "$$target" ] && [ ! -L "$$target" ]; then $(INSTALL) -m 0600 "examples/$$main" "$$target"; fi; \
+	done
 
-	@for category in services notifiers templates excludes; do \
+	@for category in services dedupe notifiers templates excludes; do \
 		$(INSTALL) -d -m 0700 "$(DESTDIR)$(SYSCONFDIR)/fsledger/$$category"; \
 		for source in examples/$$category/*; do \
 			target="$(DESTDIR)$(SYSCONFDIR)/fsledger/$$category/$${source##*/}"; \
@@ -226,8 +227,11 @@ install-openrc: install
 
 install-systemd: install
 	$(INSTALL) -d "$(DESTDIR)$(SYSTEMDUNITDIR)"
-	sed -e 's|/usr/sbin|$(SBINDIR)|g' -e 's|/etc/fsledger|$(SYSCONFDIR)/fsledger|g' packaging/fsledger.service > "$(DESTDIR)$(SYSTEMDUNITDIR)/fsledger.service"
-	chmod 0644 "$(DESTDIR)$(SYSTEMDUNITDIR)/fsledger.service"
+	@for unit in fsledger.service fsledger-dedupe.service; do \
+		sed -e 's|/usr/sbin|$(SBINDIR)|g' -e 's|/etc/fsledger|$(SYSCONFDIR)/fsledger|g' "packaging/$$unit" \
+			> "$(DESTDIR)$(SYSTEMDUNITDIR)/$$unit"; \
+		chmod 0644 "$(DESTDIR)$(SYSTEMDUNITDIR)/$$unit"; \
+	done
 
 .PHONY: generate-catalog
 generate-catalog:

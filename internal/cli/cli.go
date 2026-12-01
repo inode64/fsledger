@@ -50,7 +50,8 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 	debug := flags.Bool("debug", false, "debug logging")
 
 	effective := flags.Bool("effective", false, "show resolved configuration without credentials")
-	repository := flags.String("repository", "", "repository name for flush, verify, report preview and outbox clear")
+	repository := flags.String("repository", "",
+		"repository name for flush, verify, dedupe, report preview and outbox clear")
 	forget := flags.Bool("forget-unmounted", false,
 		"verify: forget recorded filesystems that are not mounted and record what is there now")
 
@@ -70,6 +71,7 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 			commandReport,
 			commandOutbox,
 			commandVerify,
+			commandDedupe,
 		},
 		command,
 	) {
@@ -117,7 +119,9 @@ func misplacedFlag(flags *flag.FlagSet, command string) error {
 		case "effective":
 			accepted = command == commandCheck
 		case "repository":
-			accepted = slices.Contains([]string{commandFlush, commandReport, commandOutbox, commandVerify}, command)
+			accepted = slices.Contains(
+				[]string{commandFlush, commandReport, commandOutbox, commandVerify, commandDedupe}, command,
+			)
 		case "forget-unmounted":
 			accepted = command == commandVerify
 		}
@@ -130,6 +134,7 @@ func misplacedFlag(flags *flag.FlagSet, command string) error {
 	return err
 }
 
+//nolint:cyclop // One case per command keeps the dispatch table flat and readable.
 func dispatch(
 	stdout, stderr io.Writer,
 	cfg *config.Config,
@@ -179,6 +184,8 @@ func dispatch(
 		return clearOutbox(context.Background(), stdout, cfg, repository)
 	case commandVerify:
 		return verifyCommand(context.Background(), stdout, cfg, repository, switches.forgetUnmounted)
+	case commandDedupe:
+		return dedupeCommand(context.Background(), stdout, cfg, repository)
 	default:
 		return fault.New(fmt.Sprintf("unknown command %q", command))
 	}
@@ -203,4 +210,5 @@ const (
 	commandRestore = "restore"
 	commandOutbox  = "outbox"
 	commandVerify  = "verify"
+	commandDedupe  = "dedupe"
 )

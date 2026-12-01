@@ -61,12 +61,55 @@ func (c *Config) Validate() error {
 		seen[kind] = append(seen[kind], c.Repositories[name].Paths...)
 	}
 
+	err = c.validateDedupe()
+	if err != nil {
+		return err
+	}
+
 	err = c.validateLocalRemotes()
 	if err != nil {
 		return err
 	}
 
 	return c.validateDistinctRemotes()
+}
+
+// validateDedupe keeps deduplication apart from monitoring. It changes the sources' extents, so it needs
+// writable sources that a monitoring daemon must not have, and it only rescans and deduplicates: it
+// neither watches events nor sends notifications or reports.
+func (c *Config) validateDedupe() error {
+	names := c.Names()
+	dedupe := 0
+
+	for _, name := range names {
+		if c.Repositories[name].Type == RepositoryDedupe {
+			dedupe++
+		}
+	}
+
+	if dedupe == 0 {
+		return nil
+	}
+
+	if dedupe != len(names) {
+		return fault.New("dedupe repositories cannot share a configuration with git or db repositories; " +
+			"run them in a separate fsledgerd")
+	}
+
+	for _, name := range names {
+		effective := c.ForRepository(name)
+
+		switch {
+		case effective.Watch.Backend != event.Polling:
+			return fault.New("dedupe repository requires watch.backend polling: " + name)
+		case len(effective.Notifications.Use) > 0:
+			return fault.New("dedupe repository cannot use notifications: " + name)
+		case effective.Reports.Enabled:
+			return fault.New("dedupe repository cannot enable reports: " + name)
+		}
+	}
+
+	return nil
 }
 
 // validateStores keeps repository state apart. Sources are kept out of it through InternalPaths,
@@ -98,7 +141,7 @@ func (c *Config) validateRepository(name string, seen []string) error {
 		return fault.New("bidirectional synchronization requires a Git repository: " + name)
 	}
 
-	if repo.Type != RepositoryGit && repo.Type != RepositoryDB {
+	if repo.Type != RepositoryGit && repo.Type != RepositoryDB && repo.Type != RepositoryDedupe {
 		return fault.New("invalid repository type: " + name)
 	}
 

@@ -8,11 +8,13 @@ import (
 	"github.com/inode64/fsledger/internal/filter"
 )
 
-// RepositoryGit and RepositoryDB select independent persistence adapters.
+// RepositoryGit and RepositoryDB select independent persistence adapters. RepositoryDedupe keeps a DB
+// catalog only to share the extents of identical files, in a daemon of its own.
 const (
 	CatalogDirectory = "catalog.pebble"
 	RepositoryGit    = "git"
 	RepositoryDB     = "db"
+	RepositoryDedupe = "dedupe"
 )
 
 // Paths discovers named configuration objects.

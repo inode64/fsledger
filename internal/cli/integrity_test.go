@@ -132,6 +132,7 @@ func TestUsageErrorsCreateNoState(t *testing.T) {
 
 			for name, args := range map[string][]string{
 				"verify with an operand": {verifyCommand, "extra"},
+				"dedupe with an operand": {dedupeCommand, "operand"},
 				"unknown flag":           {verifyCommand, "--bogus", "id"},
 				"unknown command":        {"bogus"},
 			} {
@@ -170,7 +171,10 @@ func TestCommandsRejectOptionsTheyIgnore(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), fixtureMainYaml)
 
 	for _, args := range [][]string{
-		{statusCommand, "--repository", "x"}, {"check", "--debug"}, {verifyCommand, "--effective"},
+		{statusCommand, "--repository", "x"},
+		{"check", "--debug"},
+		{verifyCommand, "--effective"},
+		{dedupeCommand, "--forget-unmounted"},
 	} {
 		err := cli.Run(append(args, "-c", missing), io.Discard, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), "is not accepted by "+args[0]) {

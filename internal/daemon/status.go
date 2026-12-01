@@ -36,6 +36,7 @@ type Status struct {
 	LastFetched           time.Time               `json:"last_fetched"`
 	Updated               time.Time               `json:"updated"`
 	FanotifyPIDFDLifetime *fanotify.PIDFDLifetime `json:"fanotify_pidfd_lifetime,omitempty"`
+	Dedupe                *DedupeStatus           `json:"dedupe,omitempty"`
 	RemoteCommit          string                  `json:"remote_commit,omitempty"`
 	Repository            string                  `json:"repository"`
 	Type                  string                  `json:"type"`

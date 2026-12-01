@@ -204,8 +204,10 @@ others. Inside one
 repository a pattern may fall below another entry, and the wider one is watched.
 .TP
 .B type
-Repository file setting: git (default) or db. DB stores hashes and metadata,
-not file contents. Repository files may override commit, watch, attribution,
+Repository file setting: git (default), db or dedupe. DB stores hashes and
+metadata, not file contents. dedupe keeps a DB catalog only to make identical
+files share their extents, in a configuration and daemon of its own; see
+DEDUPLICATION. Repository files may override commit, watch, attribution,
 storage, integrity, notifications and reports. Omitted fields inherit global
 defaults; explicit
 false and empty lists override them. No Git/DB conversion is performed.
@@ -533,6 +535,58 @@ without reverting applied files.
 .PP
 fsledger status exposes remote_commit, last_fetched, last_fetch_error,
 inbound_pending, inbound_applied, sync_blocked and sync_conflict.
+
+.SH DEDUPLICATION
+A dedupe repository keeps a DB catalog only to make identical regular files
+share their extents, as duperemove does from its hashfile. Deduplication
+changes the extents of the sources, so it needs them writable, which a
+monitoring daemon must not have: a configuration holding a dedupe repository
+holds dedupe repositories only and runs in its own fsledgerd, such as the
+packaged fsledger-dedupe.service with /etc/fsledger/dedupe.yaml. Give it its own
+runtime and storage.path, as the installed example does: a daemon removes the
+status files of repositories it does not know from its runtime directory. A
+dedupe repository requires watch.backend polling and accepts neither
+notifications.use nor enabled reports; two dedupe repositories may not select
+the same tree.
+.PP
+Every scan that leaves the catalog's hashes current, ordinary or full, is
+followed by a deduplication pass. Regular files of 128 KiB or more with a
+recorded hash are grouped by size, hash algorithm and hash; names of one inode
+count once, and larger files go first. The first member that still has its
+hashed version is the source; the others are passed to the FIDEDUPERANGE ioctl
+read-only, in requests of 16 MiB that each take a scan.workers slot. The kernel
+compares the bytes under lock and shares them only when they are equal, so a
+changed file or an xxhash64 collision costs only the comparison. Deduplication
+changes no content, timestamp or compared field, emits no watcher events and
+never follows symlinks; files changed since they were hashed wait for the next
+scan. The daemon remembers the pairs it shared until either file changes or it
+restarts, so after a defragmentation that unshares extents, restart it or run
+fsledger dedupe.
+.PP
+Sharing requires one filesystem with reflink support: btrfs, or XFS created
+with reflink=1. Files elsewhere count as unsupported, not as errors. With the
+packaged systemd unit, add the deduplicated directories to ReadWritePaths with
+systemctl edit fsledger-dedupe; otherwise every file fails with EROFS. Exclude
+what can never be written, such as read-only btrfs snapshots (EROFS) and
+immutable or append-only files (EPERM): they would fail as errors on every pass.
+With
+OpenRC, link /etc/init.d/fsledger.dedupe to fsledger and set
+fsledger_config=/etc/fsledger/dedupe.yaml in /etc/conf.d/fsledger.dedupe.
+Exclude the state of other fsledger daemons from the sources, so that no Git
+worktree changes outside its repository's worker. A Git worktree copy that
+shares the extents of its source keeps the old extents of a deduplicated file,
+so deduplicating sources that a Git repository on the same filesystem copies
+frees no space for them.
+.PP
+fsledger status shows the last pass under dedupe: started, finished, result
+(running, complete, partial when the kernel refused files with errors,
+interrupted or failed) and summary. summary counts groups,
+files now sharing their source's extents, bytes compared and shared (not space
+freed: extents already shared or kept by snapshots count again), known pairs
+skipped, differs, changed, unsupported and errors by errno name, or other.
+fsledger dedupe
+runs a pass on demand; see
+.BR fsledger (1).
 
 .SH CHANGE FILTERS
 notifications.ignore and commit.defer are lists of rules, globally or per

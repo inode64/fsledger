@@ -1,0 +1,29 @@
+# Deduplication runs in its own fsledgerd, fsledger-dedupe.service, apart from monitoring: it changes the
+# extents of the sources, never their contents, and needs them writable. See DEDUPLICATION in
+# fsledger.yaml(5). Omitted settings take their defaults.
+server:
+  name: web01
+paths:
+  repositories:
+    - dedupe
+  excludes:
+    - excludes
+# Its own runtime and storage: a daemon removes the status of repositories it does not know.
+runtime: /run/fsledger-dedupe
+storage:
+  path: /var/lib/fsledger-dedupe/repos
+exclude: [common]
+watch:
+  # Dedupe repositories rescan on schedule; each completed scan is followed by a deduplication pass.
+  backend: polling
+  reconcile:
+    schedule: "15 3 * * *"
+    timezone: UTC
+    on_start: true
+    on_stop: false
+integrity:
+  hash:
+    # The kernel compares the bytes before sharing them, so a fast hash only selects candidates.
+    algorithm: xxhash64
+    # Ordinary scans rehash what changed; full scans also catch edits that keep size and timestamps.
+    full_scan_interval: 720h

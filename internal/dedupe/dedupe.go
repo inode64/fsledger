@@ -1,0 +1,423 @@
+// Package dedupe makes identical regular files recorded in a dedupe repository's catalog share their
+// extents, as duperemove does from its hashfile: equal sizes and whole-file hashes select candidates, and
+// the kernel compares the bytes before sharing them, so a hash collision costs only I/O.
+package dedupe
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"slices"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/inode64/fsledger/internal/exclude"
+	"github.com/inode64/fsledger/internal/fault"
+	"github.com/inode64/fsledger/internal/integrity"
+	"github.com/inode64/fsledger/internal/pathutil"
+	"github.com/inode64/fsledger/internal/resource"
+)
+
+const (
+	// chunkBytes bounds each request to the unit btrfs dedupes in, so cancellation is checked between
+	// chunks; the kernel would silently cut a request at 1 GiB.
+	chunkBytes = 16 << 20
+	// batchFiles bounds the destinations of one request, and so the descriptors open at once.
+	batchFiles = 16
+)
+
+// Summary counts one pass. Bytes are those the kernel compared and found shared, not space freed: extents
+// already shared, or kept by snapshots, count again. Known destinations were skipped as already sharing
+// their source's extents; Changed ones no longer had the version the catalog hashed.
+type Summary struct {
+	Errors      map[string]int `json:"errors,omitempty"`
+	Bytes       int64          `json:"bytes"`
+	Groups      int            `json:"groups"`
+	Files       int            `json:"files"`
+	Known       int            `json:"known"`
+	Differs     int            `json:"differs"`
+	Changed     int            `json:"changed"`
+	Unsupported int            `json:"unsupported"`
+}
+
+// Records visits a catalog's current records, as catalog.Store.Records does.
+type Records func(context.Context, func(integrity.Record) error) error
+
+// Memo remembers destinations a daemon already made share their source's extents, by the versions of
+// both. Deduplication changes neither version, so later passes skip such pairs until one file changes
+// instead of making the kernel compare every duplicate again.
+type Memo struct {
+	shared map[pair]struct{}
+}
+
+type version struct {
+	size, mtime, ctime int64
+	inode, device      uint64
+}
+
+type pair struct {
+	source, destination version
+}
+
+func versionOf(record *integrity.Record) version {
+	return version{
+		size: record.Size, mtime: record.Mtime, ctime: record.Ctime, inode: record.Inode, device: record.Device,
+	}
+}
+
+type key struct {
+	algorithm, hash string
+	size            int64
+}
+
+type member struct {
+	file   *os.File
+	record integrity.Record
+	// shared counts the bytes of a target found equal so far.
+	shared int64
+}
+
+type pass struct {
+	scanner *integrity.Scanner
+	summary *Summary
+	known   map[pair]struct{}
+	shared  map[pair]struct{}
+	// ioctl issues FIDEDUPERANGE; tests replace it.
+	ioctl func(int, *unix.FileDedupeRange) error
+}
+
+// Run makes the identical files recorded within roots share extents, largest first, taking one slot of
+// the scanner's budget per request. A nil memo deduplicates every candidate again.
+func Run(
+	ctx context.Context,
+	records Records,
+	scanner *integrity.Scanner,
+	roots []string,
+	matcher *exclude.Matcher,
+	memo *Memo,
+) (Summary, error) {
+	return run(ctx, records, scanner, roots, matcher, memo, unix.IoctlFileDedupeRange)
+}
+
+func run(
+	ctx context.Context,
+	records Records,
+	scanner *integrity.Scanner,
+	roots []string,
+	matcher *exclude.Matcher,
+	memo *Memo,
+	ioctl func(int, *unix.FileDedupeRange) error,
+) (Summary, error) {
+	var summary Summary
+
+	summary.Errors = make(map[string]int)
+
+	groups, err := collect(ctx, records, roots, matcher)
+	if err != nil {
+		return summary, err
+	}
+
+	summary.Groups = len(groups)
+
+	var known map[pair]struct{}
+	if memo != nil {
+		known = memo.shared
+	}
+
+	work := pass{scanner: scanner, summary: &summary, known: known, shared: make(map[pair]struct{}), ioctl: ioctl}
+
+	for _, group := range groups {
+		err = work.group(ctx, group)
+		if err != nil {
+			break
+		}
+	}
+
+	if memo != nil {
+		// A complete pass forgets pairs that are gone; an interrupted one keeps what it did not reach.
+		if err == nil || memo.shared == nil {
+			memo.shared = work.shared
+		} else {
+			maps.Copy(memo.shared, work.shared)
+		}
+	}
+
+	return summary, err
+}
+
+// collect groups candidates by size, algorithm and hash. Counting sizes first keeps files with a unique
+// size out of memory.
+func collect(
+	ctx context.Context,
+	records Records,
+	roots []string,
+	matcher *exclude.Matcher,
+) ([][]integrity.Record, error) {
+	candidate := func(record *integrity.Record) bool {
+		path := string(record.Path)
+
+		return record.Type == integrity.TypeRegular && record.Size >= integrity.MinimumSharedSize &&
+			record.Hash != "" && record.Algorithm != "" && pathutil.Within(roots, path) && !matcher.Match(path)
+	}
+
+	sizes := make(map[int64]int)
+
+	err := records(ctx, func(record integrity.Record) error {
+		if candidate(&record) {
+			sizes[record.Size]++
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	groups := make(map[key][]integrity.Record)
+	// Names of one inode, hardlinks or bind mounts, already share everything.
+	inodes := make(map[[2]uint64]struct{})
+
+	err = records(ctx, func(record integrity.Record) error {
+		inode := [2]uint64{record.Device, record.Inode}
+		if _, seen := inodes[inode]; seen || !candidate(&record) || sizes[record.Size] < 2 {
+			return nil
+		}
+
+		inodes[inode] = struct{}{}
+		record.ACL, record.Xattrs, record.Target = nil, nil, nil
+		group := key{algorithm: record.Algorithm, hash: record.Hash, size: record.Size}
+		groups[group] = append(groups[group], record)
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	result := slices.Collect(maps.Values(groups))
+	result = slices.DeleteFunc(result, func(members []integrity.Record) bool { return len(members) == 1 })
+
+	// An interrupted pass has then done the most valuable work; paths order equal sizes reproducibly.
+	slices.SortFunc(result, func(first, second []integrity.Record) int {
+		return cmp.Or(cmp.Compare(second[0].Size, first[0].Size), slices.Compare(first[0].Path, second[0].Path))
+	})
+
+	return result, nil
+}
+
+// group makes every member share the extents of the first one that still has its hashed version. Members
+// on another filesystem come back and form a group of their own.
+func (work *pass) group(ctx context.Context, members []integrity.Record) error {
+	for len(members) > 1 {
+		source, rest := work.openSource(members)
+		if source == nil {
+			return nil
+		}
+
+		leftover, err := work.share(ctx, source, rest)
+		resource.Close(source.file)
+
+		if err != nil {
+			return err
+		}
+
+		members = leftover
+	}
+
+	return nil
+}
+
+func (work *pass) openSource(members []integrity.Record) (*member, []integrity.Record) {
+	for index, record := range members {
+		file, err := integrity.OpenVersion(record)
+		if err == nil {
+			return &member{file: file, record: record, shared: 0}, members[index+1:]
+		}
+
+		work.refused(err)
+	}
+
+	return nil, nil
+}
+
+func (work *pass) share(ctx context.Context, source *member, rest []integrity.Record) ([]integrity.Record, error) {
+	var leftover []integrity.Record
+
+	for batch := range slices.Chunk(rest, batchFiles) {
+		targets := work.openTargets(source, batch)
+		moved, err := work.dedupe(ctx, source, targets)
+
+		for _, target := range targets {
+			resource.Close(target.file)
+		}
+
+		leftover = append(leftover, moved...)
+		if err != nil {
+			return leftover, err
+		}
+	}
+
+	return leftover, nil
+}
+
+func (work *pass) openTargets(source *member, batch []integrity.Record) []*member {
+	targets := make([]*member, 0, len(batch))
+
+	for _, record := range batch {
+		shared := pair{source: versionOf(&source.record), destination: versionOf(&record)}
+		if _, known := work.known[shared]; known {
+			work.summary.Known++
+			work.shared[shared] = struct{}{}
+
+			continue
+		}
+
+		file, err := integrity.OpenVersion(record)
+		if err != nil {
+			work.refused(err)
+
+			continue
+		}
+
+		targets = append(targets, &member{file: file, record: record, shared: 0})
+	}
+
+	return targets
+}
+
+// dedupe shares the source's extents with each target chunk by chunk. A target leaves at its first
+// failure; those another source may still share with are returned.
+func (work *pass) dedupe(ctx context.Context, source *member, targets []*member) ([]integrity.Record, error) {
+	var leftover []integrity.Record
+
+	active := targets
+	size := source.record.Size
+
+	for offset := int64(0); offset < size && len(active) > 0; offset += chunkBytes {
+		length := min(chunkBytes, size-offset)
+
+		var request unix.FileDedupeRange
+
+		request.Src_offset, request.Src_length = unsigned(offset), unsigned(length)
+		request.Info = make([]unix.FileDedupeRangeInfo, len(active))
+
+		for index, target := range active {
+			request.Info[index].Dest_fd = int64(int(target.file.Fd()))
+			request.Info[index].Dest_offset = unsigned(offset)
+		}
+
+		err := work.scanner.Do(ctx, func() error {
+			return fault.Wrap("deduplicate", work.ioctl(int(source.file.Fd()), &request))
+		})
+		if ctx.Err() != nil {
+			return leftover, fault.Wrap("deduplication cancelled", ctx.Err())
+		}
+
+		var remaining []*member
+
+		for index, target := range active {
+			status := err
+			if status == nil {
+				status = rangeStatus(request.Info[index].Status)
+			}
+
+			switch {
+			case status == nil:
+				target.shared += length
+
+				remaining = append(remaining, target)
+			case elsewhere(source, target, status, err != nil):
+				leftover = append(leftover, target.record)
+			default:
+				work.refusedTarget(target, status)
+			}
+		}
+
+		active = remaining
+	}
+
+	for _, target := range active {
+		work.summary.Files++
+		work.summary.Bytes += target.shared
+		work.shared[pair{source: versionOf(&source.record), destination: versionOf(&target.record)}] = struct{}{}
+	}
+
+	return leftover, nil
+}
+
+// elsewhere reports a target that another source may still share with: one the kernel found on another
+// filesystem, or one on another device when the whole request was refused, as the kernel does when the
+// source's own filesystem cannot share.
+func elsewhere(source, target *member, status error, whole bool) bool {
+	return errors.Is(status, unix.EXDEV) ||
+		whole && cannotShare(status) && target.record.Device != source.record.Device
+}
+
+// refusedTarget counts a refused target as changed when it no longer has its hashed version: the kernel
+// refuses a file truncated after opening as it refuses one it cannot share.
+func (work *pass) refusedTarget(target *member, err error) {
+	var stat unix.Stat_t
+
+	statErr := unix.Fstat(int(target.file.Fd()), &stat)
+	if statErr == nil && statVersion(&stat) != versionOf(&target.record) {
+		work.summary.Changed++
+
+		return
+	}
+
+	work.refused(err)
+}
+
+func statVersion(stat *unix.Stat_t) version {
+	return version{
+		size: stat.Size, mtime: stat.Mtim.Nano(), ctime: stat.Ctim.Nano(), inode: stat.Ino, device: stat.Dev,
+	}
+}
+
+// errDiffers reports bytes that differ although sizes and hashes matched: a changed file or a collision.
+var errDiffers = errors.New("contents differ")
+
+func rangeStatus(status int32) error {
+	switch status {
+	case unix.FILE_DEDUPE_RANGE_SAME:
+		return nil
+	case unix.FILE_DEDUPE_RANGE_DIFFERS:
+		return errDiffers
+	default:
+		// The kernel reports a destination's failure as a negated errno.
+		return fault.Wrap("deduplicate destination", unix.Errno(-status)) //nolint:gosec // -status is an errno.
+	}
+}
+
+// refused counts a file the pass could not share: changed since hashing, on a filesystem or with a
+// layout that cannot share extents, or a failure the operator should look at.
+func (work *pass) refused(err error) {
+	var errno unix.Errno
+
+	switch {
+	case errors.Is(err, errDiffers):
+		work.summary.Differs++
+	case errors.Is(err, integrity.ErrUnstable):
+		work.summary.Changed++
+	case cannotShare(err):
+		work.summary.Unsupported++
+	case errors.As(err, &errno):
+		work.summary.Errors[unix.ErrnoName(errno)]++
+	default:
+		work.summary.Errors["other"]++
+	}
+}
+
+// cannotShare reports a refusal that only says these files cannot share extents: no reflink support, a
+// pair the filesystem refuses (btrfs nodatasum, XFS realtime), a swap file, or a kernel without the ioctl.
+func cannotShare(err error) bool {
+	return errors.Is(err, unix.EOPNOTSUPP) || errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ETXTBSY) ||
+		errors.Is(err, unix.ENOTTY)
+}
+
+// unsigned converts sizes and offsets to the kernel's types.
+func unsigned(value int64) uint64 {
+	return uint64(value) //nolint:gosec // Callers pass sizes and offsets, never negative.
+}

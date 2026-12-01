@@ -1,0 +1,27 @@
+[Unit]
+Description=Deduplication of identical files with fsledger
+After=local-fs.target remote-fs.target
+
+# Deduplication changes the extents of the sources, never their contents, so it runs apart from the
+# monitoring daemon. Make the deduplicated paths writable with a drop-in: systemctl edit fsledger-dedupe
+# [Service]
+# ReadWritePaths=/srv
+[Service]
+Type=simple
+ExecStart=/usr/sbin/fsledgerd -c /etc/fsledger/dedupe.yaml
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=300s
+UMask=0077
+RuntimeDirectory=fsledger-dedupe
+RuntimeDirectoryMode=0700
+LogsDirectory=fsledger-dedupe
+LogsDirectoryMode=0700
+StateDirectory=fsledger-dedupe
+StateDirectoryMode=0700
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fsledger-dedupe /run/fsledger-dedupe /var/log/fsledger-dedupe
+
+[Install]
+WantedBy=multi-user.target

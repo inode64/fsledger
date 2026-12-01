@@ -11,11 +11,12 @@ import (
 
 const (
 	// usageSummary fits the single log line in which the entry points report errors.
-	usageSummary = "usage: fsledger check|doctor|status|run|flush|verify|report|outbox|restore|version [-c configuration]"
-	usageText    = "Usage: fsledger check [--effective] [-c configuration]\n" +
+	usageSummary = "usage: fsledger check|doctor|status|run|flush|verify|dedupe|report|outbox|restore|version " +
+		"[-c configuration]"
+	usageText = "Usage: fsledger check [--effective] [-c configuration]\n" +
 		"       fsledger doctor|status [-c configuration]\n" +
 		"       fsledger run [-c configuration] [--debug]\n" +
-		"       fsledger flush|verify --repository NAME [-c configuration]\n" +
+		"       fsledger flush|verify|dedupe --repository NAME [-c configuration]\n" +
 		"       fsledger report preview --repository NAME [-c configuration]\n" +
 		"       fsledger outbox clear --repository NAME [-c configuration]\n" +
 		"       " + restoreUsage + "\n" +
