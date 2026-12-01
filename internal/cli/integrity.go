@@ -98,8 +98,8 @@ func verifyCommand(ctx context.Context, writer io.Writer, cfg *config.Config, na
 
 // settleUnmounted refuses to verify while nothing is mounted at a recorded mount point of the sources, or of
 // the trees recorded outside them, which verify drops: those trees would read as deleted. Records related to
-// neither are stale and go. With forget, the unmounted points are forgotten first and returned, so what is
-// there now is recorded, deletions included.
+// neither are stale and go, and so do retired ones, as the daemon forgets them. With forget, the unmounted points
+// are forgotten first and returned, so what is there now is recorded, deletions included.
 func settleUnmounted(
 	ctx context.Context,
 	store *catalog.Store,
@@ -118,14 +118,20 @@ func settleUnmounted(
 	}
 
 	trees := append(slices.Clone(roots), outside...)
-	related := slices.DeleteFunc(recorded, func(point string) bool {
+	related := slices.DeleteFunc(slices.Clone(recorded), func(point string) bool {
 		return !mountinfo.Related(point, trees, matcher.Match)
 	})
 
-	unmounted, _, err := integrity.MissingMounts(related)
+	unmounted, table, err := integrity.MissingMounts(related)
 	if err != nil {
 		return nil, err
 	}
+
+	retired := slices.DeleteFunc(slices.Clone(unmounted), func(point string) bool {
+		return !integrity.Retired(point, trees, recorded, table)
+	})
+	gone := func(point string) bool { return slices.Contains(retired, point) }
+	related, unmounted = slices.DeleteFunc(related, gone), slices.DeleteFunc(unmounted, gone)
 
 	if len(unmounted) > 0 && !forget {
 		return nil, fault.New("refuse manual scan while recorded filesystems are not mounted at " +

@@ -145,8 +145,9 @@ JSON object. verify refuses to run while a source entry or pattern cannot be
 read, or while nothing is mounted at a recorded mount point of its sources or
 of the trees recorded outside them, which it drops, or the mount table cannot
 be read; see paths in fsledger.yaml(5). It forgets the recorded points no
-source relates to. With --forget-unmounted it forgets the unmounted points
-first, lists them as forgotten_mounts and records what is there now, deletions
+source relates to and, as the daemon does, a nested point whose directory is
+gone as well. With --forget-unmounted it forgets the unmounted points first,
+lists them as forgotten_mounts and records what is there now, deletions
 included.
 .TP
 .B dedupe --repository NAME

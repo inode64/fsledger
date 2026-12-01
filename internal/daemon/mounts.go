@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -190,7 +189,7 @@ func (w *worker) lostMounts() []string {
 // mounts now holding a root or inside one.
 func (w *worker) mergeMounts(table []mountinfo.Mount) []string {
 	recorded := slices.DeleteFunc(slices.Clone(w.mounts), func(point string) bool {
-		return !mountinfo.Related(point, w.roots, w.matcher.Match) || w.retired(point, table)
+		return !mountinfo.Related(point, w.roots, w.matcher.Match) || integrity.Retired(point, w.roots, w.mounts, table)
 	})
 
 	for _, root := range w.roots {
@@ -206,29 +205,4 @@ func (w *worker) mergeMounts(table []mountinfo.Mount) []string {
 	slices.Sort(recorded)
 
 	return recorded
-}
-
-// retired reports an unmounted nested point whose directory is gone as well, as when a volume is
-// decommissioned. A point holding a root is never retired, nor one inside another unmounted point, whose
-// directory went with that filesystem, nor one on a remote filesystem.
-func (w *worker) retired(point string, table []mountinfo.Mount) bool {
-	if mountinfo.Mounted(point, table) || slices.ContainsFunc(w.roots, func(root string) bool {
-		return pathutil.Contains(point, root)
-	}) {
-		return false
-	}
-
-	for _, other := range w.mounts {
-		if other != point && pathutil.Contains(other, point) && !mountinfo.Mounted(other, table) {
-			return false
-		}
-	}
-
-	if mountinfo.OnRemote(point, table) {
-		return false
-	}
-
-	_, err := os.Lstat(point)
-
-	return integrity.Missing(err)
 }

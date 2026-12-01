@@ -3,6 +3,7 @@ package integrity
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -97,6 +98,32 @@ func MissingMounts(points []string) ([]string, []mountinfo.Mount, error) {
 	return slices.DeleteFunc(slices.Clone(points), func(point string) bool {
 		return !slices.Contains(unreachable, point) && mountinfo.Mounted(point, table)
 	}), table, nil
+}
+
+// Retired reports a recorded nested point, unmounted per table, whose directory is gone as well, as when a volume
+// is decommissioned: it is forgotten instead of waited for. A point holding one of roots is never retired, nor one
+// inside another unmounted recorded point, whose directory went with that filesystem, nor one on a remote
+// filesystem.
+func Retired(point string, roots, recorded []string, table []mountinfo.Mount) bool {
+	if mountinfo.Mounted(point, table) || slices.ContainsFunc(roots, func(root string) bool {
+		return pathutil.Contains(point, root)
+	}) {
+		return false
+	}
+
+	for _, other := range recorded {
+		if other != point && pathutil.Contains(other, point) && !mountinfo.Mounted(other, table) {
+			return false
+		}
+	}
+
+	if mountinfo.OnRemote(point, table) {
+		return false
+	}
+
+	_, err := os.Lstat(point)
+
+	return Missing(err)
 }
 
 // ReachMount opens a mount point as a walk does, without following symlinks, which mounts an automounted

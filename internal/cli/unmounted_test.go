@@ -128,3 +128,23 @@ func TestVerifyForgetsMountPointsOfNoSource(t *testing.T) {
 		}
 	})
 }
+
+// A nested point whose directory is gone too was retired with its volume: verify forgets it, as the daemon does,
+// instead of waiting for a filesystem that has nowhere to be mounted.
+func TestVerifyForgetsRetiredNestedMountPoints(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	file, run := inventorySource(t, root, "{}")
+	rememberLost(t, root, filepath.Join(filepath.Dir(file), "retired"))
+
+	if changed := verifiedChanges(t, run); changed != 0 {
+		t.Fatalf("a retired mount point recorded %d changes", changed)
+	}
+
+	withFixtureStore(t, root, func(store *catalog.Store) {
+		if mounts := store.Mounts(); len(mounts) != 0 {
+			t.Fatal("a retired mount point was kept", mounts)
+		}
+	})
+}
