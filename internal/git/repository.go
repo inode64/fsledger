@@ -185,13 +185,9 @@ func (r *Repository) CommitVersions(ctx context.Context, message string, version
 }
 
 func (r *Repository) run(ctx context.Context, args ...string) ([]byte, error) {
-	return r.runInput(ctx, "", args...)
-}
-
-func (r *Repository) runInput(ctx context.Context, input string, args ...string) ([]byte, error) {
 	var stdout bytes.Buffer
 
-	err := r.execute(ctx, input, &stdout, args)
+	err := r.execute(ctx, "", &stdout, args)
 	if err != nil {
 		return nil, err
 	}
