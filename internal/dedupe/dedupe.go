@@ -30,7 +30,8 @@ const (
 
 // Summary counts one pass. Bytes are those the kernel compared and found shared, not space freed: extents
 // already shared, or kept by snapshots, count again. Known destinations were skipped as already sharing
-// their source's extents; Changed ones no longer had the version the catalog hashed.
+// their source's extents; Changed ones no longer had the version the catalog hashed; LowSpace ones were
+// left unshared on a filesystem with less free space than the pass requires.
 type Summary struct {
 	Errors      map[string]int `json:"errors,omitempty"`
 	Bytes       int64          `json:"bytes"`
@@ -40,6 +41,7 @@ type Summary struct {
 	Differs     int            `json:"differs"`
 	Changed     int            `json:"changed"`
 	Unsupported int            `json:"unsupported"`
+	LowSpace    int            `json:"low_space"`
 }
 
 // Records visits a catalog's current records, as catalog.Store.Records does.
@@ -86,10 +88,13 @@ type pass struct {
 	shared  map[pair]struct{}
 	// ioctl issues FIDEDUPERANGE; tests replace it.
 	ioctl func(int, *unix.FileDedupeRange) error
+	// minFree is the free space, as a percentage of its filesystem, a source needs to share its extents.
+	minFree int
 }
 
 // Run makes the identical files recorded within roots share extents, largest first, taking one slot of
-// the scanner's budget per request. A nil memo deduplicates every candidate again.
+// the scanner's budget per request. A nil memo deduplicates every candidate again. Files on a filesystem
+// with less than minFree percent of its size free stay unshared.
 func Run(
 	ctx context.Context,
 	records Records,
@@ -97,8 +102,9 @@ func Run(
 	roots []string,
 	matcher *exclude.Matcher,
 	memo *Memo,
+	minFree int,
 ) (Summary, error) {
-	return run(ctx, records, scanner, roots, matcher, memo, unix.IoctlFileDedupeRange)
+	return run(ctx, records, scanner, roots, matcher, memo, minFree, unix.IoctlFileDedupeRange)
 }
 
 func run(
@@ -108,6 +114,7 @@ func run(
 	roots []string,
 	matcher *exclude.Matcher,
 	memo *Memo,
+	minFree int,
 	ioctl func(int, *unix.FileDedupeRange) error,
 ) (Summary, error) {
 	var summary Summary
@@ -126,7 +133,10 @@ func run(
 		known = memo.shared
 	}
 
-	work := pass{scanner: scanner, summary: &summary, known: known, shared: make(map[pair]struct{}), ioctl: ioctl}
+	work := pass{
+		scanner: scanner, summary: &summary, known: known, shared: make(map[pair]struct{}), minFree: minFree,
+		ioctl: ioctl,
+	}
 
 	for _, group := range groups {
 		err = work.group(ctx, group)
@@ -229,6 +239,67 @@ func (work *pass) group(ctx context.Context, members []integrity.Record) error {
 	return nil
 }
 
+// lowOnSpace reports a source whose filesystem has less free space than the pass requires. Every source
+// checks again, so a filesystem that fills up during a pass stops sharing from its next group on. Free
+// space that cannot be read counts as low, and the failure as an error.
+func (work *pass) lowOnSpace(source *member) bool {
+	if work.minFree == 0 {
+		return false
+	}
+
+	descriptor := int(source.file.Fd())
+
+	var stat unix.Statfs_t
+
+	err := unix.Fstatfs(descriptor, &stat)
+	if err != nil {
+		work.refused(fault.Wrap("check free space", err))
+
+		return true
+	}
+
+	// A filesystem that reports no size, such as a tmpfs without a limit, has no free space to keep.
+	if stat.Bavail*100 >= unsigned(int64(work.minFree))*stat.Blocks {
+		return false
+	}
+
+	// A request without destinations or length shares nothing, and fails only where the filesystem's driver
+	// has no extent sharing, such as ext4 or tmpfs: its files then go on to count as unsupported, not as low
+	// on space.
+	return !cannotShare(work.ioctl(descriptor, &unix.FileDedupeRange{}))
+}
+
+// skip leaves the members on the source's filesystem unshared and returns those elsewhere, which form a
+// group of their own. Pairs already sharing stay known.
+func (work *pass) skip(source *member, rest []integrity.Record) []integrity.Record {
+	var leftover []integrity.Record
+
+	for _, record := range rest {
+		switch {
+		case work.knownPair(source, &record):
+		case record.Device != source.record.Device:
+			leftover = append(leftover, record)
+		default:
+			work.summary.LowSpace++
+		}
+	}
+
+	return leftover
+}
+
+// knownPair counts a destination the memo knows already shares the source's extents, and keeps it known.
+func (work *pass) knownPair(source *member, record *integrity.Record) bool {
+	shared := pair{source: versionOf(&source.record), destination: versionOf(record)}
+	if _, known := work.known[shared]; !known {
+		return false
+	}
+
+	work.summary.Known++
+	work.shared[shared] = struct{}{}
+
+	return true
+}
+
 func (work *pass) openSource(members []integrity.Record) (*member, []integrity.Record) {
 	for index, record := range members {
 		file, err := integrity.OpenVersion(record)
@@ -243,6 +314,10 @@ func (work *pass) openSource(members []integrity.Record) (*member, []integrity.R
 }
 
 func (work *pass) share(ctx context.Context, source *member, rest []integrity.Record) ([]integrity.Record, error) {
+	if work.lowOnSpace(source) {
+		return work.skip(source, rest), nil
+	}
+
 	var leftover []integrity.Record
 
 	blamed := false
@@ -277,11 +352,7 @@ func (work *pass) openTargets(source *member, batch []integrity.Record) []*membe
 	targets := make([]*member, 0, len(batch))
 
 	for _, record := range batch {
-		shared := pair{source: versionOf(&source.record), destination: versionOf(&record)}
-		if _, known := work.known[shared]; known {
-			work.summary.Known++
-			work.shared[shared] = struct{}{}
-
+		if work.knownPair(source, &record) {
 			continue
 		}
 

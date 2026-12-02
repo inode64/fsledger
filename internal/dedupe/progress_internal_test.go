@@ -42,6 +42,7 @@ func TestRunCompletesShortDedupeRangesBeforeMemoizing(t *testing.T) {
 		[]string{root},
 		matcher(t),
 		memo,
+		0,
 		kernel,
 	)
 	if err != nil || summary.Files != 2 || summary.Bytes != 2*size || len(summary.Errors) != 0 {
@@ -59,6 +60,7 @@ func TestRunCompletesShortDedupeRangesBeforeMemoizing(t *testing.T) {
 		[]string{root},
 		matcher(t),
 		memo,
+		0,
 		kernel,
 	)
 	if err != nil || summary.Known != 2 || len(offsets) != 4 {
@@ -89,6 +91,7 @@ func TestRunRejectsInvalidDedupeProgress(t *testing.T) {
 				[]string{root},
 				matcher(t),
 				memo,
+				0,
 				kernel,
 			)
 			if err != nil || summary.Files != 0 || summary.Bytes != 0 || summary.Known != 0 ||

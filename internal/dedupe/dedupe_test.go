@@ -60,7 +60,7 @@ func TestRunOnCatalogInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	summary, err := dedupe.Run(t.Context(), store.Records, scanner, []string{source}, matcher, nil)
+	summary, err := dedupe.Run(t.Context(), store.Records, scanner, []string{source}, matcher, nil, 0)
 	if err != nil || summary.Groups != 1 || len(summary.Errors) != 0 {
 		t.Fatalf("summary %+v: %v", summary, err)
 	}

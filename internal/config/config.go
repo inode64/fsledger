@@ -38,6 +38,7 @@ type Config struct {
 	Commit        Commit                `yaml:"commit"`
 	Storage       Storage               `yaml:"storage"`
 	Scan          Scan                  `yaml:"scan"`
+	Dedupe        Dedupe                `yaml:"dedupe"`
 }
 
 // Logging selects daemon severity and an optional append-only log file.
@@ -109,6 +110,7 @@ type Repository struct {
 	Reports       Reports       `yaml:"reports"`
 	Commit        Commit        `yaml:"commit"`
 	Storage       Storage       `yaml:"storage"`
+	Dedupe        Dedupe        `yaml:"dedupe"`
 }
 
 // ForRepository returns an independent effective configuration for one worker.
@@ -118,7 +120,7 @@ func (c *Config) ForRepository(name string) *Config {
 	resolved.Watch, resolved.Attribution, resolved.Storage = repo.Watch, repo.Attribution, repo.Storage
 	resolved.Integrity, resolved.Notifications = repo.Integrity, repo.Notifications
 	resolved.Commit = repo.Commit
-	resolved.Reports = repo.Reports
+	resolved.Reports, resolved.Dedupe = repo.Reports, repo.Dedupe
 
 	return &resolved
 }
@@ -207,7 +209,7 @@ func (c *Config) repositoryDefaults() Repository {
 		IACommit: nil, IAInclude: nil,
 		Type: RepositoryGit, Watch: c.Watch, Attribution: c.Attribution,
 		Commit: c.Commit, Storage: c.Storage, Integrity: c.Integrity, Notifications: c.Notifications,
-		Reports: c.Reports,
-		Paths:   nil, Exclude: nil,
+		Reports: c.Reports, Dedupe: c.Dedupe,
+		Paths: nil, Exclude: nil,
 	}
 }

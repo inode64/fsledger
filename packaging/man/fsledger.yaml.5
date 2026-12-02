@@ -208,9 +208,9 @@ Repository file setting: git (default), db or dedupe. DB stores hashes and
 metadata, not file contents. dedupe keeps a DB catalog only to make identical
 files share their extents, in a configuration and daemon of its own; see
 DEDUPLICATION. Repository files may override commit, watch, attribution,
-storage, integrity, notifications and reports. Omitted fields inherit global
-defaults; explicit
-false and empty lists override them. No Git/DB conversion is performed.
+storage, integrity, notifications, reports and dedupe. Omitted fields inherit
+global defaults; explicit false and empty lists override them. No Git/DB
+conversion is performed.
 .TP
 .B Catalog storage
 The catalog uses Pebble, using Protobuf records and Snappy compression without
@@ -578,12 +578,29 @@ shares the extents of its source keeps the old extents of a deduplicated file,
 so deduplicating sources that a Git repository on the same filesystem copies
 frees no space for them.
 .PP
+dedupe.min_free_percent, default 10, range 0 to 99, keeps space free for
+rewrites. Before each source shares its extents, the pass reads the free
+space of its filesystem; below this percentage of the filesystem's size, the
+group's files there stay unshared and count as low_space, and the daemon logs
+a warning. A filesystem whose driver has no extent sharing, such as ext4 or
+tmpfs, still counts as unsupported; XFS without reflink counts as low_space.
+Free space that cannot be read counts as low, and its errno as an error. A
+shared extent needs new space when either file is rewritten, where XFS
+rewrites an unshared file in place: on a full filesystem such writes fail with
+ENOSPC, or SIGBUS through a shared mapping. btrfs rewrites every extent
+elsewhere, so there the setting protects only nodatacow files and otherwise
+only keeps a full filesystem from freeing space. Extents already shared stay
+shared, so monitor free space too; XFS speculative preallocation, above all a
+fixed allocsize mount option, takes free space faster than the files grow. 0
+always shares.
+.PP
 fsledger status shows the last pass under dedupe: started, finished, result
 (running, complete, partial when the kernel refused files with errors,
 interrupted or failed) and summary. summary counts groups,
 files now sharing their source's extents, bytes compared and shared (not space
 freed: extents already shared or kept by snapshots count again), known pairs
-skipped, differs, changed, unsupported and errors by errno name, or other.
+skipped, differs, changed, unsupported, low_space and errors by errno name, or
+other.
 fsledger dedupe
 runs a pass on demand; see
 .BR fsledger (1).

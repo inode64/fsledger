@@ -665,7 +665,11 @@ sudo systemctl enable --now fsledger-dedupe
 ```
 
 Exclude what can never be written, such as read-only btrfs snapshots and immutable files:
-otherwise they fail as errors on every pass.
+otherwise they fail as errors on every pass. On XFS a shared block needs new space when it
+is rewritten, where an unshared one is rewritten in place, and on a full filesystem that write
+fails, so files stay unshared on a filesystem with less free space than
+`dedupe.min_free_percent`, 10% of its size by default. btrfs rewrites every block elsewhere,
+so there it only protects nodatacow files.
 
 `fsledger status -c /etc/fsledger/dedupe.yaml` shows the last pass under `dedupe`, and
 `fsledger dedupe --repository srv -c /etc/fsledger/dedupe.yaml` runs one on demand while

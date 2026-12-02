@@ -53,7 +53,9 @@ func deduplicateInventory(
 		return err
 	}
 
-	summary, err := dedupe.Run(ctx, store.Records, work.scanner, work.roots, work.matcher, nil)
+	summary, err := dedupe.Run(
+		ctx, store.Records, work.scanner, work.roots, work.matcher, nil, cfg.Repositories[name].Dedupe.MinFreePercent,
+	)
 	if err != nil {
 		return err
 	}

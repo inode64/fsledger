@@ -11,6 +11,7 @@ import (
 const (
 	pollingBackend = "watch: {backend: polling}"
 	mixedTypes     = "separate fsledgerd"
+	minFreeRange   = "min_free_percent must be between 0 and 99"
 )
 
 // loadDedupe loads a dedupe repository a beside repository b, with a Slack and an email notifier.
@@ -37,6 +38,27 @@ func TestDedupeConfigurationLoads(t *testing.T) {
 	}
 }
 
+func TestDedupeMinimumFreeSpaceInherits(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := loadDedupe(t, pollingBackend+"\ndedupe: {min_free_percent: 20}",
+		"type: dedupe\npaths: [/srv/b]\ndedupe: {min_free_percent: 0}")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, want := range map[string]int{"a": 20, "b": 0} {
+		if got := cfg.ForRepository(name).Dedupe.MinFreePercent; got != want {
+			t.Errorf("repository %s: min_free_percent %d, want %d", name, got, want)
+		}
+	}
+
+	cfg, err = loadDedupe(t, pollingBackend, "type: dedupe\npaths: [/srv/b]")
+	if err != nil || cfg.ForRepository("a").Dedupe.MinFreePercent != 10 {
+		t.Fatal("default min_free_percent is not 10:", err)
+	}
+}
+
 func TestDedupeRepositoriesRunApart(t *testing.T) {
 	t.Parallel()
 
@@ -60,6 +82,11 @@ func TestDedupeRepositoriesRunApart(t *testing.T) {
 			"cannot enable reports",
 		},
 		{"overlapping sources", pollingBackend, "type: dedupe\npaths: [/srv/a/b]", "overlap"},
+		{
+			"negative free space", pollingBackend + "\ndedupe: {min_free_percent: -1}", "type: dedupe\npaths: [/srv/b]",
+			minFreeRange,
+		},
+		{"all free space", pollingBackend, "type: dedupe\npaths: [/srv/b]\ndedupe: {min_free_percent: 100}", minFreeRange},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()

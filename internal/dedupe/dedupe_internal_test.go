@@ -45,7 +45,7 @@ func runOnce(
 ) (Summary, error) {
 	t.Helper()
 
-	return run(t.Context(), listed(records), integrity.NewScanner(1, 1), roots, matcher(t), nil, kernel)
+	return run(t.Context(), listed(records), integrity.NewScanner(1, 1), roots, matcher(t), nil, 0, kernel)
 }
 
 func matcher(t *testing.T, patterns ...string) *exclude.Matcher {
@@ -319,7 +319,7 @@ func TestMemoSkipsSharedPairsUntilAFileChanges(t *testing.T) {
 	scanner := integrity.NewScanner(1, 1)
 
 	for pass, want := range []struct{ files, known int }{{files: 2, known: 0}, {files: 0, known: 2}} {
-		summary, err := run(t.Context(), listed(records), scanner, []string{root}, matcher(t), memo, kernel)
+		summary, err := run(t.Context(), listed(records), scanner, []string{root}, matcher(t), memo, 0, kernel)
 		if err != nil || summary.Files != want.files || summary.Known != want.known {
 			t.Fatalf("pass %d: %+v: %v", pass, summary, err)
 		}
@@ -339,7 +339,7 @@ func TestMemoSkipsSharedPairsUntilAFileChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	summary, err := run(t.Context(), listed(records), scanner, []string{root}, matcher(t), memo, kernel)
+	summary, err := run(t.Context(), listed(records), scanner, []string{root}, matcher(t), memo, 0, kernel)
 	if err != nil || summary.Files != 1 || summary.Known != 1 {
 		t.Fatalf("after a change: %+v: %v", summary, err)
 	}
@@ -353,7 +353,7 @@ func TestRunStopsWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	calls := 0
 
-	summary, err := run(ctx, listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), &Memo{},
+	summary, err := run(ctx, listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), &Memo{}, 0,
 		func(int, *unix.FileDedupeRange) error {
 			calls++
 
@@ -363,6 +363,131 @@ func TestRunStopsWhenCancelled(t *testing.T) {
 		})
 	if err == nil || calls != 1 || summary.Files != 0 {
 		t.Fatalf("cancelled pass: %+v after %d requests: %v", summary, calls, err)
+	}
+}
+
+// sized skips unless directory's filesystem reports its size: one that does cannot be all free while it
+// holds the test's files, so a pass requiring 100% free space finds it low.
+func sized(t *testing.T, directory string) {
+	t.Helper()
+
+	var stat unix.Statfs_t
+
+	err := unix.Statfs(directory, &stat)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if stat.Blocks == 0 {
+		t.Skip("filesystem reports no size:", directory)
+	}
+}
+
+// probed answers requests without destinations, which ask whether a filesystem low on space can share at
+// all, with probe and counts them; it passes other requests to kernel.
+func probed(
+	kernel func(int, *unix.FileDedupeRange) error, probe error, probes *int,
+) func(int, *unix.FileDedupeRange) error {
+	return func(source int, value *unix.FileDedupeRange) error {
+		if len(value.Info) == 0 {
+			*probes++
+
+			return probe
+		}
+
+		return kernel(source, value)
+	}
+}
+
+func TestRunLeavesFilesUnsharedWhenSpaceIsLow(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	sized(t, root)
+
+	records := duplicates(t, root, "file-", 3, integrity.MinimumSharedSize, "x")
+	memo := &Memo{}
+	probes := 0
+
+	var calls []request
+
+	kernel := probed(fakeKernel(t, nil, &calls), nil, &probes)
+	scanner := integrity.NewScanner(1, 1)
+
+	for pass, want := range []struct{ minFree, files, known, low, calls, probes int }{
+		{minFree: 100, files: 0, known: 0, low: 2, calls: 0, probes: 1},
+		{minFree: 0, files: 2, known: 0, low: 0, calls: 1, probes: 1},
+		// Pairs already sharing stay known while the filesystem is low, so no later pass asks again.
+		{minFree: 100, files: 0, known: 2, low: 0, calls: 1, probes: 2},
+		{minFree: 0, files: 0, known: 2, low: 0, calls: 1, probes: 2},
+	} {
+		summary, err := run(
+			t.Context(),
+			listed(records),
+			scanner,
+			[]string{root},
+			matcher(t),
+			memo,
+			want.minFree,
+			kernel,
+		)
+		if err != nil || summary.Files != want.files || summary.Known != want.known || summary.LowSpace != want.low ||
+			len(calls) != want.calls || probes != want.probes || len(summary.Errors) != 0 {
+			t.Fatalf("pass %d: %+v after %d requests and %d probes: %v", pass, summary, len(calls), probes, err)
+		}
+	}
+}
+
+// A filesystem that cannot share at all reports so, however full it is.
+func TestRunCountsUnsupportedFilesystemsLowOnSpace(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	sized(t, root)
+
+	records := duplicates(t, root, "file-", 3, integrity.MinimumSharedSize, "x")
+
+	summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), nil,
+		100, func(int, *unix.FileDedupeRange) error { return unix.EOPNOTSUPP })
+	if err != nil || summary.Unsupported != 2 || summary.LowSpace != 0 || len(summary.Errors) != 0 {
+		t.Fatalf("summary %+v: %v", summary, err)
+	}
+}
+
+func TestRunRegroupsMembersBesideAFilesystemLowOnSpace(t *testing.T) {
+	t.Parallel()
+
+	first, second := otherFilesystem(t), t.TempDir()
+	sized(t, first)
+	sized(t, second)
+
+	records := append(
+		duplicates(t, first, "file-", 2, integrity.MinimumSharedSize, "x"),
+		duplicates(t, second, "file-", 2, integrity.MinimumSharedSize, "x")...,
+	)
+	slices.SortFunc(records, func(one, other integrity.Record) int { return slices.Compare(one.Path, other.Path) })
+
+	memo := &Memo{}
+	probes := 0
+
+	var calls []request
+
+	kernel := probed(fakeKernel(t, nil, &calls), nil, &probes)
+
+	// Each filesystem's own source leaves its other member unshared. Once the fake kernel has shared the
+	// whole group with one source, as btrfs does across subvolumes with distinct devices, those pairs stay
+	// known instead of regrouping.
+	for pass, want := range []struct{ minFree, files, known, low, probes int }{
+		{minFree: 100, files: 0, known: 0, low: 2, probes: 2},
+		{minFree: 0, files: 3, known: 0, low: 0, probes: 2},
+		{minFree: 100, files: 0, known: 3, low: 0, probes: 3},
+	} {
+		summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{first, second},
+			matcher(t), memo, want.minFree, kernel)
+		if err != nil || summary.Groups != 1 || summary.Files != want.files || summary.Known != want.known ||
+			summary.LowSpace != want.low || probes != want.probes {
+			t.Fatalf("pass %d: %+v after %+v and %d probes: %v", pass, summary, calls, probes, err)
+		}
 	}
 }
 

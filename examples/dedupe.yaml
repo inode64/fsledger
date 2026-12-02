@@ -27,3 +27,7 @@ integrity:
     algorithm: xxhash64
     # Ordinary scans rehash what changed; full scans also catch edits that keep size and timestamps.
     full_scan_interval: 720h
+dedupe:
+  # On XFS, rewriting a shared block needs new space, so files on a filesystem with less free space than
+  # this percentage of its size stay unshared. 0 always shares.
+  min_free_percent: 10

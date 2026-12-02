@@ -19,6 +19,8 @@ const (
 	defaultReconcileInterval = 5 * time.Minute
 	defaultDebounce          = 2 * time.Second
 	defaultMaxDelay          = 30 * time.Second
+	defaultMinFreePercent    = 10
+	maxMinFreePercent        = 99
 )
 
 // defaults returns fresh settings so parsing never mutates shared maps or slices.
@@ -31,6 +33,7 @@ func defaults() *Config {
 	cfg.Reports.Format = "detailed"
 	cfg.Reports.AI.Input = "metadata"
 	cfg.Scan.MaxConcurrent = 2
+	cfg.Dedupe.MinFreePercent = defaultMinFreePercent
 	cfg.Storage.Git.Timeout = DefaultGitTimeout
 	cfg.Storage.Git.Branch = "main"
 	cfg.Storage.Git.PushInterval = time.Minute

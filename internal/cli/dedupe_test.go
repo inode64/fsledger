@@ -38,6 +38,7 @@ func TestDedupeScansAndSharesIdenticalFiles(t *testing.T) {
 			Groups      int            `json:"groups"`
 			Files       int            `json:"files"`
 			Unsupported int            `json:"unsupported"`
+			LowSpace    int            `json:"low_space"`
 		} `json:"dedupe"`
 		Result struct {
 			Changed int `json:"changed"`
@@ -49,9 +50,10 @@ func TestDedupeScansAndSharesIdenticalFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// tmpfs and ext4 refuse to share extents; btrfs and reflink XFS share them.
+	// tmpfs and ext4 refuse to share extents; btrfs and reflink XFS share them, unless less than the
+	// default 10% of the filesystem is free.
 	if report.Result.Changed == 0 || report.Dedupe.Groups != 1 || len(report.Dedupe.Errors) != 0 ||
-		report.Dedupe.Files+report.Dedupe.Unsupported != 1 {
+		report.Dedupe.Files+report.Dedupe.Unsupported+report.Dedupe.LowSpace != 1 {
 		t.Fatalf("report %+v from %s", report, output)
 	}
 }

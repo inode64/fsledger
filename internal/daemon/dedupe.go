@@ -37,7 +37,9 @@ func (w *worker) deduplicate(ctx context.Context) {
 	w.status.Dedupe = &status
 	w.saveStatus(ctx)
 
-	summary, err := dedupe.Run(ctx, w.catalog.Records, w.scanner, w.roots, w.matcher, &w.dedupeMemo)
+	summary, err := dedupe.Run(
+		ctx, w.catalog.Records, w.scanner, w.roots, w.matcher, &w.dedupeMemo, w.cfg.Dedupe.MinFreePercent,
+	)
 	status.Summary, status.Finished = summary, time.Now()
 
 	// Refused files make the pass partial, as they make fsledger dedupe fail: the operator should see why.
@@ -49,11 +51,15 @@ func (w *worker) deduplicate(ctx context.Context) {
 	attributes := []any{
 		"result", status.Result, "groups", summary.Groups, "files", summary.Files, "bytes", summary.Bytes,
 		"known", summary.Known, "differs", summary.Differs, "changed", summary.Changed,
-		"unsupported", summary.Unsupported, "errors", summary.Errors,
+		"unsupported", summary.Unsupported, "low_space", summary.LowSpace, "errors", summary.Errors,
 	}
-	if len(summary.Errors) > 0 {
+
+	switch {
+	case len(summary.Errors) > 0:
 		w.logger.Warn("deduplication refused files", attributes...)
-	} else {
+	case summary.LowSpace > 0:
+		w.logger.Warn("deduplication left files unshared on filesystems low on space", attributes...)
+	default:
 		w.logger.Info("deduplication finished", attributes...)
 	}
 

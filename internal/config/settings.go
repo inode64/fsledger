@@ -5,6 +5,7 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/filter"
 )
 
@@ -36,6 +37,22 @@ type Template struct {
 type Scan struct {
 	Workers       int `yaml:"workers"`
 	MaxConcurrent int `yaml:"max_concurrent"`
+}
+
+// Dedupe guards deduplication passes. On XFS, and for btrfs nodatacow files, a file sharing extents needs
+// new space when it is rewritten, where an unshared one is rewritten in place: on a full filesystem such a
+// write fails, a mapped one with SIGBUS. MinFreePercent leaves files unshared on a filesystem with less free
+// space, as a percentage of its size; 0 always shares.
+type Dedupe struct {
+	MinFreePercent int `yaml:"min_free_percent"`
+}
+
+func (settings Dedupe) validate() error {
+	if settings.MinFreePercent < 0 || settings.MinFreePercent > maxMinFreePercent {
+		return fault.New("dedupe.min_free_percent must be between 0 and 99")
+	}
+
+	return nil
 }
 
 // Storage locates durable state; Path is a root shared by named repositories.

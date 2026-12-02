@@ -157,9 +157,9 @@ DEDUPLICATION in fsledger.yaml(5). The repository daemon must be stopped, and
 the pass remembers no pairs, so every duplicate is compared again. It refuses
 to run when verify does, without --forget-unmounted. Prints one JSON object:
 result, as for verify, and dedupe, the pass summary that status shows under
-dedupe.summary. Unsupported filesystems, changed files and differing contents
-are not failures; errors refused by the kernel are, and exit with status 1
-after the object is printed.
+dedupe.summary. Unsupported filesystems, changed files, differing contents and
+files left unshared on a filesystem low on space are not failures; errors
+refused by the kernel are, and exit with status 1 after the object is printed.
 .TP
 .B report preview --repository NAME
 Render the first pending scheduled-report part from an existing catalog opened

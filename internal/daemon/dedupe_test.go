@@ -48,7 +48,8 @@ watch: {backend: polling, reconcile: {interval: 100ms}}
 
 	go func() { done <- daemon.Run(ctx, cfg, slog.New(slog.DiscardHandler)) }()
 
-	// tmpfs and ext4 refuse to share extents; btrfs and reflink XFS share them.
+	// tmpfs and ext4 refuse to share extents; btrfs and reflink XFS share them, unless less than the
+	// default 10% of the filesystem is free.
 	waitFor(t, func() bool {
 		status := fixture.status(t, "dedupe").Dedupe
 
@@ -59,7 +60,7 @@ watch: {backend: polling, reconcile: {interval: 100ms}}
 		summary := status.Summary
 
 		return status.Result == "complete" && summary.Groups == 1 && len(summary.Errors) == 0 &&
-			(summary.Unsupported == 1 || summary.Files == 1 || summary.Known == 1)
+			(summary.Unsupported == 1 || summary.Files == 1 || summary.Known == 1 || summary.LowSpace == 1)
 	})
 
 	cancel()

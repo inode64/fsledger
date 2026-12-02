@@ -178,7 +178,7 @@ func (c *Config) validateOptions() error {
 
 	for _, check := range []func() error{
 		c.validateLocations, c.validateWatching, c.validateIntegrity, c.validateNotifications, c.validatePublishing,
-		c.Reports.validate,
+		c.Reports.validate, c.Dedupe.validate,
 	} {
 		err := check()
 		if err != nil {

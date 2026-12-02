@@ -686,7 +686,12 @@ sudo systemctl enable --now fsledger-dedupe
 ```
 
 Excluye lo que nunca se puede escribir, como las instantáneas de btrfs de solo lectura y
-los archivos inmutables: si no, fallan como errores en cada pasada.
+los archivos inmutables: si no, fallan como errores en cada pasada. En XFS, un bloque
+compartido necesita espacio nuevo al reescribirse, mientras que uno sin compartir se
+reescribe en su sitio; con el sistema de archivos lleno, esa escritura falla. Por eso los
+archivos no se comparten en un sistema de archivos con menos espacio libre que
+`dedupe.min_free_percent`, el 10 % de su tamaño por defecto. btrfs escribe siempre cada
+bloque en otro sitio, así que allí solo protege los archivos nodatacow.
 
 `fsledger status -c /etc/fsledger/dedupe.yaml` muestra la última pasada en `dedupe`, y
 `fsledger dedupe --repository srv -c /etc/fsledger/dedupe.yaml` ejecuta una a demanda con
