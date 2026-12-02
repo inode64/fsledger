@@ -5,21 +5,28 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/inode64/fsledger/internal/config"
+	"github.com/inode64/fsledger/internal/exclude"
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/integrity"
+	"github.com/inode64/fsledger/internal/resource"
 )
+
+const workloadDirectoryFiles = 1000
 
 //nolint:gosec // Synthetic indices are nonnegative and bounded by the explicit workload size.
 func workloadRecord(index int) integrity.Record {
-	path := fmt.Sprintf("/data/dir-%06d/file-%08d", index/1000, index)
+	path := fmt.Sprintf("/data/dir-%06d/file-%08d", index/workloadDirectoryFiles, index)
 	digest := sha256.Sum256([]byte(path))
 
 	return integrity.Record{
@@ -213,4 +220,226 @@ func loadWorkload(t *testing.T, store *Store, count int) {
 
 		observeRecords(t, store, "initial", records...)
 	}
+}
+
+// BenchmarkScanWrites reports what Pebble writes for each record a scan observes, in the WAL, in flushes
+// and in compactions, against the live table size. Every scan marks each entry seen, so an unchanged
+// rescan writes too. The walk is depth first but lists each directory in its on-disk order, not in key
+// order: tree visits directories, and files within each, in a random order, as a walk does; sorted is
+// the best case and shuffled the worst. A process expecting 32 stores gives each the smallest memtable.
+func BenchmarkScanWrites(b *testing.B) {
+	for _, stores := range []int{1, 32} {
+		for _, count := range []int{10_000, 100_000, 1_000_000} {
+			for _, order := range scanOrders(count) {
+				benchmarkScanWrites(b, stores, count, order)
+			}
+		}
+	}
+}
+
+func benchmarkScanWrites(b *testing.B, stores, count int, order scanOrder) {
+	b.Helper()
+
+	caches.expect(stores)
+	defer caches.expect(0)
+
+	b.Run(fmt.Sprintf("stores=%d/initial/%s/n=%d", stores, order.name, count), func(b *testing.B) {
+		b.ReportAllocs()
+
+		var written pebbleBytes
+
+		for b.Loop() {
+			store := benchmarkStore(b)
+			before := measureWrites(store)
+
+			scanWorkload(b, store, order.indices)
+			settle(b, store)
+
+			written = written.add(measureWrites(store).since(before))
+			written.Live += liveBytes(store)
+
+			resource.Close(store)
+		}
+
+		written.report(b, count)
+	})
+	b.Run(fmt.Sprintf("stores=%d/rescan/%s/n=%d", stores, order.name, count), func(b *testing.B) {
+		b.ReportAllocs()
+
+		store := benchmarkStore(b)
+		defer resource.Close(store)
+
+		scanWorkload(b, store, order.indices)
+		settle(b, store)
+
+		var written pebbleBytes
+
+		for b.Loop() {
+			before := measureWrites(store)
+
+			scanWorkload(b, store, order.indices)
+			settle(b, store)
+
+			written = written.add(measureWrites(store).since(before))
+			written.Live += liveBytes(store)
+		}
+
+		written.report(b, count)
+	})
+}
+
+type scanOrder struct {
+	name    string
+	indices []int
+}
+
+//nolint:gosec // A reproducible order, not a secret.
+func scanOrders(count int) []scanOrder {
+	random := rand.New(rand.NewPCG(1, 2))
+
+	sorted := make([]int, count)
+	for index := range sorted {
+		sorted[index] = index
+	}
+
+	shuffled := slices.Clone(sorted)
+
+	random.Shuffle(count, func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+
+	directories := slices.Collect(slices.Chunk(slices.Clone(sorted), workloadDirectoryFiles))
+	random.Shuffle(len(directories), func(i, j int) { directories[i], directories[j] = directories[j], directories[i] })
+
+	tree := make([]int, 0, count)
+
+	for _, files := range directories {
+		random.Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
+		tree = append(tree, files...)
+	}
+
+	return []scanOrder{{"sorted", sorted}, {"tree", tree}, {"shuffled", shuffled}}
+}
+
+func benchmarkStore(b *testing.B) *Store {
+	b.Helper()
+
+	var (
+		policy        config.Integrity
+		notifications config.Notifications
+	)
+
+	policy.Hash.Algorithm, policy.Hash.OnEvent = fixtureSHA256, true
+
+	store, err := Open(b.Context(), filepath.Join(b.TempDir(), config.CatalogDirectory), "bench", "host", policy,
+		notifications)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	return store
+}
+
+// scanWorkload runs one scan generation over unchanged records, in the order of indices, as reconcile
+// applies them.
+func scanWorkload(b *testing.B, store *Store, indices []int) {
+	b.Helper()
+
+	err := store.beginOperation(b.Context())
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	generation := store.generation()
+	result := observationResult("bench")
+	batch := store.newBatcher(generation, &result, "bench")
+
+	for _, index := range indices {
+		err = batch.add(b.Context(), mutation{
+			record: workloadRecord(index), previous: nil, excluded: false, deleted: false, refreshHash: false,
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+
+	err = batch.flush(b.Context())
+	if err == nil {
+		matcher, matcherErr := exclude.New()
+		if matcherErr != nil {
+			b.Fatal(matcherErr)
+		}
+
+		_, err = store.finishScan(b.Context(), generation, result, "bench", false, nil, matcher, nil)
+	}
+
+	if err != nil {
+		b.Fatal(err)
+	}
+}
+
+// pebbleBytes counts what Pebble wrote, and Live the table size it keeps.
+type pebbleBytes struct {
+	WAL, Flushed, Compacted, Live uint64
+}
+
+func measureWrites(store *Store) pebbleBytes {
+	metrics := store.database.Metrics()
+	measured := pebbleBytes{WAL: metrics.WAL.BytesWritten, Flushed: 0, Compacted: 0, Live: 0}
+
+	for _, level := range &metrics.Levels {
+		measured.Flushed += level.TableBytesFlushed
+		measured.Compacted += level.TableBytesCompacted
+	}
+
+	return measured
+}
+
+// settle flushes what a scan left in the memtable, so that a larger memtable does not hide its flush, and
+// waits for the compactions in progress. Compactions below their trigger stay pending until a later
+// iteration: rescans need several to count them.
+func settle(b *testing.B, store *Store) {
+	b.Helper()
+
+	err := store.database.Flush()
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	for store.database.Metrics().Compact.NumInProgress > 0 {
+		time.Sleep(time.Millisecond)
+	}
+}
+
+//nolint:gosec // Table sizes are nonnegative.
+func liveBytes(store *Store) uint64 {
+	var live uint64
+	for _, level := range &store.database.Metrics().Levels {
+		live += uint64(level.TablesSize)
+	}
+
+	return live
+}
+
+func (measured pebbleBytes) since(before pebbleBytes) pebbleBytes {
+	return pebbleBytes{
+		WAL: measured.WAL - before.WAL, Flushed: measured.Flushed - before.Flushed,
+		Compacted: measured.Compacted - before.Compacted, Live: 0,
+	}
+}
+
+func (measured pebbleBytes) add(other pebbleBytes) pebbleBytes {
+	return pebbleBytes{
+		WAL: measured.WAL + other.WAL, Flushed: measured.Flushed + other.Flushed,
+		Compacted: measured.Compacted + other.Compacted, Live: measured.Live + other.Live,
+	}
+}
+
+func (measured pebbleBytes) report(b *testing.B, count int) {
+	b.Helper()
+
+	records := float64(count) * float64(b.N)
+	b.ReportMetric(float64(measured.WAL+measured.Flushed+measured.Compacted)/records, "written-B/record")
+	b.ReportMetric(float64(measured.WAL)/records, "wal-B/record")
+	b.ReportMetric(float64(measured.Flushed)/records, "flushed-B/record")
+	b.ReportMetric(float64(measured.Compacted)/records, "compacted-B/record")
+	b.ReportMetric(float64(measured.Live)/records, "live-B/record")
 }

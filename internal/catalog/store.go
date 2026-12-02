@@ -35,10 +35,11 @@ const (
 	stateKey                = "meta/state"
 	formatKey               = "meta/format"
 	sharedCacheBytes        = 32 << 20
-	memtableBytes           = 512 << 10
+	memtableBudget          = 32 << 20
+	minMemtableBytes        = 512 << 10
 	// Pebble charges a store's memtables to its cache: the mutable one and the arena kept for recycling.
-	storeMemtableBytes = 2 * memtableBytes
-	maximumByte        = 0xff
+	memtablesPerStore = 2
+	maximumByte       = 0xff
 )
 
 // A process-wide cache bounds block memory across independently locked repositories.
@@ -47,10 +48,17 @@ const (
 // stores reserve all of it, no block stays cached and each lookup reloads and decompresses its blocks.
 // The capacity therefore adds a memtable allowance per expected store, which leaves sharedCacheBytes
 // for blocks however many repositories the daemon serves.
+//
+// The expected stores share memtableBudget. Each scan batch writes records, their scan markers and the
+// state under distant prefixes, so every flush of a small memtable spans most of the key space and its
+// compaction rewrites most of the level below: with a 512 KiB memtable an initial inventory of a million
+// files wrote 50 times the catalog's size. A process with few catalogs, such as a dedupe daemon or the
+// CLI, gives each a larger one instead.
 type sharedCache struct {
 	cache    *pebble.Cache
 	users    int
 	expected int
+	memtable uint64
 	mutex    sync.Mutex
 }
 
@@ -58,7 +66,8 @@ type sharedCache struct {
 var caches sharedCache
 
 // ExpectStores declares how many catalogs this process keeps open together. It sizes the next shared
-// cache, so the daemon calls it before opening its repositories.
+// cache and the memtables of the stores that open with it, so the daemon calls it before opening its
+// repositories.
 func ExpectStores(count int) { caches.expect(count) }
 
 func (shared *sharedCache) expect(count int) {
@@ -68,17 +77,21 @@ func (shared *sharedCache) expect(count int) {
 	shared.expected = count
 }
 
-func (shared *sharedCache) acquire() *pebble.Cache {
+// acquire returns the shared cache and the memtable size of the store that opens with it.
+func (shared *sharedCache) acquire() (*pebble.Cache, uint64) {
 	shared.mutex.Lock()
 	defer shared.mutex.Unlock()
 
 	if shared.cache == nil {
-		shared.cache = pebble.NewCache(sharedCacheBytes + int64(max(shared.expected, 1))*storeMemtableBytes)
+		stores := int64(max(shared.expected, 1))
+		memtable := max(memtableBudget/(memtablesPerStore*stores), minMemtableBytes)
+		shared.memtable = uint64(memtable)
+		shared.cache = pebble.NewCache(sharedCacheBytes + stores*memtablesPerStore*memtable)
 	}
 
 	shared.users++
 
-	return shared.cache
+	return shared.cache, shared.memtable
 }
 
 func (shared *sharedCache) release() {
@@ -165,8 +178,7 @@ func Open(
 	options := &pebble.Options{}
 	options.Logger = engineLogger{repository: repository}
 	options.EnsureDefaults()
-	options.Cache = caches.acquire()
-	options.MemTableSize = memtableBytes
+	options.Cache, options.MemTableSize = caches.acquire()
 
 	options.CompactionConcurrencyRange = func() (int, int) { return 1, 1 }
 	for index := range options.Levels {
