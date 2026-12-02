@@ -594,6 +594,28 @@ shared, so monitor free space too; XFS speculative preallocation, above all a
 fixed allocsize mount option, takes free space faster than the files grow. 0
 always shares.
 .PP
+A pass competes with the host's other work: the first scan reads every source
+file. Limit it with cgroup v2 rather than priorities, which the none I/O
+scheduler common on NVMe ignores: in the same systemd drop-in, CPUWeight=idle
+gives it only CPU that nothing else wants, IOReadBandwidthMax= and
+IOWriteBandwidthMax= cap all of its reads or writes on the device holding a
+path, such as a source or storage.path, even while that device is idle, and
+MemoryHigh= bounds its memory, page cache included, so that it does not push
+out the cache of other services. A filesystem spanning several devices needs
+their device nodes instead of a path. With OpenRC, rc_cgroup_settings in
+/etc/conf.d/fsledger.dedupe sets the same files, where io.max names each
+device by its numbers, as lsblk -no MAJ:MIN prints them, and takes bytes per
+second; here 259:0 holds the sources and 259:1 storage.path:
+.PP
+.nf
+rc_cgroup_settings="
+cpu.idle 1
+io.max 259:0 rbps=52428800
+io.max 259:1 wbps=20971520
+memory.high 1G
+"
+.fi
+.PP
 fsledger status shows the last pass under dedupe: started, finished, result
 (running, complete, partial when the kernel refused files with errors,
 interrupted or failed) and summary. summary counts groups,

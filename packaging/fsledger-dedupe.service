@@ -6,6 +6,12 @@ After=local-fs.target remote-fs.target
 # monitoring daemon. Make the deduplicated paths writable with a drop-in: systemctl edit fsledger-dedupe
 # [Service]
 # ReadWritePaths=/srv
+# The same drop-in keeps a pass from slowing down other work; I/O priorities would not, since the none
+# scheduler common on NVMe ignores them:
+# CPUWeight=idle
+# IOReadBandwidthMax=/srv 50M
+# IOWriteBandwidthMax=/var/lib/fsledger-dedupe 20M
+# MemoryHigh=1G
 [Service]
 Type=simple
 ExecStart=/usr/sbin/fsledgerd -c /etc/fsledger/dedupe.yaml

@@ -664,6 +664,14 @@ sudo systemctl edit fsledger-dedupe   # [Service] ReadWritePaths=/srv
 sudo systemctl enable --now fsledger-dedupe
 ```
 
+The first pass reads every file. So that it does not slow down other work, add to the same
+drop-in `CPUWeight=idle`, `IOReadBandwidthMax=/srv 50M`,
+`IOWriteBandwidthMax=/var/lib/fsledger-dedupe 20M` and `MemoryHigh=1G`, which keeps its page
+cache from pushing out other services' cache. The bandwidth limits apply to the whole device
+holding each path, even while it is idle: at 50 MB/s a first pass over 10 TB takes more than
+two days. I/O priorities do not help: NVMe disks usually run the `none` scheduler, which
+ignores them.
+
 Exclude what can never be written, such as read-only btrfs snapshots and immutable files:
 otherwise they fail as errors on every pass. On XFS a shared block needs new space when it
 is rewritten, where an unshared one is rewritten in place, and on a full filesystem that write

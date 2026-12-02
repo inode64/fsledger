@@ -685,6 +685,14 @@ sudo systemctl edit fsledger-dedupe   # [Service] ReadWritePaths=/srv
 sudo systemctl enable --now fsledger-dedupe
 ```
 
+La primera pasada lee todos los archivos. Para que no frene el resto del trabajo, añade al
+mismo drop-in `CPUWeight=idle`, `IOReadBandwidthMax=/srv 50M`,
+`IOWriteBandwidthMax=/var/lib/fsledger-dedupe 20M` y `MemoryHigh=1G`, que impide que su caché
+de páginas desplace la de otros servicios. Los límites de ancho de banda se aplican a todo el
+dispositivo que contiene cada ruta, aunque esté libre: a 50 MB/s, una primera pasada sobre
+10 TB tarda más de dos días. Las prioridades de E/S no sirven: los discos NVMe suelen usar el
+planificador `none`, que las ignora.
+
 Excluye lo que nunca se puede escribir, como las instantáneas de btrfs de solo lectura y
 los archivos inmutables: si no, fallan como errores en cada pasada. En XFS, un bloque
 compartido necesita espacio nuevo al reescribirse, mientras que uno sin compartir se
