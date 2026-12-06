@@ -52,7 +52,7 @@ func TestRestoreContinuesAfterSourceFailure(t *testing.T) {
 
 			commitRestorePaths(t, root, files)
 
-			output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-05", first, second)
+			output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, restoreLatestDate, first, second)
 			if err == nil || !strings.Contains(err.Error(), scenario.wantError) ||
 				!strings.Contains(output, "failed "+first+": ") ||
 				!strings.Contains(output, "Restored 1, skipped 0, failed 1") {
@@ -88,7 +88,7 @@ func TestRestoreStopsAfterOutputFailure(t *testing.T) {
 
 	err := cli.Run([]string{
 		restoreCommand, "-c", filepath.Join(root, fixtureMainYaml),
-		fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-05", first, second,
+		fixtureRepoFlag, restoreRepoName, dateFlag, restoreLatestDate, first, second,
 	}, new(restoreFailOnceWriter), io.Discard)
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal("output failure was lost", err)

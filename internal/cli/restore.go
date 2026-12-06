@@ -131,11 +131,19 @@ func restorePaths(operands []string, destination string) ([]string, error) {
 	}
 
 	sources := make([]string, 0, len(operands))
+	seen := make(map[string]struct{}, len(operands))
+
 	for _, operand := range operands {
 		source, err := mirror.Relative(path.Clean("/" + operand))
 		if err != nil {
 			return nil, err
 		}
+
+		if _, duplicate := seen[source]; duplicate {
+			continue
+		}
+
+		seen[source] = struct{}{}
 
 		sources = append(sources, source)
 	}

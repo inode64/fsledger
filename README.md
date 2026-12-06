@@ -727,6 +727,7 @@ fsledger outbox clear --repository system
 date and writes them on the server. It works while the daemon runs because it only
 reads Git objects. Each source is a repository path (`/etc/ssh` and `etc/ssh` are
 equivalent) and is restored to its original location, creating missing parent directories.
+Repeated spellings of the same source are restored only once.
 To restore a single source elsewhere, use `--destination /absolute/path`. A second
 positional path is another source; the former `SOURCE DESTINATION` syntax must now use
 `SOURCE --destination DESTINATION`. The date accepts

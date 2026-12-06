@@ -750,6 +750,7 @@ fsledger outbox clear --repository system
 fecha y lo escribe en el servidor. Funciona con el daemon en marcha porque solo lee
 objetos Git. Cada origen es una ruta del repositorio (`/etc/ssh` y `etc/ssh` son
 equivalentes) y se restaura en su ubicación original, creando los directorios padre que falten.
+Si una misma ruta aparece varias veces, se recupera una sola vez.
 Para recuperar un único origen en otra ubicación, usa `--destination /ruta/absoluta`.
 Una segunda ruta posicional es otro origen; la antigua sintaxis `ORIGEN DESTINO` pasa a ser
 `ORIGEN --destination DESTINO`. La fecha admite

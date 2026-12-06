@@ -20,15 +20,15 @@ func TestRestoreMultipleOriginalPaths(t *testing.T) {
 		existing    bool
 	}{
 		{
-			name: "missing parents", overwrite: "off", existing: false,
+			name: "missing parents", overwrite: overwriteOff, existing: false,
 			wantSecond: secondVersion, wantSummary: "Restored 2, skipped 0, failed 0",
 		},
 		{
-			name: "keep existing", overwrite: "off", existing: true,
+			name: "keep existing", overwrite: overwriteOff, existing: true,
 			wantSecond: "local", wantSummary: "Restored 1, skipped 1, failed 0",
 		},
 		{
-			name: "replace existing", overwrite: "always", existing: true,
+			name: "replace existing", overwrite: overwriteAlways, existing: true,
 			wantSecond: secondVersion, wantSummary: "Restored 2, skipped 0, failed 0",
 		},
 	} {
@@ -51,7 +51,7 @@ func TestRestoreMultipleOriginalPaths(t *testing.T) {
 				writeFiles(t, root, map[string]string{"original/two/second.conf": "local"})
 			}
 
-			output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-05",
+			output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, restoreLatestDate,
 				"--overwrite", scenario.overwrite, first, second)
 			if err != nil {
 				t.Fatal(output, err)
@@ -104,7 +104,7 @@ func TestRestoreMultiplePathsDryRun(t *testing.T) {
 	gitRun(t, mirror, when, "add", "-A")
 	gitRun(t, mirror, when, "commit", "-q", "-m", "original paths")
 
-	args := append([]string{fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-05", "--dry-run"}, paths...)
+	args := append([]string{fixtureRepoFlag, restoreRepoName, dateFlag, restoreLatestDate, "--dry-run"}, paths...)
 
 	output, err := invoke(args...)
 	if err != nil || !strings.Contains(output, "Restored 3, skipped 0, failed 0") {

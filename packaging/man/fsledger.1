@@ -179,6 +179,7 @@ must already exist and the repository daemon must be stopped.
 Write the contents of each SOURCE as recorded in the last commit at or before DATE
 to its original location on this host, creating missing parent directories.
 Each SOURCE is a path inside the Git mirror, with or without the leading slash.
+Repeated spellings of the same source are restored only once.
 Use --destination with exactly one SOURCE to restore it to another absolute path.
 A second positional path is another source; the former SOURCE DESTINATION syntax
 must now use SOURCE --destination DESTINATION. DATE

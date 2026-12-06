@@ -13,14 +13,17 @@ import (
 )
 
 const (
-	restoreCommand  = "restore"
-	restoreRepoName = "repo"
-	restoreRepoYaml = "repo.yaml"
-	dateFlag        = "--date"
-	destinationFlag = "--destination"
-	motdPath        = "/etc/motd"
-	firstVersion    = "v1\n"
-	secondVersion   = "v2\n"
+	restoreCommand    = "restore"
+	restoreRepoName   = "repo"
+	restoreRepoYaml   = "repo.yaml"
+	restoreLatestDate = "2026-03-05"
+	overwriteOff      = "off"
+	overwriteAlways   = "always"
+	dateFlag          = "--date"
+	destinationFlag   = "--destination"
+	motdPath          = "/etc/motd"
+	firstVersion      = "v1\n"
+	secondVersion     = "v2\n"
 )
 
 // restoreFixture prepares a configuration whose git repository mirror already holds etc/motd
@@ -117,8 +120,17 @@ func TestRestoreWritesVersionAtDate(t *testing.T) {
 		t.Fatal(output, err)
 	}
 
-	output, err = invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-04T00:00:00Z", "--overwrite", "always",
-		"etc/motd", destinationFlag, target)
+	output, err = invoke(
+		fixtureRepoFlag,
+		restoreRepoName,
+		dateFlag,
+		"2026-03-04T00:00:00Z",
+		"--overwrite",
+		overwriteAlways,
+		"etc/motd",
+		destinationFlag,
+		target,
+	)
 	if err != nil || !strings.Contains(output, "Restored 1, skipped 0, failed 0") {
 		t.Fatal(output, err)
 	}
