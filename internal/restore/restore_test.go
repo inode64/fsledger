@@ -369,8 +369,7 @@ func TestApplyDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-// The real run does not create the parent of a single file, so a dry run must not plan that restore either.
-func TestApplyDryRunFailsSingleFileWithoutParent(t *testing.T) {
+func TestApplySingleFileCreatesParents(t *testing.T) {
 	t.Parallel()
 
 	for _, dryRun := range []bool{false, true} {
@@ -379,13 +378,24 @@ func TestApplyDryRunFailsSingleFileWithoutParent(t *testing.T) {
 
 			var output bytes.Buffer
 
-			single := options(restore.Off, filepath.Join(t.TempDir(), "gone", configName), &output)
+			parent := filepath.Join(t.TempDir(), "gone")
+			single := options(restore.Off, filepath.Join(parent, "nested", configName), &output)
 			single.Prefix = prefix + "/" + configName
 			single.DryRun = dryRun
 
 			summary, err := restore.Apply(t.Context(), buildTar(t, file(prefix+"/"+configName, configBody)), single)
-			if err == nil || summary != (restore.Summary{Restored: 0, Skipped: 0, Failed: 0}) || output.Len() != 0 {
+			if err != nil || summary != (restore.Summary{Restored: 1, Skipped: 0, Failed: 0}) ||
+				output.String() != "restored "+single.Destination+"\n" {
 				t.Fatal(summary, output.String(), err)
+			}
+
+			if dryRun {
+				_, err = os.Lstat(parent)
+				if !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("dry run created a parent directory", err)
+				}
+			} else if readFile(t, single.Destination) != configBody {
+				t.Fatal("single file was not restored below missing parents")
 			}
 		})
 	}

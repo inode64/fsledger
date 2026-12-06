@@ -17,6 +17,7 @@ const (
 	restoreRepoName = "repo"
 	restoreRepoYaml = "repo.yaml"
 	dateFlag        = "--date"
+	destinationFlag = "--destination"
 	motdPath        = "/etc/motd"
 	firstVersion    = "v1\n"
 	secondVersion   = "v2\n"
@@ -96,12 +97,8 @@ func TestRestoreWritesVersionAtDate(t *testing.T) {
 	root, invoke := restoreFixture(t)
 	target := filepath.Join(root, "out", "motd")
 
-	err := os.Mkdir(filepath.Join(root, "out"), 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-02T00:00:00Z", motdPath, target)
+	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-02T00:00:00Z",
+		motdPath, destinationFlag, target)
 	if err != nil || !strings.Contains(output, "restored "+target+"\n") ||
 		!strings.Contains(output, "Restored 1, skipped 0, failed 0 from ") ||
 		!strings.Contains(output, "Ownership, ACLs and extended attributes") {
@@ -113,14 +110,15 @@ func TestRestoreWritesVersionAtDate(t *testing.T) {
 		t.Fatal(string(content), err)
 	}
 
-	output, err = invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-04T00:00:00Z", "etc/motd", target)
+	output, err = invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-04T00:00:00Z",
+		"etc/motd", destinationFlag, target)
 	if err != nil || !strings.Contains(output, "skipped "+target+": exists") ||
 		!strings.Contains(output, "Restored 0, skipped 1, failed 0") {
 		t.Fatal(output, err)
 	}
 
 	output, err = invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-04T00:00:00Z", "--overwrite", "always",
-		"etc/motd", target)
+		"etc/motd", destinationFlag, target)
 	if err != nil || !strings.Contains(output, "Restored 1, skipped 0, failed 0") {
 		t.Fatal(output, err)
 	}
@@ -137,7 +135,8 @@ func TestRestoreDirectoryIntoDestination(t *testing.T) {
 	root, invoke := restoreFixture(t)
 	target := filepath.Join(root, "out", "etc")
 
-	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-03T23:00:00Z", "/etc", target)
+	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-03T23:00:00Z",
+		"/etc", destinationFlag, target)
 	if err != nil || !strings.Contains(output, "restored "+filepath.Join(target, "motd")+"\n") {
 		t.Fatal(output, err)
 	}
@@ -154,7 +153,8 @@ func TestRestoreDryRunCreatesNothing(t *testing.T) {
 	root, invoke := restoreFixture(t)
 	target := filepath.Join(root, "out", "etc")
 
-	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-03", "--dry-run", "/etc", target)
+	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-03", "--dry-run",
+		"/etc", destinationFlag, target)
 	if err != nil || !strings.Contains(output, "restored "+filepath.Join(target, "motd")+"\n") {
 		t.Fatal(output, err)
 	}
@@ -176,18 +176,26 @@ func TestRestoreRejectsInvalidRequests(t *testing.T) {
 		want string
 		args []string
 	}{
-		"db repository": {want: "git", args: []string{fixtureRepoFlag, "db", dateFlag, "2026-03-02", motdPath, target}},
+		"db repository": {
+			want: "git", args: []string{fixtureRepoFlag, "db", dateFlag, "2026-03-02", motdPath, destinationFlag, target},
+		},
 		"invalid date": {
 			want: dateFlag, args: []string{fixtureRepoFlag, restoreRepoName, dateFlag, "yesterday", motdPath},
 		},
-		"unknown policy":  {want: "--overwrite", args: append(valid, "--overwrite", "maybe", motdPath, target)},
+		"unknown policy": {
+			want: "--overwrite", args: append(valid, "--overwrite", "maybe", motdPath, destinationFlag, target),
+		},
 		"missing operand": {want: "usage", args: valid},
 		"too early": {
-			want: "2026-02-01", args: []string{fixtureRepoFlag, restoreRepoName, dateFlag, "2026-02-01", motdPath, target},
+			want: "2026-02-01",
+			args: []string{fixtureRepoFlag, restoreRepoName, dateFlag, "2026-02-01", motdPath, destinationFlag, target},
 		},
-		"missing path":    {want: "etc/absent", args: append(valid, "/etc/absent", target)},
-		"relative target": {want: "absolute", args: append(valid, motdPath, "out/motd")},
-		"git component":   {want: ".git", args: append(valid, "/.git/config", target)},
+		"missing path":    {want: "etc/absent", args: append(valid, "/etc/absent", destinationFlag, target)},
+		"relative target": {want: "absolute", args: append(valid, motdPath, destinationFlag, "out/motd")},
+		"git component":   {want: ".git", args: append(valid, "/.git/config", destinationFlag, target)},
+		"multiple sources with target": {
+			want: "exactly one source", args: append(valid, motdPath, "/etc/absent", destinationFlag, target),
+		},
 	} {
 		output, err := invoke(scenario.args...)
 		if err == nil || !strings.Contains(err.Error(), scenario.want) {

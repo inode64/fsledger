@@ -22,7 +22,7 @@ func TestRestoreReportsMirrorWithoutHistory(t *testing.T) {
 
 	gitRun(t, mirror, time.Time{}, "init", "-q")
 
-	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-04", motdPath,
+	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, "2026-03-04", motdPath, destinationFlag,
 		filepath.Join(root, "out", "motd"))
 	if err == nil || !strings.Contains(err.Error(), "no recorded history yet: "+restoreRepoName) {
 		t.Fatalf("%q %v", output, err)

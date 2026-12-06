@@ -194,18 +194,18 @@ func (s *run) locate(header *tar.Header) (string, bool, error) {
 	s.opened = true
 
 	if header.Typeflag == tar.TypeDir {
-		return "", false, s.open(s.options.Destination, true)
+		return "", false, s.open(s.options.Destination)
 	}
 
 	s.name = filepath.Base(s.options.Destination)
 
-	return s.name, true, s.open(filepath.Dir(s.options.Destination), false)
+	return s.name, true, s.open(filepath.Dir(s.options.Destination))
 }
 
 // open prepares the destination directory without following a symlink in any of its components,
-// since its owner may differ from the root running the restore. A dry run creates nothing and accepts
-// an absent directory only where the real run would create it: never the parent of a single file.
-func (s *run) open(directory string, create bool) error {
+// since its owner may differ from the root running the restore. Missing parents are created for
+// both trees and single entries; a dry run accepts them without writing.
+func (s *run) open(directory string) error {
 	s.base = directory
 
 	start := "."
@@ -214,7 +214,7 @@ func (s *run) open(directory string, create bool) error {
 	}
 
 	mode := uint32(0)
-	if create && !s.options.DryRun {
+	if !s.options.DryRun {
 		mode = directoryMode
 	}
 
@@ -224,7 +224,7 @@ func (s *run) open(directory string, create bool) error {
 	}
 
 	if err != nil {
-		if s.options.DryRun && create && errors.Is(err, fs.ErrNotExist) {
+		if s.options.DryRun && errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 

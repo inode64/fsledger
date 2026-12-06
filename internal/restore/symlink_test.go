@@ -55,6 +55,14 @@ func TestApplyRefusesSymlinksInDestinationPath(t *testing.T) {
 		{name: "destination", leaf: "", source: prefix, dryRun: false},
 		{name: "created below link", leaf: "nested", source: prefix, dryRun: false},
 		{name: "single file", leaf: "restored.conf", source: prefix + "/" + configName, dryRun: false},
+		{
+			name: "single file below missing parent", leaf: "nested/restored.conf",
+			source: prefix + "/" + configName, dryRun: false,
+		},
+		{
+			name: "dry single file below missing parent", leaf: "nested/restored.conf",
+			source: prefix + "/" + configName, dryRun: true,
+		},
 		{name: "dry run", leaf: "", source: prefix, dryRun: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {

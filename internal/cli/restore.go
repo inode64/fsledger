@@ -23,19 +23,18 @@ import (
 const (
 	restoreUsage = "fsledger " + commandRestore +
 		" --repository NAME --date DATE [--overwrite off|always|newer] [--dry-run] " +
-		"SOURCE [DESTINATION] [-c configuration]"
-	restoreMaxOperands = 2
-	dateLayoutMinute   = "2006-01-02 15:04"
-	shortCommit        = 7
-	archiveBufferSize  = 64 * 1024
-	restoreNotice      = "Ownership, ACLs and extended attributes are not stored in Git mirrors and were not restored"
+		"[--destination DESTINATION] SOURCE [SOURCE ...] [-c configuration]"
+	dateLayoutMinute  = "2006-01-02 15:04"
+	shortCommit       = 7
+	archiveBufferSize = 64 * 1024
+	restoreNotice     = "Ownership, ACLs and extended attributes are not stored in Git mirrors and were not restored"
 )
 
 type restoreRequest struct {
 	when        time.Time
 	repository  string
-	source      string
 	destination string
+	sources     []string
 	policy      restore.Policy
 	dryRun      bool
 }
@@ -49,13 +48,18 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 	date := flags.String("date", "", "restore the last version committed at or before this date")
 	overwrite := flags.String("overwrite", "off", "overwrite policy for existing entries: off, always or newer")
 	dryRun := flags.Bool("dry-run", false, "print the planned actions without writing")
+	destination := flags.String(
+		"destination",
+		"",
+		"absolute destination for a single source (defaults to its original path)",
+	)
 
 	operands, done, err := parseCommand(flags, args, stdout)
 	if done {
 		return err
 	}
 
-	if len(operands) == 0 || len(operands) > restoreMaxOperands || *repository == "" || *date == "" {
+	if len(operands) == 0 || *repository == "" || *date == "" {
 		return fault.New("usage: " + restoreUsage)
 	}
 
@@ -69,7 +73,7 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	source, destination, err := restorePaths(operands)
+	sources, err := restorePaths(operands, *destination)
 	if err != nil {
 		return err
 	}
@@ -80,7 +84,12 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 	}
 
 	return restoreFromRepository(context.Background(), stdout, cfg, restoreRequest{
-		when: when, repository: *repository, source: source, destination: destination, policy: policy, dryRun: *dryRun,
+		when:        when,
+		repository:  *repository,
+		sources:     sources,
+		destination: *destination,
+		policy:      policy,
+		dryRun:      *dryRun,
 	})
 }
 
@@ -107,21 +116,31 @@ func parseRestoreDate(value string, location *time.Location) (time.Time, error) 
 	return time.Time{}, fault.New("--date must be YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS] or RFC 3339: " + value)
 }
 
-// restorePaths returns the archived path and the absolute destination; the destination defaults
-// to the source's original location.
-func restorePaths(operands []string) (string, string, error) {
-	source, err := mirror.Relative(path.Clean("/" + operands[0]))
-	if err != nil {
-		return "", "", err
+// restorePaths validates all paths before any writes. A destination must be explicit so a second
+// source can never silently become the output path of the first.
+func restorePaths(operands []string, destination string) ([]string, error) {
+	if destination != "" {
+		if len(operands) != 1 {
+			return nil, fault.New("--destination requires exactly one source")
+		}
+
+		err := config.CleanAbsolute(path.Clean(destination))
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	if len(operands) < restoreMaxOperands {
-		return source, "/" + source, nil
+	sources := make([]string, 0, len(operands))
+	for _, operand := range operands {
+		source, err := mirror.Relative(path.Clean("/" + operand))
+		if err != nil {
+			return nil, err
+		}
+
+		sources = append(sources, source)
 	}
 
-	destination := path.Clean(operands[1])
-
-	return source, destination, config.CleanAbsolute(destination)
+	return sources, nil
 }
 
 func restoreFromRepository(ctx context.Context, writer io.Writer, cfg *config.Config, request restoreRequest) error {
@@ -135,29 +154,37 @@ func restoreFromRepository(ctx context.Context, writer io.Writer, cfg *config.Co
 		return err
 	}
 
-	short := commit[:shortCommit]
+	var summary restore.Summary
 
-	archive, err := backend.Archive(ctx, commit, request.source)
-	if err != nil {
-		return err
+	for _, source := range request.sources {
+		destination := request.destination
+		if destination == "" {
+			destination = "/" + source
+		}
+
+		result, restoreErr := restoreArchive(ctx, backend, commit, restore.Options{
+			Committed: committed, Output: writer, Destination: path.Clean(destination), Prefix: source,
+			Policy: request.policy, DryRun: request.dryRun,
+		})
+		if restoreErr != nil {
+			return restoreErr
+		}
+
+		summary.Restored += result.Restored
+		summary.Skipped += result.Skipped
+		summary.Failed += result.Failed
 	}
 
-	summary, err := restore.Apply(ctx, tar.NewReader(bufio.NewReaderSize(archive, archiveBufferSize)), restore.Options{
-		Committed: committed, Output: writer, Destination: request.destination, Prefix: request.source,
-		Policy: request.policy, DryRun: request.dryRun,
-	})
-
-	closeErr := archive.Close()
-
-	switch {
-	case errors.Is(err, restore.ErrSourceMissing):
-		return fault.New(request.source + " does not exist in commit " + short)
-	case err != nil || closeErr != nil:
-		return errors.Join(err, closeErr)
-	}
-
-	_, err = fmt.Fprintf(writer, "Restored %d, skipped %d, failed %d from %s (%s)\n%s\n",
-		summary.Restored, summary.Skipped, summary.Failed, short, committed.Format(time.RFC3339), restoreNotice)
+	_, err = fmt.Fprintf(
+		writer,
+		"Restored %d, skipped %d, failed %d from %s (%s)\n%s\n",
+		summary.Restored,
+		summary.Skipped,
+		summary.Failed,
+		commit[:shortCommit],
+		committed.Format(time.RFC3339),
+		restoreNotice,
+	)
 	if err != nil {
 		return fault.Wrap("write restore summary", err)
 	}
@@ -167,6 +194,24 @@ func restoreFromRepository(ctx context.Context, writer io.Writer, cfg *config.Co
 	}
 
 	return nil
+}
+
+func restoreArchive(
+	ctx context.Context, backend *gitrepo.Repository, commit string, options restore.Options,
+) (restore.Summary, error) {
+	archive, err := backend.Archive(ctx, commit, options.Prefix)
+	if err != nil {
+		return restore.Summary{}, err
+	}
+
+	summary, err := restore.Apply(ctx, tar.NewReader(bufio.NewReaderSize(archive, archiveBufferSize)), options)
+	closeErr := archive.Close()
+
+	if errors.Is(err, restore.ErrSourceMissing) {
+		return summary, fault.New(options.Prefix + " does not exist in commit " + commit[:shortCommit])
+	}
+
+	return summary, errors.Join(err, closeErr)
 }
 
 // restoreBackend selects an existing Git mirror with at least one commit; Git's own failure on a

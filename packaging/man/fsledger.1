@@ -37,8 +37,9 @@ fsledger \- maintain Git histories and filesystem integrity inventories
 .BI \-\-date " DATE"
 .RB [ \-\-overwrite " off|always|newer" ]
 .RB [ \-\-dry\-run ]
+.RB [ \-\-destination " DESTINATION" ]
 .I SOURCE
-.RI [ DESTINATION ]
+.RI [ SOURCE " ..." ]
 .RB [ \-c " configuration" ]
 .br
 .B fsledger \-\-help
@@ -174,10 +175,13 @@ held for a discarded report is
 released, but no delivery is recorded. Recorded changes are kept. The catalog
 must already exist and the repository daemon must be stopped.
 .TP
-.B restore --repository NAME --date DATE [--overwrite off|always|newer] [--dry-run] SOURCE [DESTINATION]
-Write the contents of SOURCE as recorded in the last commit at or before DATE
-into DESTINATION on this host. SOURCE is a path inside the Git mirror, with or
-without the leading slash; DESTINATION defaults to the original location. DATE
+.B restore --repository NAME --date DATE [--overwrite off|always|newer] [--dry-run] [--destination DESTINATION] SOURCE [SOURCE ...]
+Write the contents of each SOURCE as recorded in the last commit at or before DATE
+to its original location on this host, creating missing parent directories.
+Each SOURCE is a path inside the Git mirror, with or without the leading slash.
+Use --destination with exactly one SOURCE to restore it to another absolute path.
+A second positional path is another source; the former SOURCE DESTINATION syntax
+must now use SOURCE --destination DESTINATION. DATE
 is YYYY-MM-DD (meaning the end of that day), YYYY-MM-DD HH:MM[:SS] in local
 time, or RFC 3339. Existing entries are kept with
 .B off

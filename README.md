@@ -723,10 +723,13 @@ Recorded changes stay in the catalog:
 fsledger outbox clear --repository system
 ```
 
-`restore` recovers the contents of a path from the Git mirror as they were on a given
+`restore` recovers the contents of one or more paths from the Git mirror as they were on a given
 date and writes them on the server. It works while the daemon runs because it only
-reads Git objects. The source is a repository path (`/etc/ssh` and `etc/ssh` are
-equivalent); the destination defaults to the original location. The date accepts
+reads Git objects. Each source is a repository path (`/etc/ssh` and `etc/ssh` are
+equivalent) and is restored to its original location, creating missing parent directories.
+To restore a single source elsewhere, use `--destination /absolute/path`. A second
+positional path is another source; the former `SOURCE DESTINATION` syntax must now use
+`SOURCE --destination DESTINATION`. The date accepts
 `YYYY-MM-DD` (meaning the end of that day), `YYYY-MM-DD HH:MM[:SS]` in local time, or
 RFC 3339. With `--overwrite off` (the default) existing files are left alone; `always`
 replaces them keeping their mode and owner; `newer` replaces them only when the chosen
@@ -736,7 +739,8 @@ is or lies below one is refused, and entries below a symlink or a failed directo
 not restored:
 
 ```sh
-sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh /tmp/rescue
+sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh --destination /tmp/rescue
+sudo fsledger restore --repository system --date 2026-10-01 /etc/ssh/sshd_config /etc/hosts
 sudo fsledger restore --repository system --date 2026-10-01 --overwrite always /etc/ssh/sshd_config
 ```
 
