@@ -392,7 +392,7 @@ func write(
 	reader io.Reader, header *tar.Header, parent int, name string, kind fs.FileMode, existing fs.FileInfo,
 ) error {
 	if kind == fs.ModeSymlink {
-		return writeSymlink(header.Linkname, parent, name, existing)
+		return writeSymlink(header.Linkname, parent, name, existing, header.ModTime)
 	}
 
 	if kind != fs.ModeDir {
@@ -409,16 +409,7 @@ func write(
 
 // writeSymlink replaces a link through a temporary sibling that takes the replaced link's owner, so a
 // failure never leaves the destination missing.
-func writeSymlink(target string, parent int, name string, existing fs.FileInfo) error {
-	if existing == nil {
-		err := unix.Symlinkat(target, parent, name)
-		if err != nil {
-			return fault.Wrap("create symlink", err)
-		}
-
-		return integrity.SyncDirectory(parent)
-	}
-
+func writeSymlink(target string, parent int, name string, existing fs.FileInfo, modified time.Time) error {
 	temporary := randomTemporary()
 
 	err := unix.Symlinkat(target, parent, temporary)
@@ -428,15 +419,29 @@ func writeSymlink(target string, parent int, name string, existing fs.FileInfo) 
 	// A successful rename leaves nothing to remove; any earlier failure does.
 	defer removeTemporary(parent, temporary)
 
-	stat, ok := existing.Sys().(*syscall.Stat_t)
-	if ok {
-		err = unix.Fchownat(parent, temporary, int(stat.Uid), int(stat.Gid), unix.AT_SYMLINK_NOFOLLOW)
-		if err != nil {
-			return fault.Wrap("preserve symlink owner", err)
+	if existing != nil {
+		stat, ok := existing.Sys().(*syscall.Stat_t)
+		if ok {
+			err = unix.Fchownat(parent, temporary, int(stat.Uid), int(stat.Gid), unix.AT_SYMLINK_NOFOLLOW)
+			if err != nil {
+				return fault.Wrap("preserve symlink owner", err)
+			}
 		}
 	}
 
-	err = unix.Renameat(parent, temporary, parent, name)
+	stamp := unix.Timespec{Sec: modified.Unix(), Nsec: int64(modified.Nanosecond())}
+
+	err = unix.UtimesNanoAt(parent, temporary, []unix.Timespec{stamp, stamp}, unix.AT_SYMLINK_NOFOLLOW)
+	if err != nil {
+		return fault.Wrap("restore symlink time", err)
+	}
+
+	if existing == nil {
+		err = integrity.RenameNoReplace(parent, temporary, name)
+	} else {
+		err = unix.Renameat(parent, temporary, parent, name)
+	}
+
 	if err != nil {
 		return fault.Wrap("replace symlink", err)
 	}
@@ -465,6 +470,14 @@ func writeRegular(reader io.Reader, header *tar.Header, parent int, name string,
 	defer removeTemporary(parent, temporary)
 
 	err = fill(file, reader, existing)
+	if err == nil {
+		// Using the extraction time would make every historical commit look older on the next restore.
+		stamp := unix.Timeval{
+			Sec: header.ModTime.Unix(), Usec: int64(header.ModTime.Nanosecond()) / int64(time.Microsecond),
+		}
+		err = fault.Wrap("restore file time", unix.Futimes(int(file.Fd()), []unix.Timeval{stamp, stamp}))
+	}
+
 	if err == nil {
 		// Flushed before the rename publishes it, or a crash may leave the restored file empty.
 		err = fault.Wrap("sync temporary file", file.Sync())

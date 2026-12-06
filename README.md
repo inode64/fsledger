@@ -733,7 +733,8 @@ positional path is another source; the former `SOURCE DESTINATION` syntax must n
 `YYYY-MM-DD` (meaning the end of that day), `YYYY-MM-DD HH:MM[:SS]` in local time, or
 RFC 3339. With `--overwrite off` (the default) existing files are left alone; `always`
 replaces them keeping their mode and owner; `newer` replaces them only when the chosen
-commit is later than the file. Symlinks are never followed: a destination directory that
+commit is later than the file. Restored files and symlinks take the commit's modification
+time, so `newer` can advance a previously restored version. Symlinks are never followed: a destination directory that
 is or lies below one is refused, and entries below a symlink or a failed directory fail.
 `--dry-run` prints the plan without writing. Ownership, ACLs and extended attributes are
 not restored:

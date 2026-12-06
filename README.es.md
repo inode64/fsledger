@@ -756,7 +756,9 @@ Una segunda ruta posicional es otro origen; la antigua sintaxis `ORIGEN DESTINO`
 `AAAA-MM-DD` (hasta el final de ese día), `AAAA-MM-DD HH:MM[:SS]` en hora local o
 RFC 3339. Con `--overwrite off` (por defecto) no se tocan los archivos existentes;
 `always` los sustituye conservando modo y propietario; `newer` solo si el commit elegido
-es posterior al archivo. Nunca se siguen enlaces simbólicos: se rechaza un directorio
+es posterior al archivo. Los archivos y enlaces restaurados toman la fecha de modificación
+del commit, para que `newer` pueda actualizar una versión recuperada anteriormente.
+Nunca se siguen enlaces simbólicos: se rechaza un directorio
 destino que sea un enlace o esté bajo uno, y fallan las entradas bajo un enlace o bajo un
 directorio que falló. `--dry-run` muestra el plan sin escribir. Propietario, ACL y
 atributos extendidos no se restauran:

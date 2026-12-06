@@ -58,6 +58,12 @@ func fifo(name string) entry {
 func buildTar(t *testing.T, entries ...entry) *tar.Reader {
 	t.Helper()
 
+	return buildTarAt(t, committed, entries...)
+}
+
+func buildTarAt(t *testing.T, modified time.Time, entries ...entry) *tar.Reader {
+	t.Helper()
+
 	var buffer bytes.Buffer
 
 	writer := tar.NewWriter(&buffer)
@@ -74,7 +80,7 @@ func buildTar(t *testing.T, entries ...entry) *tar.Reader {
 		//nolint:exhaustruct_v5 // Git archives carry no ownership, device or access times worth mimicking.
 		header := &tar.Header{
 			Name: item.name, Typeflag: item.typeflag, Mode: item.mode, Linkname: item.linkname,
-			Size: int64(len(item.body)), ModTime: committed,
+			Size: int64(len(item.body)), ModTime: modified,
 		}
 
 		err = writer.WriteHeader(header)

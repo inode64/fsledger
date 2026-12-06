@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/inode64/fsledger/internal/resource"
 )
@@ -34,8 +35,14 @@ func temporaries(t *testing.T, root *os.Root) []string {
 func assertRestored(t *testing.T, root *os.Root, parent int, name string) {
 	t.Helper()
 
-	//nolint:exhaustruct_v5 // Only the executable bits are consulted when writing file content.
-	err := writeRegular(strings.NewReader("restored"), &tar.Header{Mode: 0o644}, parent, name, nil)
+	//nolint:exhaustruct_v5 // The writer only needs the executable bits and modification time.
+	err := writeRegular(
+		strings.NewReader("restored"),
+		&tar.Header{Mode: 0o644, ModTime: time.Unix(0, 0)},
+		parent,
+		name,
+		nil,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

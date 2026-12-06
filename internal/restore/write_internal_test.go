@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -103,8 +104,14 @@ func TestWriteRegularKeepsReplacementPrivateUntilCopied(t *testing.T) {
 				assertPermissions(t, root, staged[0], 0o600)
 			}}
 
-			//nolint:exhaustruct_v5 // Only the executable bits are consulted when writing file content.
-			err := writeRegular(reader, &tar.Header{Mode: 0o755}, parent, replacementName, existing)
+			//nolint:exhaustruct_v5 // The writer only needs the executable bits and modification time.
+			err := writeRegular(
+				reader,
+				&tar.Header{Mode: 0o755, ModTime: time.Unix(0, 0)},
+				parent,
+				replacementName,
+				existing,
+			)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -140,8 +147,8 @@ func TestEntryOffPreservesConcurrentCreation(t *testing.T) {
 	state.root = parent
 	state.options.Policy = Off
 
-	//nolint:exhaustruct_v5 // Only the entry type and executable bits are needed here.
-	header := &tar.Header{Typeflag: tar.TypeReg, Mode: 0o644}
+	//nolint:exhaustruct_v5 // Only the entry type, executable bits and modification time are needed here.
+	header := &tar.Header{Typeflag: tar.TypeReg, Mode: 0o644, ModTime: time.Unix(0, 0)}
 
 	outcome, reason := state.entry(reader, header, replacementName)
 	if outcome != actionFail || reason == "" {
@@ -183,7 +190,7 @@ func TestSymlinkReplacementKeepsOriginalOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = writeSymlink(strings.Repeat("x", unix.PathMax+1), parent, "link", existing)
+	err = writeSymlink(strings.Repeat("x", unix.PathMax+1), parent, "link", existing, time.Unix(0, 0))
 	if err == nil {
 		t.Fatal("overlong target accepted")
 	}
@@ -193,7 +200,7 @@ func TestSymlinkReplacementKeepsOriginalOnFailure(t *testing.T) {
 		t.Fatal("failed replacement lost the original link", target, err)
 	}
 
-	err = writeSymlink("new", parent, "link", existing)
+	err = writeSymlink("new", parent, "link", existing, time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +249,7 @@ func TestSymlinkReplacementRemovesTemporaryOnRenameFailure(t *testing.T) {
 	}
 	defer resource.FD(parent)
 
-	err = writeSymlink("new", parent, "link", existing)
+	err = writeSymlink("new", parent, "link", existing, time.Unix(0, 0))
 	if err == nil {
 		t.Fatal("link renamed over a directory")
 	}

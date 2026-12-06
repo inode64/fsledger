@@ -189,6 +189,8 @@ time, or RFC 3339. Existing entries are kept with
 .B always
 keeping their mode and owner, or replaced only when the commit is newer with
 .BR newer .
+Restored files and symbolic links take the commit's modification time, so newer
+can advance a previously restored version.
 Type conflicts are reported and skipped, and the command then exits with an
 error. Symbolic links are never followed: a destination directory that is or
 lies below one is refused, and entries below a symbolic link or below a
