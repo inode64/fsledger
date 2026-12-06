@@ -156,6 +156,8 @@ func restoreFromRepository(ctx context.Context, writer io.Writer, cfg *config.Co
 
 	var summary restore.Summary
 
+	restoreErrors := make([]error, 0, len(request.sources))
+
 	for _, source := range request.sources {
 		destination := request.destination
 		if destination == "" {
@@ -166,34 +168,47 @@ func restoreFromRepository(ctx context.Context, writer io.Writer, cfg *config.Co
 			Committed: committed, Output: writer, Destination: path.Clean(destination), Prefix: source,
 			Policy: request.policy, DryRun: request.dryRun,
 		})
-		if restoreErr != nil {
-			return restoreErr
-		}
-
 		summary.Restored += result.Restored
 		summary.Skipped += result.Skipped
 		summary.Failed += result.Failed
+
+		if restoreErr == nil {
+			continue
+		}
+
+		reportErr := reportRestoreFailure(ctx, writer, destination, restoreErr)
+		if reportErr != nil {
+			return reportErr
+		}
+
+		summary.Failed++
+
+		restoreErrors = append(restoreErrors, restoreErr)
 	}
 
-	_, err = fmt.Fprintf(
-		writer,
-		"Restored %d, skipped %d, failed %d from %s (%s)\n%s\n",
-		summary.Restored,
-		summary.Skipped,
-		summary.Failed,
-		commit[:shortCommit],
-		committed.Format(time.RFC3339),
-		restoreNotice,
-	)
+	short := commit[:shortCommit]
+
+	_, err = fmt.Fprintf(writer, "Restored %d, skipped %d, failed %d from %s (%s)\n%s\n",
+		summary.Restored, summary.Skipped, summary.Failed, short, committed.Format(time.RFC3339), restoreNotice)
 	if err != nil {
 		return fault.Wrap("write restore summary", err)
 	}
 
 	if summary.Failed > 0 {
-		return fault.New("restore completed with failures")
+		return errors.Join(append(restoreErrors, fault.New("restore completed with failures"))...)
 	}
 
 	return nil
+}
+
+func reportRestoreFailure(ctx context.Context, writer io.Writer, destination string, err error) error {
+	if ctx.Err() != nil || errors.Is(err, restore.ErrOutput) {
+		return err
+	}
+
+	_, outputErr := fmt.Fprintf(writer, "failed %s: %v\n", destination, err)
+
+	return fault.Wrap("write restore failure", outputErr)
 }
 
 func restoreArchive(

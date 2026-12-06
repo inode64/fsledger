@@ -27,6 +27,9 @@ import (
 // ErrSourceMissing reports that the archive never contained the requested prefix.
 var ErrSourceMissing = errors.New("archived path not found")
 
+// ErrOutput reports a failure to publish restore progress; callers must stop further writes.
+var ErrOutput = errors.New("write restore result")
+
 // Policy decides what happens when a destination entry already exists.
 type Policy int
 
@@ -580,6 +583,9 @@ func (s *run) report(summary *Summary, outcome action, relative, reason string) 
 	}
 
 	_, err := fmt.Fprintln(s.options.Output, line)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrOutput, err)
+	}
 
-	return fault.Wrap("write restore result", err)
+	return nil
 }

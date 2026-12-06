@@ -761,7 +761,8 @@ del commit, para que `newer` pueda actualizar una versión recuperada anteriorme
 Nunca se siguen enlaces simbólicos: se rechaza un directorio
 destino que sea un enlace o esté bajo uno, y fallan las entradas bajo un enlace o bajo un
 directorio que falló. `--dry-run` muestra el plan sin escribir. Propietario, ACL y
-atributos extendidos no se restauran:
+atributos extendidos no se restauran. Un origen ausente o un destino inaccesible se
+notifica como fallo; se intentan recuperar los demás orígenes y el comando termina con error:
 
 ```sh
 sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh --destination /tmp/rescate

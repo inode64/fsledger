@@ -737,7 +737,8 @@ commit is later than the file. Restored files and symlinks take the commit's mod
 time, so `newer` can advance a previously restored version. Symlinks are never followed: a destination directory that
 is or lies below one is refused, and entries below a symlink or a failed directory fail.
 `--dry-run` prints the plan without writing. Ownership, ACLs and extended attributes are
-not restored:
+not restored. A missing source or inaccessible destination is reported as a failure;
+the remaining sources are still attempted, and the command exits with an error:
 
 ```sh
 sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh --destination /tmp/rescue

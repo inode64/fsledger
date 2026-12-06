@@ -192,7 +192,9 @@ keeping their mode and owner, or replaced only when the commit is newer with
 Restored files and symbolic links take the commit's modification time, so newer
 can advance a previously restored version.
 Type conflicts are reported and skipped, and the command then exits with an
-error. Symbolic links are never followed: a destination directory that is or
+error. A missing source or inaccessible destination does not prevent attempts
+to restore the remaining sources; all failures are counted in the final summary.
+Symbolic links are never followed: a destination directory that is or
 lies below one is refused, and entries below a symbolic link or below a
 directory that failed are reported as failed. Ownership, ACLs and extended
 attributes are not restored. Only Git objects are read, so the daemon may keep
