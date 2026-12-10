@@ -21,10 +21,10 @@ import (
 // Without a pidfd, the process must provably predate the event: its PID may have been reused.
 // Nothing is cached per process, avoiding stale identities after PID reuse.
 func Resolve(ctx context.Context, raw event.Raw) event.Actor {
-	return resolve(ctx, raw, nil)
+	return resolveActor(ctx, raw, nil)
 }
 
-func resolve(ctx context.Context, raw event.Raw, observedAt *time.Time) event.Actor {
+func resolveActor(ctx context.Context, raw event.Raw, observedAt *time.Time) event.Actor {
 	if ctx.Err() != nil || raw.PID <= 0 {
 		return event.Actor{}
 	}

@@ -231,13 +231,13 @@ func BenchmarkScanWrites(b *testing.B) {
 	for _, stores := range []int{1, 32} {
 		for _, count := range []int{10_000, 100_000, 1_000_000} {
 			for _, order := range scanOrders(count) {
-				benchmarkScanWrites(b, stores, count, order)
+				benchmarkScanWritesCase(b, stores, count, order)
 			}
 		}
 	}
 }
 
-func benchmarkScanWrites(b *testing.B, stores, count int, order scanOrder) {
+func benchmarkScanWritesCase(b *testing.B, stores, count int, order scanOrder) {
 	b.Helper()
 
 	caches.expect(stores)
@@ -338,7 +338,7 @@ func benchmarkStore(b *testing.B) *Store {
 	return store
 }
 
-// scanWorkload runs one scan generation over unchanged records, in the order of indices, as reconcile
+// scanWorkload runs one scan generation over unchanged records, in the order of indices, as reconcileSubtrees
 // applies them.
 func scanWorkload(b *testing.B, store *Store, indices []int) {
 	b.Helper()

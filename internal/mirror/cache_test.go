@@ -314,7 +314,7 @@ func TestCopiedHashRequiresFreshStableSource(t *testing.T) {
 		t.Fatal("wrong algorithm accepted")
 	}
 
-	reconciled := time.Now().UnixNano()
+	reconciledNano := time.Now().UnixNano()
 
 	err = syncer.ReconcileContext(t.Context())
 	if err != nil {
@@ -322,7 +322,7 @@ func TestCopiedHashRequiresFreshStableSource(t *testing.T) {
 	}
 
 	// The source is still racy, so reconciliation compares its bytes again and may offer that fresh digest.
-	if _, hashedAt, ok := syncer.CopiedHash(record, "sha256"); ok && hashedAt < reconciled {
+	if _, hashedAt, ok := syncer.CopiedHash(record, "sha256"); ok && hashedAt < reconciledNano {
 		t.Fatal("previous operation hash retained")
 	}
 

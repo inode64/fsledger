@@ -22,7 +22,7 @@ func (r *Repository) CommitPaths(ctx context.Context, message string, paths []st
 		return "", nil
 	}
 
-	err := r.stage(ctx, paths)
+	err := r.stageSelected(ctx, paths)
 	if err != nil {
 		return "", err
 	}
@@ -30,7 +30,7 @@ func (r *Repository) CommitPaths(ctx context.Context, message string, paths []st
 	return r.CommitStaged(ctx, message)
 }
 
-func (r *Repository) stage(ctx context.Context, paths []string) error {
+func (r *Repository) stageSelected(ctx context.Context, paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}

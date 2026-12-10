@@ -42,11 +42,11 @@ func (expected rootIdentity) matchesFilesystem(current rootIdentity) bool {
 
 // Check rejects missing directory roots and filesystem replacements before pruning. It accepts a filesystem
 // mounted again at the point a root was pinned on: the daemon waited while it was away.
-func (guard *RootGuard) Check(roots []string) error { return guard.check(roots, true) }
+func (guard *RootGuard) Check(roots []string) error { return guard.checkRoots(roots, true) }
 
 // Confirm rejects any filesystem change since the last Check: after a walk, a filesystem unmounted and mounted
 // again meanwhile left the part of the tree walked while it was away unseen.
-func (guard *RootGuard) Confirm(roots []string) error { return guard.check(roots, false) }
+func (guard *RootGuard) Confirm(roots []string) error { return guard.checkRoots(roots, false) }
 
 // CheckMounts fails while a recorded mount point has no filesystem mounted, or the mount table cannot tell:
 // its tree would read as empty, so nothing may be deleted or pruned.
@@ -293,7 +293,7 @@ func (guard *RootGuard) Unavailable(root string) bool {
 }
 
 //nolint:gocognit // One pass keeps each root's checks next to the identity it pins.
-func (guard *RootGuard) check(roots []string, remount bool) error {
+func (guard *RootGuard) checkRoots(roots []string, remount bool) error {
 	guard.mutex.Lock()
 	defer guard.mutex.Unlock()
 

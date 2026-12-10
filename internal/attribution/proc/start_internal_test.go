@@ -12,11 +12,11 @@ func TestStartTimeAddsTicksToBootTime(t *testing.T) {
 
 	boot := time.Unix(1792000000, 0)
 
-	if _, ok := startTime(0, boot); ok {
+	if _, ok := startTimeFromBoot(0, boot); ok {
 		t.Fatal("zero ticks must be unknown")
 	}
 
-	got, ok := startTime(17173045, boot)
+	got, ok := startTimeFromBoot(17173045, boot)
 	want := time.Unix(1792000000+171730, 450*int64(time.Millisecond))
 
 	if !ok || !got.Equal(want) {

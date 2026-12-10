@@ -15,9 +15,9 @@ const httpsScheme = "https"
 // GitRemote returns the remote Git pushes to and fetches from. A path remote is resolved through trusted
 // links only, like a source: Git follows its links as root, so one another user owns could steer every
 // push and fetch anywhere, and its target would escape the check that keeps remotes out of sources.
-func GitRemote(remote string) (string, error) { return gitRemote(remote, trustedOwner) }
+func GitRemote(remote string) (string, error) { return resolveGitRemote(remote, trustedOwner) }
 
-func gitRemote(remote string, trusted func(uid uint32) bool) (string, error) {
+func resolveGitRemote(remote string, trusted func(uid uint32) bool) (string, error) {
 	if !filepath.IsAbs(remote) {
 		return remote, nil
 	}
@@ -160,7 +160,7 @@ func (c *Config) remoteLocations(name string, trusted func(uid uint32) bool) []s
 
 	locations := []string{remote}
 
-	resolved, err := gitRemote(remote, trusted)
+	resolved, err := resolveGitRemote(remote, trusted)
 	if err == nil && resolved != remote {
 		locations = append(locations, resolved)
 	}
@@ -176,7 +176,7 @@ func (c *Config) publishedPath(name string) (string, bool) {
 		return "", false
 	}
 
-	resolved, err := gitRemote(remote, trustedOwner)
+	resolved, err := resolveGitRemote(remote, trustedOwner)
 	if err != nil {
 		return remote, true
 	}

@@ -54,7 +54,7 @@ func (store *Store) Reconcile(
 	defer store.operation.Unlock()
 
 	return store.withNotificationOperation(ctx, identifier, func(operationID string) (Result, error) {
-		return store.reconcile(ctx, scanner, roots, matcher, full, actor, operationID)
+		return store.reconcileSubtrees(ctx, scanner, roots, matcher, full, actor, operationID)
 	})
 }
 
@@ -75,7 +75,7 @@ func (store *Store) beginOperation(ctx context.Context) error {
 	})
 }
 
-func (store *Store) reconcile(
+func (store *Store) reconcileSubtrees(
 	ctx context.Context,
 	scanner *integrity.Scanner,
 	roots []string,
@@ -358,7 +358,7 @@ func (store *Store) observeDirectories(
 
 	// Share one scan generation across the affected subtrees. Explicit file events
 	// are still observed separately: they may require hashing despite equal metadata.
-	subtrees, err := store.reconcile(
+	subtrees, err := store.reconcileSubtrees(
 		ctx, scanner, roots, matcher, false, actor, result.ID, pathutil.CompactRoots(directories)...,
 	)
 	result.Changed += subtrees.Changed

@@ -104,10 +104,10 @@ func Run(
 	memo *Memo,
 	minFree int,
 ) (Summary, error) {
-	return run(ctx, records, scanner, roots, matcher, memo, minFree, unix.IoctlFileDedupeRange)
+	return deduplicate(ctx, records, scanner, roots, matcher, memo, minFree, unix.IoctlFileDedupeRange)
 }
 
-func run(
+func deduplicate(
 	ctx context.Context,
 	records Records,
 	scanner *integrity.Scanner,

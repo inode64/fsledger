@@ -45,7 +45,7 @@ func runOnce(
 ) (Summary, error) {
 	t.Helper()
 
-	return run(t.Context(), listed(records), integrity.NewScanner(1, 1), roots, matcher(t), nil, 0, kernel)
+	return deduplicate(t.Context(), listed(records), integrity.NewScanner(1, 1), roots, matcher(t), nil, 0, kernel)
 }
 
 func matcher(t *testing.T, patterns ...string) *exclude.Matcher {
@@ -319,7 +319,7 @@ func TestMemoSkipsSharedPairsUntilAFileChanges(t *testing.T) {
 	scanner := integrity.NewScanner(1, 1)
 
 	for pass, want := range []struct{ files, known int }{{files: 2, known: 0}, {files: 0, known: 2}} {
-		summary, err := run(t.Context(), listed(records), scanner, []string{root}, matcher(t), memo, 0, kernel)
+		summary, err := deduplicate(t.Context(), listed(records), scanner, []string{root}, matcher(t), memo, 0, kernel)
 		if err != nil || summary.Files != want.files || summary.Known != want.known {
 			t.Fatalf("pass %d: %+v: %v", pass, summary, err)
 		}
@@ -339,7 +339,7 @@ func TestMemoSkipsSharedPairsUntilAFileChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	summary, err := run(t.Context(), listed(records), scanner, []string{root}, matcher(t), memo, 0, kernel)
+	summary, err := deduplicate(t.Context(), listed(records), scanner, []string{root}, matcher(t), memo, 0, kernel)
 	if err != nil || summary.Files != 1 || summary.Known != 1 {
 		t.Fatalf("after a change: %+v: %v", summary, err)
 	}
@@ -353,14 +353,22 @@ func TestRunStopsWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	calls := 0
 
-	summary, err := run(ctx, listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), &Memo{}, 0,
+	summary, err := deduplicate(
+		ctx,
+		listed(records),
+		integrity.NewScanner(1, 1),
+		[]string{root},
+		matcher(t),
+		&Memo{},
+		0,
 		func(int, *unix.FileDedupeRange) error {
 			calls++
 
 			cancel()
 
 			return nil
-		})
+		},
+	)
 	if err == nil || calls != 1 || summary.Files != 0 {
 		t.Fatalf("cancelled pass: %+v after %d requests: %v", summary, calls, err)
 	}
@@ -421,7 +429,7 @@ func TestRunLeavesFilesUnsharedWhenSpaceIsLow(t *testing.T) {
 		{minFree: 100, files: 0, known: 2, low: 0, calls: 1, probes: 2},
 		{minFree: 0, files: 0, known: 2, low: 0, calls: 1, probes: 2},
 	} {
-		summary, err := run(
+		summary, err := deduplicate(
 			t.Context(),
 			listed(records),
 			scanner,
@@ -447,8 +455,16 @@ func TestRunCountsUnsupportedFilesystemsLowOnSpace(t *testing.T) {
 
 	records := duplicates(t, root, "file-", 3, integrity.MinimumSharedSize, "x")
 
-	summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{root}, matcher(t), nil,
-		100, func(int, *unix.FileDedupeRange) error { return unix.EOPNOTSUPP })
+	summary, err := deduplicate(
+		t.Context(),
+		listed(records),
+		integrity.NewScanner(1, 1),
+		[]string{root},
+		matcher(t),
+		nil,
+		100,
+		func(int, *unix.FileDedupeRange) error { return unix.EOPNOTSUPP },
+	)
 	if err != nil || summary.Unsupported != 2 || summary.LowSpace != 0 || len(summary.Errors) != 0 {
 		t.Fatalf("summary %+v: %v", summary, err)
 	}
@@ -482,7 +498,7 @@ func TestRunRegroupsMembersBesideAFilesystemLowOnSpace(t *testing.T) {
 		{minFree: 0, files: 3, known: 0, low: 0, probes: 2},
 		{minFree: 100, files: 0, known: 3, low: 0, probes: 3},
 	} {
-		summary, err := run(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{first, second},
+		summary, err := deduplicate(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{first, second},
 			matcher(t), memo, want.minFree, kernel)
 		if err != nil || summary.Groups != 1 || summary.Files != want.files || summary.Known != want.known ||
 			summary.LowSpace != want.low || probes != want.probes {

@@ -33,7 +33,7 @@ func (m *Manager) Enrich(resolve func(event.Raw) event.Actor) {
 	}
 
 	for _, value := range enriched {
-		group := m.add(value.raw)
+		group := m.place(value.raw)
 
 		group.First = minTime(group.First, value.first)
 		group.Last = maxTime(value.last, group.Last)

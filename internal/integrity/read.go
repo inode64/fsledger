@@ -163,7 +163,7 @@ func finishObservation(parent int, name, path string, before *unix.Stat_t, recor
 		return fault.Wrap("restat source", err)
 	}
 
-	if !sameVersion(before, &after) {
+	if !sameStat(before, &after) {
 		return fmt.Errorf("%w: %s", ErrUnstable, path)
 	}
 
@@ -267,7 +267,7 @@ func fromStat(path string, stat *unix.Stat_t) Record {
 // conversion would be redundant on one of them.
 func widen[T uint32 | uint64](count T) uint64 { return uint64(count) }
 
-func sameVersion(first, second *unix.Stat_t) bool {
+func sameStat(first, second *unix.Stat_t) bool {
 	return first.Dev == second.Dev && first.Ino == second.Ino && first.Size == second.Size &&
 		first.Mode == second.Mode &&
 		first.Uid == second.Uid &&
@@ -302,7 +302,7 @@ func (workspace *readWorkspace) hashFile(
 		return fault.Wrap("stat opened source", err)
 	}
 
-	if opened.Mode&unix.S_IFMT != unix.S_IFREG || !sameVersion(before, &opened) {
+	if opened.Mode&unix.S_IFMT != unix.S_IFREG || !sameStat(before, &opened) {
 		return fmt.Errorf("%w: source replaced before hashing", ErrUnstable)
 	}
 
@@ -379,7 +379,7 @@ func OpenVersion(record Record) (*os.File, error) {
 	}
 
 	// Checked before opening as well: a device that replaced the file must not be opened at all.
-	err = checkVersion(record, &stat)
+	err = checkStat(record, &stat)
 	if err != nil {
 		return nil, err
 	}
@@ -410,10 +410,10 @@ func CheckVersion(file *os.File, record Record) error {
 		return fault.Wrap("verify opened version", err)
 	}
 
-	return checkVersion(record, &stat)
+	return checkStat(record, &stat)
 }
 
-func checkVersion(record Record, stat *unix.Stat_t) error {
+func checkStat(record Record, stat *unix.Stat_t) error {
 	path := string(record.Path)
 	if !SameVersion(record, fromStat(path, stat)) {
 		return fmt.Errorf("%w: %s changed since it was hashed", ErrUnstable, path)
@@ -442,7 +442,7 @@ func verifyHashedFile(file *os.File, before *unix.Stat_t, count int64) error {
 		return fault.Wrap("stat hashed source", err)
 	}
 
-	if !sameVersion(before, &after) {
+	if !sameStat(before, &after) {
 		return fmt.Errorf("%w: source changed during hashing", ErrUnstable)
 	}
 

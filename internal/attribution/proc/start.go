@@ -29,7 +29,7 @@ func StartTime(ticks uint64) (time.Time, bool) {
 		return time.Time{}, false
 	}
 
-	return startTime(ticks, boot)
+	return startTimeFromBoot(ticks, boot)
 }
 
 // startedBefore reports whether a start time in clock ticks since boot provably precedes an event
@@ -43,7 +43,7 @@ func startedBefore(ticks uint64, sinceBoot time.Duration) bool {
 	return ticks < uint64(sinceBoot/(time.Second/userHZ))
 }
 
-func startTime(ticks uint64, boot time.Time) (time.Time, bool) {
+func startTimeFromBoot(ticks uint64, boot time.Time) (time.Time, bool) {
 	if ticks == 0 {
 		return time.Time{}, false
 	}

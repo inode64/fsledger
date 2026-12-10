@@ -60,7 +60,7 @@ func (manager *Manager) Session(repo *config.Repository) (*Session, error) {
 		return nil, err
 	}
 
-	return manager.session(repo.IACommit, include)
+	return manager.compileSession(repo.IACommit, include)
 }
 
 // selection validates an allowlist and normalizes it as exclusions are, so it matches what validation accepted.
@@ -84,7 +84,7 @@ func selection(patterns []string) ([]string, error) {
 	return include, nil
 }
 
-func (manager *Manager) session(names, include []string) (*Session, error) {
+func (manager *Manager) compileSession(names, include []string) (*Session, error) {
 	var rules []redact.Rule
 	for _, name := range names {
 		rules = append(rules, manager.profiles[name].Redact...)

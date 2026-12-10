@@ -46,7 +46,7 @@ func (result PIDFDLifetime) Warning() string {
 // directory, never a source path. A child is reaped BEFORE reading the queued event:
 // opening a pidfd while the writer is alive would conceal the kernel bug.
 func ProbePIDFDLifetime(ctx context.Context, parent string) PIDFDLifetime {
-	available, err := probePIDFDLifetime(ctx, parent)
+	available, err := probeReapedPIDFD(ctx, parent)
 	if err != nil {
 		return PIDFDLifetime{Available: false, Checked: false, Reason: err.Error()}
 	}
@@ -54,7 +54,7 @@ func ProbePIDFDLifetime(ctx context.Context, parent string) PIDFDLifetime {
 	return PIDFDLifetime{Available: available, Checked: true, Reason: ""}
 }
 
-func probePIDFDLifetime(ctx context.Context, parent string) (bool, error) {
+func probeReapedPIDFD(ctx context.Context, parent string) (bool, error) {
 	fd, err := unix.FanotifyInit(unix.FAN_CLASS_NOTIF|unix.FAN_CLOEXEC|unix.FAN_NONBLOCK|unix.FAN_REPORT_PIDFD,
 		unix.O_RDONLY|unix.O_CLOEXEC|unix.O_LARGEFILE)
 	if err != nil {

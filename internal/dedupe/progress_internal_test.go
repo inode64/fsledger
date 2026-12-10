@@ -35,7 +35,7 @@ func TestRunCompletesShortDedupeRangesBeforeMemoizing(t *testing.T) {
 		return nil
 	}
 
-	summary, err := run(
+	summary, err := deduplicate(
 		t.Context(),
 		listed(records),
 		integrity.NewScanner(1, 1),
@@ -53,7 +53,7 @@ func TestRunCompletesShortDedupeRangesBeforeMemoizing(t *testing.T) {
 		t.Fatalf("unprocessed suffix skipped: offsets %v", offsets)
 	}
 
-	summary, err = run(
+	summary, err = deduplicate(
 		t.Context(),
 		listed(records),
 		integrity.NewScanner(1, 1),
@@ -84,7 +84,7 @@ func TestRunRejectsInvalidDedupeProgress(t *testing.T) {
 		}
 
 		for range 2 {
-			summary, err := run(
+			summary, err := deduplicate(
 				t.Context(),
 				listed(records),
 				integrity.NewScanner(1, 1),

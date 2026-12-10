@@ -470,7 +470,7 @@ func (s *Sync) copyRegular(
 	mode copyMode,
 ) error {
 	// Taken after the caller's stat; racyWindow dwarfs the gap.
-	verified := time.Now().UnixNano()
+	verifiedNano := time.Now().UnixNano()
 	sig := sourceSignature(stat)
 
 	if mode == copyCached {
@@ -505,7 +505,7 @@ func (s *Sync) copyRegular(
 
 	// A forced copy never trusts the mirror; any other one first checks whether its bytes already match.
 	if mode != copyForced {
-		kept, keepErr := s.keepIdentical(ctx, source, parent, name, path, relative, sig, verified)
+		kept, keepErr := s.keepIdentical(ctx, source, parent, name, path, relative, sig, verifiedNano)
 		if keepErr != nil || kept {
 			return keepErr
 		}
@@ -516,7 +516,7 @@ func (s *Sync) copyRegular(
 		return err
 	}
 
-	return s.remember(path, relative, sig, verified)
+	return s.remember(path, relative, sig, verifiedNano)
 }
 
 // mirrorMode keeps mirror copies private and preserves only whether the source is executable.

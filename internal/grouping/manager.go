@@ -35,7 +35,7 @@ func New(policy config.Grouping, debounce, maxDelay time.Duration) *Manager {
 
 // Add places an event in its actor's group. Overlapping paths from distinct
 // actors are downgraded to unknown because the filesystem retains only one value.
-func (m *Manager) Add(raw event.Raw) { m.add(raw) }
+func (m *Manager) Add(raw event.Raw) { m.place(raw) }
 
 // Clear discards all pending groups and their path memberships.
 func (m *Manager) Clear() {
@@ -109,7 +109,7 @@ func (m *Manager) Pending() (int, int) {
 	return len(m.groups), paths
 }
 
-func (m *Manager) add(raw event.Raw) *event.Group {
+func (m *Manager) place(raw event.Raw) *event.Group {
 	if raw.Time.IsZero() {
 		raw.Time = time.Now()
 	}

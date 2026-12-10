@@ -36,14 +36,14 @@ func RetryUnstable(path string, attempt func() error) error {
 func SplitUnstable(err error) ([]string, error) {
 	var paths []string
 
-	failure := splitUnstable(err, &paths)
+	failure := collectUnstable(err, &paths)
 	slices.Sort(paths)
 
 	return slices.Compact(paths), failure
 }
 
 //nolint:errorlint // Inspect every unwrap branch; errors.As would hide a fatal sibling of a partial result.
-func splitUnstable(err error, paths *[]string) error {
+func collectUnstable(err error, paths *[]string) error {
 	switch value := err.(type) {
 	case nil:
 		return nil
@@ -55,13 +55,13 @@ func splitUnstable(err error, paths *[]string) error {
 		var failures []error
 
 		for _, cause := range value.Unwrap() {
-			failures = append(failures, splitUnstable(cause, paths))
+			failures = append(failures, collectUnstable(cause, paths))
 		}
 
 		return errors.Join(failures...)
 	case interface{ Unwrap() error }:
 		cause := value.Unwrap()
-		if cause != nil && splitUnstable(cause, paths) == nil {
+		if cause != nil && collectUnstable(cause, paths) == nil {
 			return nil
 		}
 	}

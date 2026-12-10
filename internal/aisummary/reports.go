@@ -22,7 +22,7 @@ func (manager *Manager) ReportSession(settings config.ReportAI) (*Session, error
 		return nil, err
 	}
 
-	return manager.session(settings.Profiles, include)
+	return manager.compileSession(settings.Profiles, include)
 }
 
 // SummarizeReport never reads source files, blobs, attribute values or process commands.

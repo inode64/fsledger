@@ -165,13 +165,13 @@ func TestEmailImplicitTLS(t *testing.T) {
 	for _, serverName := range []string{"", "example.com", "wrong.invalid"} {
 		t.Run("certificate-name="+serverName, func(t *testing.T) {
 			t.Parallel()
-			testEmailImplicitTLS(t, serverName, false)
+			checkEmailImplicitTLS(t, serverName, false)
 		})
 	}
 }
 
 //nolint:cyclop,funlen,gocognit,gocyclo // Ordered integration fixture keeps setup, transitions and assertions together.
-func testEmailImplicitTLS(t *testing.T, serverName string, report bool) {
+func checkEmailImplicitTLS(t *testing.T, serverName string, report bool) {
 	t.Helper()
 
 	certificateServer := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
@@ -354,5 +354,5 @@ func testEmailImplicitTLS(t *testing.T, serverName string, report bool) {
 
 func TestReportEmailImplicitTLS(t *testing.T) {
 	t.Parallel()
-	testEmailImplicitTLS(t, "", true)
+	checkEmailImplicitTLS(t, "", true)
 }

@@ -14,7 +14,7 @@ import (
 // Stage updates the index; nil paths selects a complete reconciliation.
 func (r *Repository) Stage(ctx context.Context, paths []string) error {
 	if paths != nil {
-		return r.stage(ctx, paths)
+		return r.stageSelected(ctx, paths)
 	}
 
 	return r.runQuiet(ctx, "", "add", "--all", "--force", "--", ".")

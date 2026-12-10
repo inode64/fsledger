@@ -92,7 +92,7 @@ func TestAttributeAdvisoriesNameUnsupportedSelections(t *testing.T) {
 		var policy config.Integrity
 
 		policy.Xattrs, policy.ACL = fixture.selectXattrs, fixture.selectACL
-		advisories := attributeAdvisories(policy, "/srv/data", "vfat", fixture.supportXattrs, fixture.supportACL)
+		advisories := advisoriesFor(policy, "/srv/data", "vfat", fixture.supportXattrs, fixture.supportACL)
 
 		keys := make([]string, len(advisories))
 		for index, message := range advisories {

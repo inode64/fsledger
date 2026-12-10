@@ -122,6 +122,8 @@ linters:
         - mapliteral
         - typeswitch
       default-signifies-exhaustive: false
+      # Not nil-case-required yet: 2.16.0 reads case-nil-required, which its schema rejects, and
+      # silently ignores nil-case-required, the spelling the schema accepts.
     fatcontext:
       check-struct-pointers: true
     govet:
@@ -277,6 +279,27 @@ linters:
         - name: marshal-receiver
         - name: multiline-if-init
         - name: use-slices-concat
+        - name: identical-ifelseif-branches
+        - name: identical-ifelseif-conditions
+        - name: identical-switch-branches
+        - name: identical-switch-conditions
+        - name: forbidden-call-in-wg-go
+        - name: use-waitgroup-go
+        - name: inefficient-map-lookup
+        - name: unnecessary-if
+        - name: redundant-test-main-exit
+        - name: useless-fallthrough
+        - name: redundant-build-tag
+        - name: time-date
+        - name: use-fmt-print
+        - name: unsecure-url-scheme
+        - name: package-directory-mismatch
+        - name: epoch-naming
+        - name: call-to-gc
+        - name: deep-exit
+        - name: modifies-parameter
+        - name: unexported-naming
+        - name: confusing-naming
   exclusions:
     generated: strict
     presets: []

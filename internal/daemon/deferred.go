@@ -152,12 +152,12 @@ func (w *worker) classifyVersions(ctx context.Context, versions map[string]strin
 		}
 
 		if w.deferMatcher.Match(path, filter.Actor(ctx, path)) {
-			since := time.Now().UnixNano()
+			sinceNano := time.Now().UnixNano()
 			if exists {
-				since = old.Since
+				sinceNano = old.Since
 			}
 
-			pending[path] = catalog.Deferred{Signature: signature, Policy: w.deferPolicy, Since: since}
+			pending[path] = catalog.Deferred{Signature: signature, Policy: w.deferPolicy, Since: sinceNano}
 		} else {
 			trigger = true
 		}

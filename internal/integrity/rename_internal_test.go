@@ -33,12 +33,12 @@ func TestRenameNoReplaceFallsBackWhereFlagsAreRejected(t *testing.T) {
 		}
 	}
 
-	err = renameNoReplace(parent, "temporary", "existing", rejecting)
+	err = renameOrLink(parent, "temporary", "existing", rejecting)
 	if !errors.Is(err, unix.EEXIST) {
 		t.Fatal("an existing name was not kept:", err)
 	}
 
-	err = renameNoReplace(parent, "temporary", "restored", rejecting)
+	err = renameOrLink(parent, "temporary", "restored", rejecting)
 	if err != nil {
 		t.Fatal(err)
 	}

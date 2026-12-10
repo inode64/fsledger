@@ -40,10 +40,10 @@ func AttributeAdvisories(policy config.Integrity, path, filesystem string) []str
 
 	xattrs, acl := attributeSupport(path)
 
-	return attributeAdvisories(policy, path, filesystem, xattrs, acl)
+	return advisoriesFor(policy, path, filesystem, xattrs, acl)
 }
 
-func attributeAdvisories(policy config.Integrity, path, filesystem string, xattrs, acl bool) []string {
+func advisoriesFor(policy config.Integrity, path, filesystem string, xattrs, acl bool) []string {
 	var advisories []string
 
 	if policy.Xattrs && !xattrs {

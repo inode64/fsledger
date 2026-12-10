@@ -38,10 +38,10 @@ func ParseFileDocument(reader io.Reader, target any) error {
 
 // ResolveSourcesTrusting resolves sources with a substituted symlink owner policy.
 func (c *Config) ResolveSourcesTrusting(trusted func(uid uint32) bool) map[string]Sources {
-	return c.resolveSources("", trusted)
+	return c.resolveSourcesFor("", trusted)
 }
 
 // GitRemoteTrusting resolves a Git remote with a substituted symlink owner policy.
 func GitRemoteTrusting(remote string, trusted func(uid uint32) bool) (string, error) {
-	return gitRemote(remote, trusted)
+	return resolveGitRemote(remote, trusted)
 }
