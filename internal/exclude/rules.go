@@ -85,8 +85,7 @@ func (r *rules) add(pattern string) bool {
 		return true
 	}
 
-	slash := strings.LastIndexByte(pattern, '/')
-	parent, name := pattern[:slash], pattern[slash+1:]
+	parent, name, _ := strings.CutLast(pattern, "/")
 
 	parts, simple := componentGlob(name)
 	if strings.ContainsAny(parent, metacharacters) || !simple {
