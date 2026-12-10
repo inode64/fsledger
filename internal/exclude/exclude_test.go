@@ -54,3 +54,34 @@ func TestMatchCoversDirectoriesAncestorsAndProtectedTrees(t *testing.T) {
 		t.Fatal("invalid pattern accepted")
 	}
 }
+
+// Character classes after a wildcard let a pattern exclude a churning temporary name without also hiding
+// a script dropped under a similar name, which a bare trailing wildcard would.
+func TestMatchCharacterClassesBoundTheWildcard(t *testing.T) {
+	t.Parallel()
+
+	matcher, err := exclude.New(
+		"**/wp-content/temp-write-test-*-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+		"**/wp-content/duplicator-backups/building_lock_*.txt",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for path, excluded := range map[string]bool{
+		"/srv/site/wp-content/temp-write-test-6b1ab9156e64b7-59549668":         true,
+		"/srv/site/wp-content/temp-write-test-6b1ab9156e64b7-59549668.php":     false,
+		"/srv/site/wp-content/temp-write-test-x.php":                           false,
+		"/srv/site/wp-content/temp-write-test-1-12345678.php5":                 false,
+		"/srv/site/wp-content/temp-write-test-1-1234567":                       false,
+		"/srv/site/wp-content/plugins/temp-write-test-6b1ab9156e64b7-59549668": false,
+		"/srv/site/wp-content/duplicator-backups/building_lock_20506b7c.txt":   true,
+		"/srv/site/wp-content/duplicator-backups/building_lock_x.php":          false,
+		"/srv/site/wp-content/duplicator-backups/index.php":                    false,
+		"/srv/site/wp-content/duplicator-backups":                              false,
+	} {
+		if matcher.Match(path) != excluded {
+			t.Errorf("%s: excluded=%v, want %v", path, !excluded, excluded)
+		}
+	}
+}

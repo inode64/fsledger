@@ -34,6 +34,8 @@ func edges() []string {
 		// "/**" may match nothing, the slash before it included.
 		"/a/**/", "/a/**/**", "/etc/**/", "**/a/**/", "a/**/", "/a//**", "/a/**/b/",
 		"//", "//a", "/a//b/", "**//a", "**/a//", "a//b", "/a*//", "/a/b*/",
+		// A wildcard bounded by character classes, which the compiled rules leave to doublestar.
+		"**/t-*-[0-9][0-9]",
 	}
 }
 
@@ -44,7 +46,7 @@ func components() []string {
 		"known_hosts", "known_hosts.old", "{arch}", "=RELEASE-ID", "var", "lib", "dhcp", "d.leases", "leases",
 		"sermo.backup.upd-1", "ha", "srv", "site", "cache", "tmpdir", "tmpdir2", "root", ".ssh", "ssh",
 		"moduli", "relative", "rel1", "app", "locales", "e?c", "[ab]", "f.log", "adjtime",
-		"a b", "*x", "f.c", "f.h", ".a", "a.bXc", "a.bc", "b1",
+		"a b", "*x", "f.c", "f.h", ".a", "a.bXc", "a.bc", "b1", "t-a-12", "t-a-1", "t-a-12.x", "t--12", "t-12",
 	}
 }
 
