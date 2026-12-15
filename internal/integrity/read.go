@@ -491,7 +491,15 @@ func collectAttributes(path string, record *Record) error {
 		return errAttributesTooLarge
 	}
 
-	names := make([]byte, max(size, 1))
+	// A zero-length list is already complete. The final stat still checks
+	// for metadata changes during the observation.
+	if size == 0 {
+		record.AttributesStatus = AttributesAvailable
+
+		return nil
+	}
+
+	names := make([]byte, size)
 
 	size, err = unix.Llistxattr(path, names)
 
@@ -502,8 +510,12 @@ func collectAttributes(path string, record *Record) error {
 
 	record.AttributesStatus = AttributesAvailable
 
-	remaining := maxAttributesBytes - size
-	for name := range bytes.SplitSeq(names[:size], []byte{0}) {
+	return readAttributeValues(path, names[:size], record)
+}
+
+func readAttributeValues(path string, names []byte, record *Record) error {
+	remaining := maxAttributesBytes - len(names)
+	for name := range bytes.SplitSeq(names, []byte{0}) {
 		if len(name) == 0 {
 			continue
 		}
