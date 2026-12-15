@@ -42,15 +42,16 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 	remote, err := w.fetchRemote(ctx)
 	if err != nil {
 		w.fetchDelay = doubledDelay(w.fetchDelay, interval, maximumPublishBackoff)
-		w.fetchNext = now.Add(w.fetchDelay)
+		// The triggering tick may predate a long reconciliation or network timeout.
+		w.fetchNext = time.Now().Add(w.fetchDelay)
 		w.status.LastFetchError = err.Error()
 
 		return
 	}
 
 	w.fetchDelay = 0
-	w.fetchNext = now.Add(interval)
 	w.status.RemoteCommit, w.status.LastFetched = remote, time.Now()
+	w.fetchNext = w.status.LastFetched.Add(interval)
 	w.status.LastFetchError = ""
 
 	operation, stop := operationContext(ctx)
