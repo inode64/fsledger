@@ -249,16 +249,16 @@ func components(directory string) []string {
 	return strings.Split(directory, "/")
 }
 
-// parent opens the directory holding relative below the destination without following symlinks.
+// parent opens a directory below the destination without following symlinks.
 // It returns -1 when there is nothing to inspect: a dry run over a directory it would create.
-func (s *run) parent(relative string) (int, error) {
+func (s *run) parent(directory string) (int, error) {
 	if s.root < 0 {
 		return -1, nil
 	}
 
 	fd, err := unix.Openat(s.root, ".", integrity.DirectoryFlags, 0)
 	if err == nil {
-		fd, err = integrity.Descend(fd, components(path.Dir(relative)), 0)
+		fd, err = integrity.Descend(fd, components(directory), 0)
 	}
 
 	if s.options.DryRun && errors.Is(err, fs.ErrNotExist) {
@@ -266,19 +266,6 @@ func (s *run) parent(relative string) (int, error) {
 	}
 
 	return fd, fault.Wrap("open parent directory", err)
-}
-
-// belowFailed reports whether an enclosing directory entry failed; its content would otherwise land
-// wherever that path now leads.
-func (s *run) belowFailed(relative string) bool {
-	for directory := path.Dir(relative); directory != "."; directory = path.Dir(directory) {
-		_, failed := s.failed[directory]
-		if failed {
-			return true
-		}
-	}
-
-	return false
 }
 
 func (s *run) entry(reader io.Reader, header *tar.Header, relative string) (action, string) {
@@ -291,12 +278,17 @@ func (s *run) entry(reader io.Reader, header *tar.Header, relative string) (acti
 		return actionFail, "unsupported entry type"
 	}
 
-	if s.belowFailed(relative) {
+	if pathutil.HasAncestor(s.failed, relative) {
 		return actionFail, "parent directory failed"
 	}
 
+	directory, name, nested := strings.CutLast(relative, "/")
+	if !nested {
+		directory, name = ".", relative
+	}
+
 	// Every later operation is relative to this descriptor, so no symlink swapped in meanwhile is followed.
-	parent, err := s.parent(relative)
+	parent, err := s.parent(directory)
 	if err != nil {
 		return actionFail, err.Error()
 	}
@@ -304,8 +296,6 @@ func (s *run) entry(reader io.Reader, header *tar.Header, relative string) (acti
 	if parent >= 0 {
 		defer resource.FD(parent)
 	}
-
-	name := path.Base(relative)
 
 	existing, outcome, reason := s.decide(parent, name, kind)
 	if outcome != actionRestore {
