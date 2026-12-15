@@ -43,17 +43,27 @@ func (r *Repository) FetchBranch(ctx context.Context, remote, branch string) (st
 }
 
 func (r *Repository) remoteBranchExists(ctx context.Context, remote, branch string) (bool, error) {
-	_, err := r.run(ctx, "check-ref-format", "refs/heads/"+branch)
+	ref := "refs/heads/" + branch
+
+	_, err := r.run(ctx, "check-ref-format", ref)
 	if err != nil {
 		return false, fault.New("invalid synchronization branch")
 	}
 
-	out, err := r.run(ctx, "ls-remote", "--refs", "--", remote, "refs/heads/"+branch)
+	out, err := r.run(ctx, "ls-remote", "--refs", "--", remote, ref)
 	if err != nil {
 		return false, fault.New("Git fetch failed; check connectivity, credentials and branch access")
 	}
 
-	return len(out) != 0, nil
+	// ls-remote also matches the pattern after any slash in a longer ref.
+	for line := range strings.Lines(string(out)) {
+		_, name, found := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
+		if found && name == ref {
+			return true, nil
+		}
+	}
+
+	return false, nil
 }
 
 // IsAncestor distinguishes divergence from an execution failure.
