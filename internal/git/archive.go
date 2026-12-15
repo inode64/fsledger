@@ -23,7 +23,7 @@ func (r *Repository) CommitBefore(ctx context.Context, when time.Time) (string, 
 	// matches HEAD. The explicit UTC offset keeps the instant, including dates near the epoch.
 	before := "--before=@" + strconv.FormatInt(when.Unix(), 10) + " +0000"
 
-	out, err := r.run(ctx, "log", "-1", "--format=%H %ct", before, "HEAD")
+	out, err := r.run(ctx, "log", "-1", "--format=%H %ct", before, "HEAD", "--")
 	if err != nil {
 		return "", time.Time{}, err
 	}
