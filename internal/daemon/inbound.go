@@ -37,20 +37,11 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 		return
 	}
 
-	settings := w.cfg.Storage.Git
-	fetch, cancel := context.WithTimeout(ctx, settings.FetchTimeout)
+	interval := w.cfg.Storage.Git.FetchInterval
 
-	var remote string
-
-	target, err := config.GitRemote(settings.Remote)
-	if err == nil {
-		remote, err = w.repo.FetchBranch(fetch, target, settings.Branch)
-	}
-
-	cancel()
-
+	remote, err := w.fetchRemote(ctx)
 	if err != nil {
-		w.fetchDelay = doubledDelay(w.fetchDelay, settings.FetchInterval, maximumPublishBackoff)
+		w.fetchDelay = doubledDelay(w.fetchDelay, interval, maximumPublishBackoff)
 		w.fetchNext = now.Add(w.fetchDelay)
 		w.status.LastFetchError = err.Error()
 
@@ -58,7 +49,7 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 	}
 
 	w.fetchDelay = 0
-	w.fetchNext = now.Add(settings.FetchInterval)
+	w.fetchNext = now.Add(interval)
 	w.status.RemoteCommit, w.status.LastFetched = remote, time.Now()
 	w.status.LastFetchError = ""
 
@@ -74,6 +65,20 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 
 		w.logger.Warn("incoming synchronization postponed", "error", err)
 	}
+}
+
+func (w *worker) fetchRemote(ctx context.Context) (string, error) {
+	settings := w.cfg.Storage.Git
+
+	fetch, cancel := context.WithTimeout(ctx, settings.FetchTimeout)
+	defer cancel()
+
+	target, err := config.GitRemote(settings.Remote)
+	if err != nil {
+		return "", err
+	}
+
+	return w.repo.FetchBranch(fetch, target, settings.Branch)
 }
 
 func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) error {

@@ -23,18 +23,9 @@ const MaxInboundBlob = 64 << 20
 // FetchBranch fetches only the configured branch, never the worktree or tags.
 // An empty result means the remote branch does not exist yet.
 func (r *Repository) FetchBranch(ctx context.Context, remote, branch string) (string, error) {
-	_, err := r.run(ctx, "check-ref-format", "refs/heads/"+branch)
-	if err != nil {
-		return "", fault.New("invalid synchronization branch")
-	}
-
-	out, err := r.run(ctx, "ls-remote", "--refs", "--", remote, "refs/heads/"+branch)
-	if err != nil {
-		return "", fault.New("Git fetch failed; check connectivity, credentials and branch access")
-	}
-
-	if len(out) == 0 {
-		return "", nil
+	exists, err := r.remoteBranchExists(ctx, remote, branch)
+	if err != nil || !exists {
+		return "", err
 	}
 
 	// The private ref is forced so rewritten remote history still reaches the ancestry checks;
@@ -46,9 +37,23 @@ func (r *Repository) FetchBranch(ctx context.Context, remote, branch string) (st
 		return "", fault.New("Git fetch failed; check connectivity, credentials and branch access")
 	}
 
-	out, err = r.run(ctx, "rev-parse", "--verify", incomingRef+"^{commit}")
+	out, err := r.run(ctx, "rev-parse", "--verify", incomingRef+"^{commit}")
 
 	return strings.TrimSpace(string(out)), err
+}
+
+func (r *Repository) remoteBranchExists(ctx context.Context, remote, branch string) (bool, error) {
+	_, err := r.run(ctx, "check-ref-format", "refs/heads/"+branch)
+	if err != nil {
+		return false, fault.New("invalid synchronization branch")
+	}
+
+	out, err := r.run(ctx, "ls-remote", "--refs", "--", remote, "refs/heads/"+branch)
+	if err != nil {
+		return false, fault.New("Git fetch failed; check connectivity, credentials and branch access")
+	}
+
+	return len(out) != 0, nil
 }
 
 // IsAncestor distinguishes divergence from an execution failure.
