@@ -1,9 +1,10 @@
 package mirror
 
 import (
+	"cmp"
 	"io/fs"
 	"os"
-	"path/filepath"
+	"strings"
 
 	"github.com/inode64/fsledger/internal/filehandle"
 	"github.com/inode64/fsledger/internal/integrity"
@@ -54,10 +55,11 @@ func (cache *walkDirectories) forgetMirror() {
 // sourceParent anchors path's parent without following symlinks; release closes it unless the walk keeps it.
 func (s *Sync) sourceParent(path string) (int, string, func(), error) {
 	cache := s.walkDirectories
-	directory := filepath.Dir(path)
+	directory, base, _ := strings.CutLast(path, "/")
+	directory = cmp.Or(directory, "/")
 
 	if cache != nil && cache.sourceFD >= 0 && cache.source == directory && cache.sourceStill() {
-		return cache.sourceFD, filepath.Base(path), func() {}, nil
+		return cache.sourceFD, base, func() {}, nil
 	}
 
 	parent, name, err := integrity.OpenParent(path)
@@ -81,9 +83,9 @@ func (s *Sync) sourceParent(path string) (int, string, func(), error) {
 // mirrorLstat describes a mirror entry without following it, through the walk's mirror directory.
 func (s *Sync) mirrorLstat(relative string) (fs.FileInfo, error) {
 	cache := s.walkDirectories
-	directory := filepath.Dir(relative)
+	directory, name, nested := strings.CutLast(relative, "/")
 
-	if cache == nil || directory == "." {
+	if cache == nil || !nested {
 		return s.root.Lstat(relative) //nolint:wrapcheck // Callers wrap with their operation.
 	}
 
@@ -98,5 +100,5 @@ func (s *Sync) mirrorLstat(relative string) (fs.FileInfo, error) {
 		cache.mirror, cache.mirrorRoot = directory, root
 	}
 
-	return cache.mirrorRoot.Lstat(filepath.Base(relative)) //nolint:wrapcheck // As above.
+	return cache.mirrorRoot.Lstat(name) //nolint:wrapcheck // As above.
 }

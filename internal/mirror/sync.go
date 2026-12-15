@@ -262,25 +262,27 @@ func sourceDirectory(path string) (bool, error) {
 	return stat.Mode&unix.S_IFMT == unix.S_IFDIR, err
 }
 
-// parents makes every mirror ancestor of relative a real directory. A walk visits each directory
-// before its entries, so ancestors it already handled in this pass need no further syscalls.
-func (s *Sync) parents(relative string) error {
-	parent := filepath.Dir(relative)
-	if parent == "." {
-		return nil
+// parents makes each ancestor of an absolute source path a real directory in the mirror.
+func (s *Sync) parents(path string) error {
+	// A verified directory implies verified ancestors. Removing one invalidates its whole subtree.
+	if s.directories != nil {
+		if _, known := s.directories.Get(pathutil.Parent(path)); known {
+			return nil
+		}
 	}
 
-	current := ""
-	for part := range strings.SplitSeq(parent, "/") {
-		current = filepath.Join(current, part)
+	for index := 1; index < len(path); index++ {
+		if path[index] != '/' {
+			continue
+		}
 
 		if s.directories != nil {
-			if _, known := s.directories.Get("/" + current); known {
+			if _, known := s.directories.Get(path[:index]); known {
 				continue
 			}
 		}
 
-		err := s.copyDirectory(current)
+		err := s.copyDirectory(path[1:index])
 		if err != nil {
 			return err
 		}
@@ -369,7 +371,7 @@ func (s *Sync) copy(ctx context.Context, path, relative string, mode copyMode) e
 	}
 	defer release()
 
-	err = s.parents(relative)
+	err = s.parents(path)
 	if err != nil {
 		return fmt.Errorf("mirror parents: %w", err)
 	}
