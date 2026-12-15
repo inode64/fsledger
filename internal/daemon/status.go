@@ -3,6 +3,8 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"maps"
 	"slices"
@@ -155,7 +157,8 @@ func (w *worker) saveStatus(ctx context.Context) {
 
 	w.status.Reports = w.catalog.Reports()
 
-	data, err := json.MarshalIndent(w.status, "", "  ")
+	// Indent as we encode, keeping the existing representation of durations and nil slices.
+	data, err := jsonv2.Marshal(&w.status, json.DefaultOptionsV1(), jsontext.WithIndent("  "))
 	if err != nil {
 		w.logger.Warn("encode status", "error", err)
 
