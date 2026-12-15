@@ -329,6 +329,11 @@ Make uses `GOAMD64=v1` by default to maintain compatibility with older x86-64 CP
 You can identify a build with `make build VERSION=v1.2.3` and check the result
 using `fsledger --version`.
 
+For development, run `make tools` and `make check`. The latter includes `make deadcode`,
+which checks both binaries together and reports unreachable functions, unused test helpers
+and functions reachable only with tests. `make lint-production` checks for unused declarations
+and parameters without test callers.
+
 **Before starting**, review the installed profiles. `system` selects configuration
 for Git; `web-polling` selects `/srv/www` for a nightly inventory and enables email
 with example settings. Configure that notifier or disable its alerts and reports.

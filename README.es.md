@@ -345,6 +345,11 @@ Make usa `GOAMD64=v1` por defecto para conservar compatibilidad con CPUs x86-64 
 Puedes identificar una compilación con `make build VERSION=v1.2.3` y consultar el
 resultado mediante `fsledger --version`.
 
+Para desarrollar, ejecuta `make tools` y `make check`. El segundo incluye `make deadcode`,
+que analiza los dos binarios juntos y detecta funciones inaccesibles, auxiliares de prueba sin
+uso y funciones que solo usan las pruebas. `make lint-production` busca declaraciones y
+parámetros sin uso en el código de producción.
+
 **Antes de arrancar**, revisa los perfiles instalados. `system` selecciona configuración
 para Git; `web-polling` selecciona `/srv/www` para un inventario nocturno y habilita
 correo con datos de ejemplo. Adapta ese notifier o desactiva sus avisos e informes.

@@ -46,7 +46,7 @@ endef
 
 check: check-static check-security build test
 
-check-static: lint-config modules fmt-check lint nilaway deadcode lint-shell lint-workflows yaml markdown
+check-static: lint-config modules fmt-check lint nilaway deadcode lint-production lint-shell lint-workflows yaml markdown
 
 check-security: publication-check privacy-check vuln retracted vuln-binaries secrets secrets-staged secrets-history
 
@@ -79,6 +79,11 @@ modules:
 lint:
 	$(call with_packages,golangci-lint run ./...)
 
+# Test calls can hide unused declarations and constant arguments.
+.PHONY: lint-production
+lint-production:
+	golangci-lint run --tests=false --enable-only=unused,unparam ./...
+
 nilaway:
 	$(call with_packages,nilaway -include-pkgs=github.com/inode64/fsledger -exclude-test-files=false ./...)
 
@@ -101,12 +106,10 @@ retracted:
 		if [ -n "$$output" ]; then printf '%s\n' "$$output" >&2; exit 1; fi
 
 deadcode:
-	@set -eu; output=$$(mktemp); trap 'rm -f "$$output"' 0; \
-		deadcode ./cmd/fsledger ./cmd/fsledgerd > "$$output"; \
-		cat "$$output"; test ! -s "$$output"
+	@sh tools/check-deadcode.sh
 
 lint-shell:
-	shellcheck --shell=sh packaging/openrc/fsledger.initd packaging/openrc/fsledger.confd packaging/release.sh \
+	shellcheck --shell=sh tools/check-deadcode.sh packaging/openrc/fsledger.initd packaging/openrc/fsledger.confd packaging/release.sh \
 		packaging/debian/preinst packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm
 
 lint-workflows:
