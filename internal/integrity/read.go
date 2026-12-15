@@ -2,6 +2,7 @@ package integrity
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -77,7 +78,19 @@ func OpenParent(path string) (int, string, error) {
 		return -1, "", fault.New("source path must be clean and absolute")
 	}
 
-	fd, err := unix.Open("/", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	directory, name, _ := strings.CutLast(path, "/")
+	name = cmp.Or(name, ".")
+
+	fd, err := unix.Openat2(unix.AT_FDCWD, cmp.Or(directory, "/"), &unix.OpenHow{
+		Flags: DirectoryFlags, Mode: 0, Resolve: unix.RESOLVE_NO_SYMLINKS,
+	})
+	if err == nil {
+		return fd, name, nil
+	}
+
+	// The component walk also handles long paths and kernels without openat2.
+	// Retrying failures preserves ENOTDIR for symlinks, which Missing relies on.
+	fd, err = unix.Open("/", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return -1, "", fault.Wrap("open source root", err)
 	}
@@ -87,11 +100,6 @@ func OpenParent(path string) (int, string, error) {
 	fd, err = Descend(fd, parts[:len(parts)-1], 0)
 	if err != nil {
 		return -1, "", fault.Wrap("open source parent", err)
-	}
-
-	name := parts[len(parts)-1]
-	if name == "" {
-		name = "."
 	}
 
 	return fd, name, nil
@@ -212,8 +220,8 @@ func pathStillNames(path string, before *unix.Stat_t) error {
 	return nil
 }
 
-// LstatAnchored stats path through its parent, opened one component at a time without following symlinks: no
-// symlinked ancestor resolves it, and no path length limit applies. operation names a failed stat.
+// LstatAnchored stats path through its parent without following symlinks or imposing
+// a whole-path length limit. operation names a failed stat.
 func LstatAnchored(path, operation string) (unix.Stat_t, error) {
 	var stat unix.Stat_t
 
