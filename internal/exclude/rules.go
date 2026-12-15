@@ -1,6 +1,7 @@
 package exclude
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -108,14 +109,20 @@ func componentGlob(name string) ([]string, bool) {
 	return strings.Split(name, "*"), true
 }
 
-func (r *rules) matches(candidate string) bool {
-	relative := strings.TrimPrefix(candidate, "/")
-	slash := strings.LastIndexByte(candidate, '/')
-	name := candidate[slash+1:]
+// The ancestor walk can reuse the split needed for name and child rules.
+func (r *rules) matchAndParent(candidate string) (bool, string) {
+	parent, name, found := strings.CutLast(candidate, "/")
+	if !found {
+		parent, name = ".", candidate
+	}
 
-	return r.matchesRelative(relative, name) ||
-		strings.HasPrefix(candidate, "/") && r.matchesAbsolute(candidate, candidate[:slash], name) ||
+	relative, absolute := strings.CutPrefix(candidate, "/")
+	matched := r.matchesRelative(relative, name) ||
+		absolute && r.matchesAbsolute(candidate, parent, name) ||
 		slices.ContainsFunc(r.fallback, func(rule fallback) bool { return rule.matches(candidate, relative) })
+
+	// Root-level child rules use the empty key, but the walk must visit "/".
+	return matched, cmp.Or(parent, "/")
 }
 
 func (r *rules) matchesRelative(relative, name string) bool {

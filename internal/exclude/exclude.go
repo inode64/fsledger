@@ -112,24 +112,13 @@ func (m *Matcher) Match(path string) bool {
 		return true
 	}
 
-	// Equivalent to walking filepath.Dir up to "/" or ".", without allocating.
-	for candidate := path; candidate != "."; {
-		if m.rules.matches(candidate) {
-			return true
+	for path != "." {
+		matched, parent := m.rules.matchAndParent(path)
+		if matched || path == "/" {
+			return matched
 		}
 
-		if candidate == "/" {
-			break
-		}
-
-		switch slash := strings.LastIndexByte(candidate, '/'); slash {
-		case -1:
-			candidate = "."
-		case 0:
-			candidate = "/"
-		default:
-			candidate = candidate[:slash]
-		}
+		path = parent
 	}
 
 	return false
@@ -140,7 +129,13 @@ func (m *Matcher) Match(path string) bool {
 func (m *Matcher) MatchEntry(path string) bool {
 	path = filepath.Clean(path)
 
-	return m.reserved(path) || m.rules.matches(path)
+	if m.reserved(path) {
+		return true
+	}
+
+	matched, _ := m.rules.matchAndParent(path)
+
+	return matched
 }
 
 // Protect adds literal mandatory subtrees; metacharacters in directory names are not globs.
