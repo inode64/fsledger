@@ -358,16 +358,20 @@ func validateSourcePattern(path string) error {
 
 // sourcesMayOverlap compares component by component; two patterns are assumed to match each other.
 func sourcesMayOverlap(first, second string) bool {
-	left := strings.Split(first, "/")
-	right := strings.Split(second, "/")
+	for {
+		left, nextFirst, moreFirst := strings.Cut(first, "/")
+		right, nextSecond, moreSecond := strings.Cut(second, "/")
 
-	for index := range min(len(left), len(right)) {
-		if !componentsMayMatch(left[index], right[index]) {
+		if left != right && !componentsMayMatch(left, right) {
 			return false
 		}
-	}
 
-	return true
+		if !moreFirst || !moreSecond {
+			return true
+		}
+
+		first, second = nextFirst, nextSecond
+	}
 }
 
 func componentsMayMatch(first, second string) bool {
