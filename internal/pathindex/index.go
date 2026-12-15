@@ -4,10 +4,11 @@ package pathindex
 import (
 	"cmp"
 	"iter"
-	"path/filepath"
 	"strings"
 
 	"github.com/RaduBerinde/btreemap"
+
+	"github.com/inode64/fsledger/internal/pathutil"
 )
 
 const degree = 16
@@ -87,13 +88,10 @@ func (index *Index[V]) Subtree(path string) map[string]V {
 // Overlaps returns the subtree and indexed ancestors, respecting path components.
 func (index *Index[V]) Overlaps(path string) map[string]V {
 	result := index.Subtree(path)
-	for parent := filepath.Dir(path); parent != path; parent = filepath.Dir(parent) {
-		if value, found := index.Get(parent); found {
-			result[parent] = value
-		}
-
-		if parent == "/" {
-			break
+	for path != "/" && path != "." {
+		path = pathutil.Parent(path)
+		if value, found := index.Get(path); found {
+			result[path] = value
 		}
 	}
 

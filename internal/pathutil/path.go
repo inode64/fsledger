@@ -2,6 +2,7 @@
 package pathutil
 
 import (
+	"cmp"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -66,6 +67,32 @@ func Within(roots []string, path string) bool {
 	return slices.ContainsFunc(roots, func(root string) bool { return Contains(root, path) })
 }
 
+// Parent returns the directory of a canonical path without cleaning it again.
+func Parent(path string) string {
+	parent, _, found := strings.CutLast(path, "/")
+	if !found {
+		return "."
+	}
+
+	return cmp.Or(parent, "/")
+}
+
+// HasAncestor reports whether a strict ancestor of path is in roots.
+func HasAncestor(roots map[string]struct{}, path string) bool {
+	if len(roots) == 0 {
+		return false
+	}
+
+	for path != "/" && path != "." {
+		path = Parent(path)
+		if _, found := roots[path]; found {
+			return true
+		}
+	}
+
+	return false
+}
+
 // CompactRoots sorts canonical roots and removes duplicates and roots covered by an ancestor.
 func CompactRoots(paths []string) []string {
 	if len(paths) == 0 {
@@ -78,13 +105,6 @@ func CompactRoots(paths []string) []string {
 	}
 
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(selected)), func(path string) bool {
-		for parent := path; parent != filepath.Dir(parent); {
-			parent = filepath.Dir(parent)
-			if _, covered := selected[parent]; covered {
-				return true
-			}
-		}
-
-		return false
+		return HasAncestor(selected, path)
 	})
 }
