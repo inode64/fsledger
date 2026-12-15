@@ -4,6 +4,8 @@ package doctor
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"slices"
 	"strings"
@@ -146,10 +148,9 @@ func Print(writer io.Writer, cfg *config.Config) error {
 		return err
 	}
 
-	encoder := json.NewEncoder(writer)
-	encoder.SetIndent("", "  ")
+	encoder := jsontext.NewEncoder(writer, json.DefaultOptionsV1(), jsontext.WithIndent("  "))
 
-	return fault.Wrap("write doctor", encoder.Encode(report))
+	return fault.Wrap("write doctor", jsonv2.MarshalEncode(encoder, &report))
 }
 
 // inspectRoot skips excluded mount points as the daemon does, so they are neither listed nor probed.
