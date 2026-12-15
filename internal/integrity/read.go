@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -157,7 +158,7 @@ func (workspace *readWorkspace) read(
 
 func finishObservation(parent int, name, path string, before *unix.Stat_t, record *Record) error {
 	// /proc/self/fd anchors the parent; L* operations never dereference the final symlink.
-	anchored := fmt.Sprintf("/proc/self/fd/%d/%s", parent, name)
+	anchored := "/proc/self/fd/" + strconv.Itoa(parent) + "/" + name
 
 	err := readAttributes(anchored, record)
 	if err != nil {
