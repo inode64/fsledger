@@ -156,39 +156,35 @@ func Run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
 		defer resource.Close(auditProvider)
 	}
 
-	failures := make(chan error, len(cfg.Repositories))
+	failures := make([]error, len(cfg.Repositories))
 
 	var wait sync.WaitGroup
-	for _, name := range cfg.Names() {
+	for index, name := range cfg.Names() {
 		wait.Go(func() {
+			retrying := false
+
 			err := retryRepository(ctx, logger, name, func() error {
-				return runRepository(
-					ctx,
-					cfg.ForRepository(name),
-					name,
-					logger,
-					scanner,
-					sender,
-					auditProvider,
-					summaries,
-					matchers[name], roots[name], resolved[name], probe,
-				)
+				// A lock or backend failure can outlast the initial source selection.
+				sources := resolved[name]
+				if retrying {
+					sources = cfg.ResolveRepository(name)
+					roots[name].store(sources.Roots)
+				}
+
+				retrying = true
+
+				return runRepository(ctx, cfg.ForRepository(name), name, logger,
+					scanner, sender, auditProvider, summaries, matchers[name], roots[name], sources, probe)
 			})
 			if err != nil {
-				failures <- fmt.Errorf("repository %s: %w", name, err)
+				failures[index] = fmt.Errorf("repository %s: %w", name, err)
 			}
 		})
 	}
 
 	wait.Wait()
-	close(failures)
 
-	var result error
-	for failure := range failures {
-		result = errors.Join(result, failure)
-	}
-
-	return result
+	return errors.Join(failures...)
 }
 
 // retryRepository runs a repository until shutdown. A failure must not stop the others, nor leave this one
