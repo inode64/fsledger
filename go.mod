@@ -13,7 +13,7 @@ require (
 	github.com/go-co-op/gocron/v2 v2.23.2
 	github.com/moby/sys/mountinfo v0.8.0
 	github.com/prometheus/procfs v0.23.0
-	github.com/tmc/langchaingo v0.1.16
+	github.com/tmc/langchaingo v0.1.18
 	github.com/wneessen/go-mail v0.8.2
 	github.com/zeebo/blake3 v0.3.0
 	go.yaml.in/yaml/v3 v3.0.6
