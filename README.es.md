@@ -13,6 +13,11 @@ Conserva contenidos en Git para investigar y recuperar versiones, guarda hashes 
 metadatos sin copiar contenidos, o combina ambas opciones. Esa evidencia ayuda a
 investigar posibles infecciones, cambios no autorizados y errores de despliegue.
 
+[Descargas](https://github.com/inode64/fsledger/releases/latest) · [Primeros pasos](#primeros-pasos)
+
+Tras configurar la vigilancia, ejecuta `fsledger status` para comprobar los detectores y los cambios pendientes.
+Si también necesitas comprobar la salud del servicio, consulta [Sermo](https://github.com/inode64/Sermo).
+
 ## Contenido
 
 - [Por qué fsledger](#por-qué-fsledger)

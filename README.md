@@ -13,6 +13,11 @@ Preserve contents in Git for investigation and recovery, keep hashes and metadat
 without copying contents, or combine both approaches. Use that evidence to investigate
 suspected malware, unauthorized changes, and deployment mistakes.
 
+[Download](https://github.com/inode64/fsledger/releases/latest) · [Getting started](#getting-started)
+
+After setup, run `fsledger status` to check active detectors and pending changes.
+For service health checks alongside file monitoring, see [Sermo](https://github.com/inode64/Sermo).
+
 ## Contents
 
 - [Why fsledger](#why-fsledger)
