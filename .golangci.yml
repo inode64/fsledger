@@ -279,6 +279,7 @@ linters:
         - name: marshal-receiver
         - name: multiline-if-init
         - name: use-slices-concat
+        - name: use-slices-sort
         - name: identical-ifelseif-branches
         - name: identical-ifelseif-conditions
         - name: identical-switch-branches

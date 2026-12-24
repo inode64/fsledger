@@ -140,6 +140,17 @@ func readFile(t *testing.T, path string) string {
 	return string(content)
 }
 
+func lstat(t *testing.T, path string) fs.FileInfo {
+	t.Helper()
+
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return info
+}
+
 func writeFile(t *testing.T, path, body string, mode fs.FileMode, mtime time.Time) {
 	t.Helper()
 
@@ -175,9 +186,9 @@ func TestApplyRestoresTreeUnderPrefix(t *testing.T) {
 	}
 
 	for name, want := range map[string]fs.FileMode{configName: 0o644, "helper": 0o755, "sub": fs.ModeDir | 0o755} {
-		info, err := os.Lstat(filepath.Join(destination, name))
-		if err != nil || info.Mode() != want {
-			t.Fatalf("%s: %v %v", name, info.Mode(), err)
+		info := lstat(t, filepath.Join(destination, name))
+		if info.Mode() != want {
+			t.Fatalf("%s: %v", name, info.Mode())
 		}
 	}
 
@@ -224,9 +235,9 @@ func TestApplyAlwaysReplacesKeepingModeAndOwner(t *testing.T) {
 		t.Fatal(result.summary, result.output.String())
 	}
 
-	info, err := os.Lstat(filepath.Join(destination, configName))
-	if err != nil || info.Mode() != 0o600 {
-		t.Fatal(info.Mode(), err)
+	info := lstat(t, filepath.Join(destination, configName))
+	if info.Mode() != 0o600 {
+		t.Fatal(info.Mode())
 	}
 
 	if readFile(t, filepath.Join(destination, configName)) != configBody {
@@ -440,9 +451,9 @@ func TestApplyReusesExistingDirectoriesSilently(t *testing.T) {
 		t.Fatal(result.summary, result.output.String())
 	}
 
-	info, err := os.Lstat(filepath.Join(destination, "sub"))
-	if err != nil || info.Mode().Perm() != 0o700 {
-		t.Fatal("existing directory mode changed", info.Mode(), err)
+	info := lstat(t, filepath.Join(destination, "sub"))
+	if info.Mode().Perm() != 0o700 {
+		t.Fatal("existing directory mode changed", info.Mode())
 	}
 }
 

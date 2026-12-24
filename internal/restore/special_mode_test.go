@@ -37,9 +37,9 @@ func TestApplyAlwaysKeepsSpecialModeBits(t *testing.T) {
 				t.Fatal(result.summary, result.output.String())
 			}
 
-			info, err := os.Lstat(target)
-			if err != nil || info.Mode() != scenario.mode {
-				t.Fatal(info.Mode(), err)
+			info := lstat(t, target)
+			if info.Mode() != scenario.mode {
+				t.Fatal(info.Mode())
 			}
 
 			if readFile(t, target) != configBody {

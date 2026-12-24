@@ -2,8 +2,9 @@
 package grouping
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/inode64/fsledger/internal/config"
@@ -60,12 +61,12 @@ func (m *Manager) DueWithAttributionDelay(now time.Time, all bool, delay time.Du
 		}
 	}
 
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].First.Equal(result[j].First) {
-			return firstPath(result[i]) < firstPath(result[j])
+	slices.SortFunc(result, func(a, b event.Group) int {
+		if order := a.First.Compare(b.First); order != 0 {
+			return order
 		}
 
-		return result[i].First.Before(result[j].First)
+		return cmp.Compare(firstPath(a), firstPath(b))
 	})
 
 	return result

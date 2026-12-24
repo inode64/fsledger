@@ -194,9 +194,7 @@ fmt:
 	$(call with_packages,golangci-lint fmt ./...)
 
 fmt-check:
-	@set -eu; output=$$(mktemp); trap 'rm -f "$$output"' 0; \
-		golangci-lint fmt --diff ./... > "$$output"; \
-		cat "$$output"; test ! -s "$$output"
+	golangci-lint fmt --diff ./...
 
 yaml:
 	yamlfmt -lint
@@ -208,7 +206,7 @@ markdown:
 # Example: make fuzz FUZZ_PACKAGE=./internal/parser FUZZ_TARGET=FuzzParse
 FUZZ_TIME ?= 30s
 fuzz:
-	@test -n "$(FUZZ_PACKAGE)" -a -n "$(FUZZ_TARGET)" || { echo 'Indica FUZZ_PACKAGE y FUZZ_TARGET.'; exit 2; }
+	@test -n "$(FUZZ_PACKAGE)" -a -n "$(FUZZ_TARGET)" || { echo 'Set FUZZ_PACKAGE and FUZZ_TARGET.'; exit 2; }
 	$(GO) test -race -run='^$$' -fuzz='^$(FUZZ_TARGET)$$' -fuzztime=$(FUZZ_TIME) $(FUZZ_PACKAGE)
 
 # DESTDIR stages packaging without embedding the staging directory in service paths.

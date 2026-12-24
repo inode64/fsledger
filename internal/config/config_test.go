@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -188,5 +189,20 @@ func TestSourceLogOverlap(t *testing.T) {
 	_, err := config.Load(path)
 	if err == nil {
 		t.Fatal("source/log overlap accepted")
+	}
+}
+
+func TestMainExampleLoads(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.Load(filepath.Join("..", "..", "examples", "fsledger.yaml"))
+	if err != nil {
+		t.Fatal("main example rejected", err)
+	}
+
+	for _, name := range []string{"system", "web-polling"} {
+		if _, found := cfg.Repositories[name]; !found {
+			t.Errorf("example repository %s was not loaded", name)
+		}
 	}
 }

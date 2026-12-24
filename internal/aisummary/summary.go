@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -196,7 +195,7 @@ func (session *Session) prepare(
 		}
 	}
 
-	sort.Strings(paths)
+	slices.Sort(paths)
 
 	prepared := &preparedPatches{patches: nil, omitted: max(0, len(paths)-maxFiles)}
 

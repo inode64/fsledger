@@ -2,10 +2,11 @@
 package mountinfo
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/inode64/fsledger/internal/event"
@@ -102,7 +103,7 @@ func Resolve(path string, mounts []Mount) []Mount {
 		}
 	}
 
-	sort.Slice(nested, func(i, j int) bool { return nested[i].Point < nested[j].Point })
+	slices.SortFunc(nested, func(a, b Mount) int { return cmp.Compare(a.Point, b.Point) })
 
 	if base.Point != "" {
 		return append([]Mount{base}, nested...)

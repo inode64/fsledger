@@ -140,28 +140,37 @@ func TestCompiledRulesMatchDoublestar(t *testing.T) {
 	paths := samplePaths()
 
 	for _, patterns := range sets {
-		matcher, err := exclude.New(patterns...)
-		if err != nil {
-			t.Fatal(patterns, err)
+		t.Run(strings.Join(patterns, " "), func(t *testing.T) {
+			t.Parallel()
+			compareWithDoublestar(t, patterns, paths)
+		})
+	}
+}
+
+func compareWithDoublestar(t *testing.T, patterns, paths []string) {
+	t.Helper()
+
+	matcher, err := exclude.New(patterns...)
+	if err != nil {
+		t.Fatal(patterns, err)
+	}
+
+	// New drops empty components as filepath.Clean does; these patterns have no dot components to resolve.
+	cleaned := make([]string, 0, len(patterns))
+	for _, pattern := range patterns {
+		cleaned = append(cleaned, filepath.Clean(pattern))
+	}
+
+	for _, path := range paths {
+		want := reference(cleaned, path)
+		if matcher.Match(path) != want {
+			t.Errorf("%q on %q: Match=%v, doublestar=%v", patterns, path, !want, want)
 		}
 
-		// New drops empty components as filepath.Clean does; these patterns have no dot components to resolve.
-		cleaned := make([]string, 0, len(patterns))
-		for _, pattern := range patterns {
-			cleaned = append(cleaned, filepath.Clean(pattern))
-		}
-
-		for _, path := range paths {
-			want := reference(cleaned, path)
-			if matcher.Match(path) != want {
-				t.Errorf("%q on %q: Match=%v, doublestar=%v", patterns, path, !want, want)
-			}
-
-			// Walkers call MatchEntry only below a directory that was not excluded.
-			parent := filepath.Dir(filepath.Clean(path))
-			if parent != path && !reference(cleaned, parent) && matcher.MatchEntry(path) != want {
-				t.Errorf("%q on %q: MatchEntry=%v, doublestar=%v", patterns, path, !want, want)
-			}
+		// Walkers call MatchEntry only below a directory that was not excluded.
+		parent := filepath.Dir(filepath.Clean(path))
+		if parent != path && !reference(cleaned, parent) && matcher.MatchEntry(path) != want {
+			t.Errorf("%q on %q: MatchEntry=%v, doublestar=%v", patterns, path, !want, want)
 		}
 	}
 }
