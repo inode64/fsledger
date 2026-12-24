@@ -12,6 +12,7 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/dedupe"
 	"github.com/inode64/fsledger/internal/fault"
+	"github.com/inode64/fsledger/internal/integrity"
 )
 
 // dedupeCommand rescans a dedupe repository, hashing only what changed, then makes its identical files
@@ -49,6 +50,8 @@ func deduplicateInventory(
 	}
 
 	result, err := store.Reconcile(ctx, work.scanner, work.roots, work.matcher, false, "manual deduplication", "")
+
+	unstable, err := integrity.SplitUnstable(err)
 	if err != nil {
 		return err
 	}
@@ -61,9 +64,10 @@ func deduplicateInventory(
 	}
 
 	err = json.NewEncoder(writer).Encode(struct {
-		Result catalog.Result `json:"result"`
-		Dedupe dedupe.Summary `json:"dedupe"`
-	}{result, summary})
+		UnstablePaths []string       `json:"unstable_paths,omitempty"`
+		Result        catalog.Result `json:"result"`
+		Dedupe        dedupe.Summary `json:"dedupe"`
+	}{unstable, result, summary})
 	if err != nil {
 		return fault.Wrap("write deduplication", err)
 	}

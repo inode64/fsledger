@@ -40,27 +40,88 @@ func compile(patterns []string) *rules {
 		absolute: make(map[string]struct{}), children: make(map[string][][]string), fallback: nil,
 	}
 
-	for _, pattern := range patterns {
+	for _, pattern := range slices.Concat(patterns, absoluteForms(patterns)) {
 		directory, trailing := strings.CutSuffix(pattern, "/**")
 		if !result.add(directory) {
-			rule := fallback{
+			result.fallback = append(result.fallback, fallback{
 				pattern: pattern, directory: directory, trailing: trailing,
 				absolute: strings.HasPrefix(pattern, "/"),
 				// The directory form is a prefix of the pattern, so its literal prefix bounds both. Trailing
 				// slashes are dropped: "/**" may match nothing, the slash before it included.
 				prefix: strings.TrimRight(directory[:strings.IndexAny(directory+"*", metacharacters)], "/"),
-			}
-			result.fallback = append(result.fallback, rule)
-
-			// Its alternatives may be absolute, as in "{/srv/a,/srv/b}/**".
-			if strings.HasPrefix(pattern, "{") {
-				rule.absolute = true
-				result.fallback = append(result.fallback, rule)
-			}
+			})
 		}
 	}
 
 	return result
+}
+
+// absoluteForms expands the leading braces of patterns and returns the absolute results: "{/srv/a,b,}/c" gives
+// "/srv/a/c" and "/c". Compared whole with absolute paths, a pattern would match more than it says: the "*" of
+// "{*,srv/*}/etc" matches the empty component before the first slash of "/etc".
+func absoluteForms(patterns []string) []string {
+	var forms []string
+
+	seen := make(map[string]struct{})
+
+	for pending := slices.Clone(patterns); len(pending) > 0; {
+		pattern := pending[0]
+		pending = pending[1:]
+
+		if !strings.HasPrefix(pattern, "{") {
+			continue
+		}
+
+		alternatives, rest := leadingBraces(pattern)
+		for _, alternative := range alternatives {
+			form := alternative + rest
+			if _, known := seen[form]; known {
+				continue
+			}
+
+			seen[form] = struct{}{}
+
+			if strings.HasPrefix(form, "/") {
+				forms = append(forms, form)
+			}
+
+			pending = append(pending, form)
+		}
+	}
+
+	return forms
+}
+
+// leadingBraces splits the alternatives of the braces that start a validated pattern from what follows them.
+func leadingBraces(pattern string) ([]string, string) {
+	var alternatives []string
+
+	depth, start, class := 0, 1, false
+
+	for index := 0; index < len(pattern); index++ {
+		character := pattern[index]
+
+		switch {
+		case character == '\\':
+			index++
+		case class:
+			class = character != ']'
+		case character == '[':
+			class = true
+		case character == '{':
+			depth++
+		case character == ',' && depth == 1:
+			alternatives = append(alternatives, pattern[start:index])
+			start = index + 1
+		case character == '}':
+			depth--
+			if depth == 0 {
+				return append(alternatives, pattern[start:index]), pattern[index+1:]
+			}
+		}
+	}
+
+	return nil, ""
 }
 
 // add records a simple pattern and reports whether it had one of the simple shapes.

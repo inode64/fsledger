@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"golang.org/x/sys/unix"
 
 	"github.com/inode64/fsledger/internal/event"
 	"github.com/inode64/fsledger/internal/exclude"
@@ -129,34 +130,21 @@ func TestCoverageRecoversAfterLoss(t *testing.T) {
 func TestReplacedParentIsWatchedAgain(t *testing.T) {
 	t.Parallel()
 
-	for name, replace := range map[string]func(string) error{
-		"renamed": func(parent string) error { return os.Rename(parent, parent+".old") },
-		"deleted": os.RemoveAll,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			checkReplacedParent(t, replace)
-		})
-	}
-}
-
-func checkReplacedParent(t *testing.T, replace func(string) error) {
-	t.Helper()
-
 	parent := filepath.Join(t.TempDir(), "app")
 	root := filepath.Join(parent, "config")
+	replacement := parent + ".new"
 
-	err := os.MkdirAll(root, 0o700)
+	err := errors.Join(os.MkdirAll(root, 0o700), os.MkdirAll(filepath.Join(replacement, filepath.Base(root)), 0o700))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	detector := startedWatcher(t.Context(), t, root)
 
-	err = errors.Join(replace(parent), os.MkdirAll(root, 0o700))
+	// Exchanging both leaves no moment without a parent, which only the next walk would see back.
+	err = unix.Renameat2(unix.AT_FDCWD, replacement, unix.AT_FDCWD, parent, unix.RENAME_EXCHANGE)
 	if err != nil {
-		t.Fatal(err)
+		t.Skip("filesystem cannot exchange directories", err)
 	}
 
 	waitReason(t, detector, root, ParentReason)
@@ -180,6 +168,52 @@ func checkReplacedParent(t *testing.T, replace func(string) error) {
 	}
 
 	waitEvent(t, detector, root, "")
+}
+
+// Nothing reports the return of a deleted parent, so every walk that misses it must ask for another one. The
+// watcher is not started: its own walks would take the request.
+func TestMissingParentIsWaitedFor(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "app", "config")
+
+	matcher, err := exclude.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector, err := New(root, matcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resource.Close(detector)
+
+	detector.restoreCoverage(t.Context())
+
+	if !detector.coverageLost.Load() || detector.Dirty() || len(detector.rewalk) != 1 {
+		t.Fatal("a missing parent was taken for a covered one, or no other walk was requested")
+	}
+
+	err = os.MkdirAll(root, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector.restoreCoverage(t.Context())
+
+	if watched := detector.native.WatchList(); detector.coverageLost.Load() || len(watched) != 2 {
+		t.Fatal("the parent and the root were not watched after their return", watched)
+	}
+
+	if !detector.ReconciliationPending() {
+		t.Fatal("changes made before the root was watched again were left to the next scheduled scan")
+	}
+
+	detector.restoreCoverage(t.Context())
+
+	if detector.ReconciliationPending() {
+		t.Fatal("a walk that found the same parent requested a scan")
+	}
 }
 
 // A failed mount follower is not restored by any walk: reconciliation must keep covering mounts.

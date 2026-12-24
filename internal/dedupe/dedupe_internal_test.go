@@ -478,28 +478,32 @@ func TestRunRegroupsMembersBesideAFilesystemLowOnSpace(t *testing.T) {
 	sized(t, second)
 
 	records := append(
-		duplicates(t, first, "file-", 2, integrity.MinimumSharedSize, "x"),
-		duplicates(t, second, "file-", 2, integrity.MinimumSharedSize, "x")...,
+		duplicates(t, first, "near-", 2, integrity.MinimumSharedSize, "x"),
+		duplicates(t, second, "far-", 2, integrity.MinimumSharedSize, "x")...,
 	)
-	slices.SortFunc(records, func(one, other integrity.Record) int { return slices.Compare(one.Path, other.Path) })
-
 	memo := &Memo{}
 	probes := 0
 
 	var calls []request
 
-	kernel := probed(fakeKernel(t, nil, &calls), nil, &probes)
+	elsewhere := map[string]int32{"far-0": -int32(unix.EXDEV), "far-1": -int32(unix.EXDEV)}
+	otherFilesystems := probed(fakeKernel(t, elsewhere, &calls), nil, &probes)
+	subvolumes := probed(fakeKernel(t, nil, &calls), nil, &probes)
 
-	// Each filesystem's own source leaves its other member unshared. Once the fake kernel has shared the
-	// whole group with one source, as btrfs does across subvolumes with distinct devices, those pairs stay
-	// known instead of regrouping.
-	for pass, want := range []struct{ minFree, files, known, low, probes int }{
-		{minFree: 100, files: 0, known: 0, low: 2, probes: 2},
-		{minFree: 0, files: 3, known: 0, low: 0, probes: 2},
-		{minFree: 100, files: 0, known: 3, low: 0, probes: 3},
+	// Each filesystem's own source leaves its other member unshared. Devices that the kernel accepts in one
+	// request, as btrfs does with subvolumes, are one filesystem: the first source leaves the whole group
+	// unshared, and once it has shared with it, those pairs stay known instead of regrouping.
+	for pass, want := range []struct {
+		kernel                             func(int, *unix.FileDedupeRange) error
+		minFree, files, known, low, probes int
+	}{
+		{kernel: otherFilesystems, minFree: 100, files: 0, known: 0, low: 2, probes: 2},
+		{kernel: subvolumes, minFree: 100, files: 0, known: 0, low: 3, probes: 3},
+		{kernel: subvolumes, minFree: 0, files: 3, known: 0, low: 0, probes: 3},
+		{kernel: subvolumes, minFree: 100, files: 0, known: 3, low: 0, probes: 4},
 	} {
 		summary, err := deduplicate(t.Context(), listed(records), integrity.NewScanner(1, 1), []string{first, second},
-			matcher(t), memo, want.minFree, kernel)
+			matcher(t), memo, want.minFree, want.kernel)
 		if err != nil || summary.Groups != 1 || summary.Files != want.files || summary.Known != want.known ||
 			summary.LowSpace != want.low || probes != want.probes {
 			t.Fatalf("pass %d: %+v after %+v and %d probes: %v", pass, summary, calls, probes, err)

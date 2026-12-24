@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/resource"
@@ -55,6 +58,44 @@ func TestDedupeScansAndSharesIdenticalFiles(t *testing.T) {
 	if report.Result.Changed == 0 || report.Dedupe.Groups != 1 || len(report.Dedupe.Errors) != 0 ||
 		report.Dedupe.Files+report.Dedupe.Unsupported+report.Dedupe.LowSpace != 1 {
 		t.Fatalf("report %+v from %s", report, output)
+	}
+}
+
+// A file another process holds a lease on cannot be read for now. It is left out and named, and the others are shared.
+func TestDedupeLeavesUnstableFilesOut(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	invoke := dedupeRepository(t, root)
+	leased := filepath.Join(root, "source", "leased")
+	writeFiles(t, root, map[string]string{"source/leased": "content"})
+
+	holder, err := unix.Open(leased, unix.O_RDWR|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resource.FD(holder)
+
+	_, err = unix.FcntlInt(uintptr(holder), unix.F_SETLEASE, unix.F_WRLCK)
+	if err != nil {
+		t.Skip("temporary filesystem lacks leases:", err)
+	}
+
+	output, err := invoke(dedupeCommand)
+	if err != nil {
+		t.Fatal(output, err)
+	}
+
+	var report struct {
+		UnstablePaths []string `json:"unstable_paths"`
+		Dedupe        struct {
+			Groups int `json:"groups"`
+		} `json:"dedupe"`
+	}
+
+	err = json.Unmarshal([]byte(output), &report)
+	if err != nil || report.Dedupe.Groups != 1 || !slices.Equal(report.UnstablePaths, []string{leased}) {
+		t.Fatalf("report %+v from %s: %v", report, output, err)
 	}
 }
 

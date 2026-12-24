@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -64,6 +65,8 @@ type Watcher struct {
 	// the walks that found one.
 	deepMarks       atomic.Uint64
 	deepDirectories atomic.Bool
+	// parentReplaced, which only the walks after a loss use, reports that one of them had to watch another parent.
+	parentReplaced bool
 }
 
 // New allocates an inotify instance; Start installs coverage.
@@ -113,6 +116,9 @@ func (w *Watcher) Dirty() bool {
 
 	return dirty
 }
+
+// ReconciliationPending consumes the scan requested once another parent is watched.
+func (w *Watcher) ReconciliationPending() bool { return w.queue.ReconciliationPending() }
 
 // PollingRequired covers watches potentially missed during an overflow or reader failure, and filesystems the
 // watches cannot follow: another one mounted below the root after Start, as for a nested mount without a usable
@@ -489,38 +495,16 @@ func (w *Watcher) restoreLoop(ctx context.Context) {
 }
 
 // restoreCoverage watches directories created during a loss, and the parent of the root again, which may be
-// another one by now. Directories deleted during it lost their watches
-// with their inodes, and fsnotify forgot them: the bookkeeping forgets them too, or a recreated directory
-// reusing the inode number would count as watched. A failed walk, one stopped by Close, or a loss consumed
-// meanwhile, keeps coverage lost.
+// another one by now. A failed walk, one stopped by Close, or a loss consumed meanwhile, keeps coverage lost.
 func (w *Watcher) restoreCoverage(ctx context.Context) {
 	epoch := w.lossEpoch.Load()
 
 	err := fault.Wrap("restore watches", ctx.Err())
 	if err == nil {
-		err = w.watchParent()
+		err = w.restoreParent()
 	}
 
-	w.coverage.Lock()
-
-	watched := make(map[string]bool)
-	for _, name := range w.native.WatchList() {
-		watched[name] = true
-	}
-
-	var forgotten []string
-
-	for name := range w.directories.names.All() {
-		if !watched[name] {
-			forgotten = append(forgotten, name)
-		}
-	}
-
-	for _, name := range forgotten {
-		w.directories.remove(name)
-	}
-
-	w.coverage.Unlock()
+	w.forgetUnwatched()
 
 	// The lock is taken per directory: held for the whole walk, it would stop the reader, which takes it for
 	// every created or removed name, and overflow the queues again.
@@ -554,6 +538,50 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 		if w.lossEpoch.Load() != epoch {
 			w.coverageLost.Store(true)
 		}
+
+		// Nothing reported what changed below another parent before this walk.
+		if w.parentReplaced {
+			w.parentReplaced = false
+			w.queue.RequestReconciliation()
+		}
+	}
+}
+
+// restoreParent watches the parent of the root again. fsnotify drops the watch of a deleted or moved directory, so
+// one without a watch is another directory than before.
+func (w *Watcher) restoreParent() error {
+	w.parentReplaced = w.parentReplaced || !slices.Contains(w.native.WatchList(), filepath.Dir(w.path))
+
+	err := w.watchParent()
+	if errors.Is(err, os.ErrNotExist) {
+		// No watch reports that directory's return, so the walk is repeated until it is there.
+		w.loseCoverage()
+	}
+
+	return err
+}
+
+// forgetUnwatched drops from the bookkeeping the directories deleted during a loss, whose watches went with
+// their inodes, as fsnotify did: a recreated directory reusing the inode number would count as watched.
+func (w *Watcher) forgetUnwatched() {
+	w.coverage.Lock()
+	defer w.coverage.Unlock()
+
+	watched := make(map[string]bool)
+	for _, name := range w.native.WatchList() {
+		watched[name] = true
+	}
+
+	var forgotten []string
+
+	for name := range w.directories.names.All() {
+		if !watched[name] {
+			forgotten = append(forgotten, name)
+		}
+	}
+
+	for _, name := range forgotten {
+		w.directories.remove(name)
 	}
 }
 

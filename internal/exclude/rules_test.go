@@ -3,6 +3,7 @@ package exclude_test
 import (
 	"math/rand/v2"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,7 +29,7 @@ func edges() []string {
 	return []string{
 		"**", "/**", "**/*", "/*", "/", "*", "a", "a/**", "/a", "/a/**", "**/a*", "**/*a", "**/a*b*c", "**/*a*",
 		"**/a*a", "**/ab*ba", "/etc/*", "/etc/x*/**", "/a/b*/**", "**/a/b", "**/a/b/**", "**/[ab]", "**/{a,b}",
-		"{/a,**/b}/**",
+		"{/a,**/b}/**", "{*,srv/*}/etc/**", "{,/a}/b/**", `{/a\,b,[,}]x,{/c,d*}}/a`,
 		"/e?c/**", "**/a/**/b", "*/a", "/*/a", `**/e\?c`, "**/*/a", "**/a/*",
 		"**/a/", "/a/", "a/", "**/a/b/", "/a*", "/*a*/b", "**/*.[ch]", `**/\*x`, "**/a b", "/a b/**",
 		"**/a/b*", "/a/**/b*", "**/.a", "**/a.b*c", "/**/a", "**/**/a", "**/a*/**", "/a*/**", "a*",
@@ -92,13 +93,22 @@ func referenceCandidate(patterns []string, candidate string) bool {
 			target = strings.TrimPrefix(candidate, "/")
 		}
 
-		if referencePattern(pattern, target) ||
-			strings.HasPrefix(pattern, "{") && referencePattern(pattern, candidate) {
+		absolute := func(form string) bool { return referencePattern(form, candidate) }
+		if referencePattern(pattern, target) || slices.ContainsFunc(absoluteAlternatives(pattern), absolute) {
 			return true
 		}
 	}
 
 	return false
+}
+
+// absoluteAlternatives writes out the absolute patterns that the leading braces of some edges stand for.
+func absoluteAlternatives(pattern string) []string {
+	return map[string][]string{
+		"{/a,**/b}/**":            {"/a/**"},
+		"{,/a}/b/**":              {"/b/**", "/a/b/**"},
+		`{/a\,b,[,}]x,{/c,d*}}/a`: {`/a\,b/a`, "/c/a"},
+	}[pattern]
 }
 
 func samplePaths() []string {

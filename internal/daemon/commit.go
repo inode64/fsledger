@@ -342,9 +342,10 @@ func (w *worker) rememberChange(result catalog.Result) {
 }
 
 // announceRecovery runs after a complete reconciliation. The announcement itself waits for the quiet
-// period: a relapse inside it belongs to the error already announced.
+// period: a relapse inside it belongs to the error already announced. Warnings kept from an earlier recovery
+// wait for theirs without an announced error.
 func (w *worker) announceRecovery(ctx context.Context) error {
-	if !w.announcedError {
+	if !w.announcedError && (w.pendingError || !slices.ContainsFunc(w.errorReasons, w.recoverable)) {
 		return nil
 	}
 
@@ -360,12 +361,17 @@ func (w *worker) settleRecovery(ctx context.Context, now time.Time) error {
 		return nil
 	}
 
-	err := w.catalog.Announce(ctx, config.NotificationRecovery, strings.Join(w.errorReasons, "; "))
-	if err != nil {
-		return err
+	recovered := slices.DeleteFunc(slices.Clone(w.errorReasons), func(reason string) bool {
+		return !w.recoverable(reason)
+	})
+	if len(recovered) > 0 {
+		err := w.catalog.Announce(ctx, config.NotificationRecovery, strings.Join(recovered, "; "))
+		if err != nil {
+			return err
+		}
 	}
 
-	w.errorReasons = nil
+	w.errorReasons = slices.DeleteFunc(w.errorReasons, w.recoverable)
 	w.announcedError = false
 	w.recovered = false
 	w.refreshWarnings()

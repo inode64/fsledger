@@ -271,20 +271,56 @@ func (work *pass) lowOnSpace(source *member) bool {
 
 // skip leaves the members on the source's filesystem unshared and returns those elsewhere, which form a
 // group of their own. Pairs already sharing stay known.
-func (work *pass) skip(source *member, rest []integrity.Record) []integrity.Record {
-	var leftover []integrity.Record
+func (work *pass) skip(
+	ctx context.Context, source *member, rest []integrity.Record,
+) ([]integrity.Record, error) {
+	var otherDevice, leftover []integrity.Record
 
 	for _, record := range rest {
 		switch {
 		case work.knownPair(source, &record):
 		case record.Device != source.record.Device:
-			leftover = append(leftover, record)
+			otherDevice = append(otherDevice, record)
 		default:
 			work.summary.LowSpace++
 		}
 	}
 
-	return leftover
+	for batch := range slices.Chunk(otherDevice, batchFiles) {
+		moved, err := work.skipDevices(ctx, source, batch)
+		if err != nil {
+			return nil, err
+		}
+
+		leftover = append(leftover, moved...)
+	}
+
+	return leftover, nil
+}
+
+// skipDevices returns the members of batch on another filesystem. Each btrfs subvolume has a device of its own,
+// so only the kernel can tell: it compares the filesystems even for a request without length, which shares nothing.
+func (work *pass) skipDevices(
+	ctx context.Context, source *member, batch []integrity.Record,
+) ([]integrity.Record, error) {
+	targets := work.openTargets(source, batch)
+	statuses, whole, _, err := work.ask(ctx, source, targets, 0, 0)
+
+	for _, target := range targets {
+		resource.Close(target.file)
+	}
+
+	var leftover []integrity.Record
+
+	for index, status := range statuses {
+		if elsewhere(source, targets[index], status, whole) {
+			leftover = append(leftover, targets[index].record)
+		} else {
+			work.summary.LowSpace++
+		}
+	}
+
+	return leftover, err
 }
 
 // knownPair counts a destination the memo knows already shares the source's extents, and keeps it known.
@@ -315,7 +351,7 @@ func (work *pass) openSource(members []integrity.Record) (*member, []integrity.R
 
 func (work *pass) share(ctx context.Context, source *member, rest []integrity.Record) ([]integrity.Record, error) {
 	if work.lowOnSpace(source) {
-		return work.skip(source, rest), nil
+		return work.skip(ctx, source, rest)
 	}
 
 	var leftover []integrity.Record

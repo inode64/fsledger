@@ -180,3 +180,57 @@ func TestRelapseCancelsHeldRecovery(t *testing.T) {
 		t.Fatalf("relapse announced again or recovered early: %d %v", len(deliveries), err)
 	}
 }
+
+// A source that is still skipped has not recovered, however often the others are reconciled. Its warning stays in the
+// status, later errors are announced again, and its own recovery follows once it can be read.
+func TestSkippedSourceRecoversOnlyOnceItIsRead(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	runner.catalog.Notifications.Use = []string{opsNotifier}
+	runner.catalog.Notifications.Events = []string{config.NotificationError, config.NotificationRecovery}
+	runner.catalog.Notifications.BatchWindow = 0
+
+	const skipped = "/srv/private: permission denied"
+
+	sources := config.Sources{Roots: runner.roots, Missing: nil, Skipped: []string{skipped}, Incomplete: true}
+	reconcile := func() {
+		t.Helper()
+		runner.recordSources(sources)
+
+		err := runner.reconcile(t.Context(), "scheduled")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	runner.recordSources(sources)
+	runner.announceError(t.Context())
+
+	reason := announced(t, runner, config.NotificationError).Reason
+	if reason != skippedReason(skipped) {
+		t.Fatal("skipped source not reported:", reason)
+	}
+
+	reconcile()
+
+	runner.warn("overflow")
+	runner.announceError(t.Context())
+
+	_ = announced(t, runner, config.NotificationError)
+
+	reconcile()
+
+	recovered := announced(t, runner, config.NotificationRecovery).Reason
+	if recovered != "overflow" || !slices.Equal(runner.status.Warnings, []string{reason}) {
+		t.Fatal("wrong recovery:", recovered, runner.status.Warnings)
+	}
+
+	sources.Skipped = nil
+
+	reconcile()
+
+	recovered = announced(t, runner, config.NotificationRecovery).Reason
+	if recovered != reason || len(runner.status.Warnings) != 0 {
+		t.Fatal("wrong recovery:", recovered, runner.status.Warnings)
+	}
+}

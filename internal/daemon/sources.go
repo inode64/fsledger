@@ -48,11 +48,21 @@ func (w *worker) recordSources(sources config.Sources) {
 
 	if !slices.Equal(w.status.SkippedSources, sources.Skipped) {
 		for _, reason := range sources.Skipped {
-			w.warn("source skipped: " + reason)
+			w.warn(skippedReason(reason))
 		}
 	}
 
 	w.status.MissingSources, w.status.SkippedSources = sources.Missing, sources.Skipped
+}
+
+func skippedReason(source string) string { return "source skipped: " + source }
+
+// recoverable reports a warning that a complete reconciliation leaves behind. A source that is still skipped was
+// not part of it: its warning stays.
+func (w *worker) recoverable(reason string) bool {
+	return !slices.ContainsFunc(w.status.SkippedSources, func(source string) bool {
+		return skippedReason(source) == reason
+	})
 }
 
 // refreshSources re-reads what the configured paths select. It reports a pending change, which

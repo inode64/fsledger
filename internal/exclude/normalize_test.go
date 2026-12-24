@@ -21,6 +21,9 @@ func TestNewNormalizesSeparatorsCleanPathsNeverContain(t *testing.T) {
 		"cache/":           {"/srv/cache/a": false, "cache/a": true},
 		// Alternatives may be absolute, relative to "/" or recursive.
 		"{/srv/a,srv/b,**/c}/**": {"/srv/a/x": true, "/srv/b": true, "/opt/c/x": true, "/srv/ab": false, "/srv": false},
+		// An alternative that is not absolute never matches the empty component before the first slash.
+		"{*,srv/*}/etc/**": {"/etc/passwd": false, "/home/etc/x": true, "/srv/a/etc/x": true},
+		"{,/srv/*}/etc/**": {"/etc/passwd": true, "/home/etc/x": false, "/srv/a/etc/x": true},
 		// An escaped separator stays as written and is accepted.
 		`/srv\/`: {"/srv": false},
 	} {
