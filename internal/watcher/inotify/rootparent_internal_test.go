@@ -26,16 +26,7 @@ func TestRootParentRemovalIsCanonical(t *testing.T) {
 
 	const root = "/etc"
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(root, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, root)
 
 	detector.directories.set(root, watcher.DirectoryIdentity{Device: 0, Inode: 1, Birth: 0})
 	detector.directories.set(filepath.Join(root, "ssh"), watcher.DirectoryIdentity{Device: 0, Inode: 2, Birth: 0})
@@ -67,16 +58,7 @@ func TestRootParentCreationRestoresCoverage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(root, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, root)
 
 	detector.handle(fsnotify.Event{Name: "/" + root, Op: fsnotify.Create})
 
@@ -93,21 +75,7 @@ func TestRootParentCreationRestoresCoverage(t *testing.T) {
 func TestCoverageRecoversAfterLoss(t *testing.T) {
 	t.Parallel()
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(t.TempDir(), matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
-
-	err = detector.Start(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	detector := startedWatcher(t.Context(), t, t.TempDir())
 
 	detector.queue.Lose("inotify queue overflow")
 
@@ -177,16 +145,7 @@ func TestMissingParentIsWaitedFor(t *testing.T) {
 
 	root := filepath.Join(t.TempDir(), "app", "config")
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(root, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, root)
 
 	detector.restoreCoverage(t.Context())
 
@@ -194,7 +153,7 @@ func TestMissingParentIsWaitedFor(t *testing.T) {
 		t.Fatal("a missing parent was taken for a covered one, or no other walk was requested")
 	}
 
-	err = os.MkdirAll(root, 0o700)
+	err := os.MkdirAll(root, 0o700)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,16 +179,7 @@ func TestMissingParentIsWaitedFor(t *testing.T) {
 func TestStoppedMountFollowerKeepsPolling(t *testing.T) {
 	t.Parallel()
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(t.TempDir(), matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, t.TempDir())
 
 	detector.stopFollowing(nil)
 
@@ -286,16 +236,7 @@ func TestRestoreWalkStopsWithItsContext(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(root, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, root)
 
 	detector.coverageLost.Store(true)
 
@@ -369,16 +310,7 @@ func TestErrorsDrainBeforeStart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(root, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, root)
 
 	err = errors.Join(detector.native.Add(root), detector.native.Add(moved))
 	if err != nil {

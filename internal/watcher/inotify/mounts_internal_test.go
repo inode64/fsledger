@@ -301,19 +301,9 @@ func mountAt(point string, id, minor int) mountinfo.Mount {
 func treeWatcher(t *testing.T, root string) *Watcher {
 	t.Helper()
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	detector := newWatcher(t, root)
 
-	detector, err := New(root, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { resource.Close(detector) })
-
-	err = detector.addTree(root)
+	err := detector.addTree(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,6 +312,20 @@ func treeWatcher(t *testing.T, root string) *Watcher {
 }
 
 func startedWatcher(ctx context.Context, t *testing.T, root string, nested ...string) *Watcher {
+	t.Helper()
+
+	detector := newWatcher(t, root, nested...)
+
+	err := detector.Start(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return detector
+}
+
+// newWatcher returns a watcher without exclusions that has not started yet.
+func newWatcher(t *testing.T, root string, nested ...string) *Watcher {
 	t.Helper()
 
 	matcher, err := exclude.New()
@@ -335,11 +339,6 @@ func startedWatcher(ctx context.Context, t *testing.T, root string, nested ...st
 	}
 
 	t.Cleanup(func() { resource.Close(detector) })
-
-	err = detector.Start(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	return detector
 }

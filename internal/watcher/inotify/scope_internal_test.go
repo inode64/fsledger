@@ -13,7 +13,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/inode64/fsledger/internal/event"
-	"github.com/inode64/fsledger/internal/exclude"
 	"github.com/inode64/fsledger/internal/resource"
 	"github.com/inode64/fsledger/internal/watcher"
 )
@@ -30,18 +29,9 @@ func TestSiblingCreateDoesNotInstallRecursiveWatches(t *testing.T) {
 		}
 	}
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	detector := newWatcher(t, root)
 
-	detector, err := New(root, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
-
-	err = detector.native.Add(parent)
+	err := detector.native.Add(parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,16 +55,7 @@ func TestVanishedDirectoryIsNotCoverageLoss(t *testing.T) {
 	t.Parallel()
 	parent := t.TempDir()
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(parent, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, parent)
 
 	opened, err := os.Open(parent) //nolint:gosec // The test's own temporary directory.
 	if err != nil {
@@ -111,16 +92,7 @@ func TestMisdirectedWatchIsRemoved(t *testing.T) {
 		}
 	}
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(parent, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, parent)
 
 	//nolint:gosec // The test created this directory in its own temporary tree.
 	opened, err := os.Open(filepath.Join(parent, "elsewhere"))
@@ -232,21 +204,12 @@ func TestSwappedWatchedNameDoesNotPanic(t *testing.T) {
 	parent := t.TempDir()
 	listed, other := filepath.Join(parent, "listed"), filepath.Join(parent, "other")
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(parent, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, parent)
 
 	opened := make(map[string]*os.File)
 
 	for _, name := range []string{listed, other} {
-		err = os.Mkdir(name, 0o700)
+		err := os.Mkdir(name, 0o700)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -265,7 +228,7 @@ func TestSwappedWatchedNameDoesNotPanic(t *testing.T) {
 		}
 	}
 
-	err = os.Rename(listed, filepath.Join(parent, "moved"))
+	err := os.Rename(listed, filepath.Join(parent, "moved"))
 	if err == nil {
 		err = os.Symlink(other, listed)
 	}
@@ -297,18 +260,9 @@ func TestStaleWalkVisitKeepsNewerWatch(t *testing.T) {
 	root := t.TempDir()
 	name := filepath.Join(root, "n")
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	detector := newWatcher(t, root)
 
-	detector, err := New(root, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
-
-	err = os.Mkdir(name, 0o700)
+	err := os.Mkdir(name, 0o700)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,18 +370,9 @@ func TestIdentityFailureIsNotASkippedDirectory(t *testing.T) {
 
 	parent := t.TempDir()
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	detector := newWatcher(t, parent)
 
-	detector, err := New(parent, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
-
-	err = detector.watchDirectory(parent, -1)
+	err := detector.watchDirectory(parent, -1)
 	if err == nil || errors.Is(err, filepath.SkipDir) {
 		t.Fatal("identity failure was treated as a directory that left", err)
 	}
@@ -440,16 +385,7 @@ func TestUnstatedCreateReportsCoverageLoss(t *testing.T) {
 
 	root := t.TempDir()
 
-	matcher, err := exclude.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	detector, err := New(root, matcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.Close(detector)
+	detector := newWatcher(t, root)
 
 	// A NUL in the name makes Lstat fail with EINVAL, which is not "the name disappeared".
 	detector.maintainCoverage(fsnotify.Event{Name: root + "/new\x00dir", Op: fsnotify.Create})
