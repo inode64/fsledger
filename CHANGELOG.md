@@ -18,6 +18,8 @@ Changes in behavior:
   retries end, about a day later, and counts those notifications in `catalog.rejected_notifications`.
 - `fsledger metrics` writes the state of every repository in Prometheus text format, from the snapshots that
   `status` shows.
+- `fsledger mcp --client NAME` lets an MCP client read the status, the sources, the history of changes and, with the
+  level `backup`, the resolved configuration. It changes nothing and serves only the clients of `mcp.yaml`.
 
 Fixes:
 

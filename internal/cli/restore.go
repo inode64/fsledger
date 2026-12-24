@@ -167,7 +167,7 @@ func restorePaths(operands []string, destination string) ([]string, error) {
 }
 
 func restoreFromRepository(ctx context.Context, writer io.Writer, cfg *config.Config, request restoreRequest) error {
-	backend, err := restoreBackend(ctx, cfg, request.repository)
+	backend, err := recordedHistory(ctx, cfg, request.repository)
 	if err != nil {
 		return err
 	}
@@ -258,16 +258,18 @@ func restoreArchive(
 	return summary, errors.Join(err, closeErr)
 }
 
-// restoreBackend selects an existing Git mirror with at least one commit; Git's own failure on a
+// recordedHistory selects an existing Git mirror with at least one commit; Git's own failure on a
 // missing HEAD would be opaque because its stderr is discarded.
-func restoreBackend(ctx context.Context, cfg *config.Config, name string) (*gitrepo.Repository, error) {
+func recordedHistory(ctx context.Context, cfg *config.Config, name string) (*gitrepo.Repository, error) {
 	repo, err := selectRepository(cfg, name)
 	if err != nil {
 		return nil, err
 	}
 
 	if repo.Type != config.RepositoryGit {
-		return nil, fault.New("restore requires a git repository; " + name + " is " + repo.Type)
+		return nil, fault.New(
+			"repository " + name + " keeps no contents or history: its type is " + repo.Type + ", not git",
+		)
 	}
 
 	backend := gitBackend(cfg, name)

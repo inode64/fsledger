@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 
 	"github.com/inode64/fsledger/internal/fault"
@@ -39,6 +40,10 @@ func Run(args []string, stdout, stderr io.Writer) error {
 
 	if command == commandMetrics {
 		return runMetrics(args[1:], stdout, stderr)
+	}
+
+	if command == commandMCP {
+		return runMCP(args[1:], os.Stdin, stdout, stderr)
 	}
 
 	return runConfigured(command, args[1:], stdout, stderr)
@@ -227,4 +232,5 @@ const (
 	commandVerify  = "verify"
 	commandDedupe  = "dedupe"
 	commandMetrics = "metrics"
+	commandMCP     = "mcp"
 )

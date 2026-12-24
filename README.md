@@ -817,6 +817,52 @@ A repository without a snapshot, because the daemon is stopped or has not starte
 `fsledger_running`, with the value 0. One whose snapshot cannot be read is left out with a message
 on standard error, and the command fails if that leaves none.
 
+### MCP server
+
+`fsledger mcp --client NAME` answers the questions of an MCP client, such as an AI assistant, over
+standard input and output. It opens no port and changes nothing. The clients are in `mcp.yaml`, next
+to the main configuration, and nobody is served until you add one:
+
+```yaml
+# /etc/fsledger/mcp.yaml
+clients:
+  viewer: {access: read}
+  maintainer: {access: backup}
+```
+
+| Tool | Level | Arguments and answer |
+| --- | --- | --- |
+| `status` | `read` | `repository`, optional: what `fsledger status` shows |
+| `check` | `read` | Whether the configuration is valid, and the sources present, missing and skipped |
+| `history` | `read` | `repository`; optional `path`, `date` and `limit` (1 to 100, 20 by default) |
+| `configuration` | `backup` | What `fsledger check --effective` shows, or why the configuration is not valid |
+
+The levels are `read`, `backup`, `write` and `admin`, and each one includes the ones before it. As no
+tool changes the system, `write` and `admin` give the same as `backup`. Each tool publishes its level
+in `_meta`, under `io.github.inode64/access`. An unknown client, level or argument is refused, and
+`mcp.yaml` is read again for every call, so removing a client there revokes it at once.
+
+`history` lists the commits of a Git repository, the newest first, with the changed paths and the user
+and process that Linux reported, but never contents. `date` takes the forms of `restore --date` and
+selects the commits up to that moment. The answers are JSON. Lists of more than 100 elements and texts
+of more than 4 KiB are cut, which `truncated: true` tells, and an answer of more than 256 KiB is
+refused. A call lasts 30 seconds at most.
+
+The state and the configuration are readable only by root, so the server has to run as root. For
+another account, authorize the complete command with its client in sudoers, or give an SSH key that
+command and nothing else:
+
+```text
+assistant ALL=(root) NOPASSWD: /usr/bin/fsledger mcp --client viewer
+```
+
+```text
+restrict,command="/usr/bin/fsledger mcp --client viewer" ssh-ed25519 PUBLIC_KEY viewer
+```
+
+The names of files, users and processes come from the monitored system and can contain text written to
+mislead an assistant. A client that uses a cloud service sends it the answers.
+
 ## Data protection
 
 - **Choose what to archive before starting.** A secret that enters Git can remain

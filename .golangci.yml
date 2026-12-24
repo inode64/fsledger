@@ -43,6 +43,7 @@ linters:
             - github.com/zeebo/blake3$
             - github.com/cespare/xxhash/v2$
             - github.com/wneessen/go-mail$
+            - github.com/modelcontextprotocol/go-sdk/mcp$
             - go.yaml.in/yaml/v3$
             - golang.org/x/sys/unix$
             - github.com/inode64/fsledger$
@@ -112,6 +113,14 @@ linters:
           deny:
             - pkg: github.com/wneessen/go-mail
               desc: Keep SMTP transport types in internal/notify.
+        mcp-adapter:
+          list-mode: lax
+          files:
+            - $all
+            - '!**/internal/mcpserver/*.go'
+          deny:
+            - pkg: github.com/modelcontextprotocol/go-sdk
+              desc: Keep the MCP SDK in internal/mcpserver.
     errcheck:
       check-type-assertions: true
       check-blank: true

@@ -36,27 +36,35 @@ func printStatus(stdout io.Writer, cfg *config.Config) error {
 	encoder := jsontext.NewEncoder(stdout, json.DefaultOptionsV1(), jsontext.WithIndent("  "))
 
 	for _, name := range cfg.Names() {
-		state, err := readStatus(cfg, name)
-
-		var output any = state
-
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			// A missing snapshot after reboot must not hide the other repositories.
-			output = missingStatus{
-				Repository: name, Type: cfg.Repositories[name].Type, Warnings: []string{statusMissing}, Running: false,
-			}
-		case err != nil:
-			return fmt.Errorf("status unavailable for %s: %w", name, err)
+		state, err := repositoryStatus(cfg, name)
+		if err != nil {
+			return err
 		}
 
-		err = jsonv2.MarshalEncode(encoder, output)
+		err = jsonv2.MarshalEncode(encoder, state)
 		if err != nil {
 			return fault.Wrap("write status", err)
 		}
 	}
 
 	return nil
+}
+
+// repositoryStatus returns the snapshot of a repository, or what stands for a missing one: after a reboot it must
+// not hide the other repositories.
+func repositoryStatus(cfg *config.Config, name string) (any, error) {
+	state, err := readStatus(cfg, name)
+
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return missingStatus{
+			Repository: name, Type: cfg.Repositories[name].Type, Warnings: []string{statusMissing}, Running: false,
+		}, nil
+	case err != nil:
+		return nil, fmt.Errorf("status unavailable for %s: %w", name, err)
+	default:
+		return state, nil
+	}
 }
 
 // readStatus returns the snapshot of a repository; a failed decode discards the partial state.

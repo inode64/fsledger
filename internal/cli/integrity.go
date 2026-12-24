@@ -54,7 +54,8 @@ func printCheck(writer io.Writer, cfg *config.Config) error {
 	return fault.Wrap("write check result", err)
 }
 
-func printEffective(writer io.Writer, cfg *config.Config) error {
+// effectiveConfiguration is the resolved configuration without credentials.
+func effectiveConfiguration(cfg *config.Config) map[string]any {
 	notifiers := make(map[string]config.Notifier, len(cfg.Notifiers))
 	for name, notifier := range cfg.Notifiers {
 		if notifier.DSN != "" {
@@ -68,15 +69,17 @@ func printEffective(writer io.Writer, cfg *config.Config) error {
 		notifiers[name] = notifier
 	}
 
-	report := map[string]any{
+	return map[string]any{
 		"sources": cfg.ResolveSources(),
 		"paths":   cfg.Paths, "scan": cfg.Scan, "ai": cfg.AI,
 		"repositories": cfg.Repositories, "notifiers": notifiers, "exclude": cfg.Exclude,
 		"logging": cfg.Logging, "server": cfg.Server, "notifications": cfg.Notifications,
 		"reports": cfg.Reports,
 	}
+}
 
-	return fault.Wrap("write effective configuration", yaml.NewEncoder(writer).Encode(report))
+func printEffective(writer io.Writer, cfg *config.Config) error {
+	return fault.Wrap("write effective configuration", yaml.NewEncoder(writer).Encode(effectiveConfiguration(cfg)))
 }
 
 // verifyCommand runs a manual full scan with the repository lock, so the daemon must be stopped.

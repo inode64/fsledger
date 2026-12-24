@@ -42,6 +42,10 @@ fsledger \- maintain Git histories and filesystem integrity inventories
 .RI [ SOURCE " ..." ]
 .RB [ \-c " configuration" ]
 .br
+.B fsledger mcp
+.BI \-\-client " NAME"
+.RB [ \-c " configuration" ]
+.br
 .B fsledger \-\-help
 .br
 .B fsledger \-\-version
@@ -224,6 +228,27 @@ restore private files into a directory that only root can enter. Ownership, ACLs
 and extended attributes are not restored either. SIGINT and SIGTERM stop the
 command and remove the file being written; files already restored stay. Only Git
 objects are read, so the daemon may keep running.
+.TP
+.B mcp --client NAME
+Serve the Model Context Protocol on standard input and output, without a network
+port, until the client disconnects. NAME must be a client of mcp.yaml, next to
+the main configuration file, for example:
+.IP
+.nf
+clients:
+  viewer: {access: read}
+  maintainer: {access: backup}
+.fi
+.IP
+access is read, backup, write or admin; each level includes the previous ones.
+With read the client may use the tools status and check, which answer what the
+commands of the same name do, and history, which lists the commits of a Git
+repository with their changed paths and never shows contents. backup adds
+configuration, the output of check --effective. No tool changes the system, so
+write and admin give what backup does. mcp.yaml is read again for every call.
+Lists of more than 100 elements and texts of more than 4 KiB are cut, with
+truncated set to true; an answer of more than 256 KiB is refused, and a call
+ends after 30 seconds.
 .SH OPTIONS
 Options follow the command and may appear before or after subcommands and
 operands. Use -- to separate operands beginning with a dash. An option given to
@@ -241,6 +266,9 @@ repository instead of the summary line.
 .TP
 .BI \-\-repository " name"
 Repository for flush, verify, dedupe, report preview, outbox clear and restore.
+.TP
+.BI \-\-client " name"
+With mcp, the client whose access applies.
 .TP
 .B \-\-forget\-unmounted
 With verify, forget the recorded mount points nothing is mounted at, so their
@@ -276,6 +304,9 @@ Restart to apply changes or reopen a renamed log file.
 .TP
 .I /etc/fsledger/fsledger.yaml
 Default configuration.
+.TP
+.I /etc/fsledger/mcp.yaml
+Clients of the mcp command.
 .TP
 .I /var/lib/fsledger/repos
 Default private repository root.

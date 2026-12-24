@@ -226,7 +226,7 @@ install-man:
 # Existing configuration, including symlinks, is never overwritten.
 install-config:
 	$(INSTALL) -d -m 0700 "$(DESTDIR)$(SYSCONFDIR)/fsledger"
-	@for main in fsledger.yaml dedupe.yaml; do \
+	@for main in fsledger.yaml dedupe.yaml mcp.yaml; do \
 		target="$(DESTDIR)$(SYSCONFDIR)/fsledger/$$main"; \
 		if [ ! -e "$$target" ] && [ ! -L "$$target" ]; then $(INSTALL) -m 0600 "examples/$$main" "$$target"; fi; \
 	done

@@ -13,15 +13,10 @@ import (
 
 // CommitBefore returns the last commit reachable from HEAD whose committer date is at or before when.
 func (r *Repository) CommitBefore(ctx context.Context, when time.Time) (string, time.Time, error) {
-	// Git stores no commit date before the epoch, and a negative @N is not its raw format: read as an
-	// approxidate, it would match HEAD.
-	if when.Unix() < 0 {
-		return "", time.Time{}, noCommitBefore(when)
+	before, err := beforeOption(when)
+	if err != nil {
+		return "", time.Time{}, err
 	}
-
-	// Git treats @N as a Unix time only from 100000000 (1973-03-03). A smaller N is an approxidate and
-	// matches HEAD. The explicit UTC offset keeps the instant, including dates near the epoch.
-	before := "--before=@" + strconv.FormatInt(when.Unix(), 10) + " +0000"
 
 	out, err := r.run(ctx, "log", "-1", "--format=%H %ct", before, "HEAD", "--")
 	if err != nil {
@@ -44,6 +39,19 @@ func (r *Repository) CommitBefore(ctx context.Context, when time.Time) (string, 
 	}
 
 	return commit, time.Unix(seconds, 0), nil
+}
+
+// beforeOption limits git log to the commits whose committer date is at or before when.
+func beforeOption(when time.Time) (string, error) {
+	// Git stores no commit date before the epoch, and a negative @N is not its raw format: read as an
+	// approxidate, it would match HEAD.
+	if when.Unix() < 0 {
+		return "", noCommitBefore(when)
+	}
+
+	// Git treats @N as a Unix time only from 100000000 (1973-03-03). A smaller N is an approxidate and
+	// matches HEAD. The explicit UTC offset keeps the instant, including dates near the epoch.
+	return "--before=@" + strconv.FormatInt(when.Unix(), 10) + " +0000", nil
 }
 
 func noCommitBefore(when time.Time) error {

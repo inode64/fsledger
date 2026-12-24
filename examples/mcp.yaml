@@ -1,0 +1,7 @@
+# Clients of "fsledger mcp --client NAME" and what each one may ask. Without a client here, MCP answers nobody.
+# read shows the state, the sources and the history of changes, without contents. backup also shows the resolved
+# configuration. write and admin are accepted and give what backup does: no tool changes the system.
+# clients:
+#   viewer: {access: read}
+#   maintainer: {access: backup}
+clients: {}

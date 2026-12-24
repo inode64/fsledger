@@ -841,6 +841,53 @@ Un repositorio sin instantánea, porque el daemon está parado o aún no lo ha i
 `fsledger_running`, con el valor 0. Si una instantánea no se puede leer, su repositorio se omite
 con un mensaje en la salida de error, y el comando falla si no queda ninguno.
 
+### Servidor MCP
+
+`fsledger mcp --client NOMBRE` responde a las preguntas de un cliente MCP, como un asistente de IA,
+por la entrada y la salida estándar. No abre ningún puerto ni cambia nada. Los clientes están en
+`mcp.yaml`, junto a la configuración principal, y no se atiende a nadie hasta que añades uno:
+
+```yaml
+# /etc/fsledger/mcp.yaml
+clients:
+  viewer: {access: read}
+  maintainer: {access: backup}
+```
+
+| Herramienta | Nivel | Argumentos y respuesta |
+| --- | --- | --- |
+| `status` | `read` | `repository`, opcional: lo que muestra `fsledger status` |
+| `check` | `read` | Si la configuración es válida, y las fuentes presentes, ausentes y omitidas |
+| `history` | `read` | `repository`; opcionales `path`, `date` y `limit` (de 1 a 100, 20 por defecto) |
+| `configuration` | `backup` | Lo que muestra `fsledger check --effective`, o por qué no es válida la configuración |
+
+Los niveles son `read`, `backup`, `write` y `admin`, y cada uno incluye los anteriores. Como ninguna
+herramienta cambia el sistema, `write` y `admin` dan lo mismo que `backup`. Cada herramienta publica su
+nivel en `_meta`, en `io.github.inode64/access`. Se rechazan los clientes, niveles y argumentos
+desconocidos, y `mcp.yaml` se vuelve a leer en cada llamada, así que quitar un cliente lo revoca al
+momento.
+
+`history` lista los commits de un repositorio Git, del más reciente al más antiguo, con las rutas
+cambiadas y el usuario y el proceso que indicó Linux, pero nunca el contenido. `date` admite las formas
+de `restore --date` y selecciona los commits hasta ese momento. Las respuestas son JSON. Las listas de
+más de 100 elementos y los textos de más de 4 KiB se recortan, lo que indica `truncated: true`, y una
+respuesta de más de 256 KiB se rechaza. Una llamada dura 30 segundos como máximo.
+
+Solo root puede leer el estado y la configuración, así que el servidor tiene que ejecutarse como root.
+Para otra cuenta, autoriza en sudoers el comando completo con su cliente, o da a una clave SSH ese
+comando y nada más:
+
+```text
+assistant ALL=(root) NOPASSWD: /usr/bin/fsledger mcp --client viewer
+```
+
+```text
+restrict,command="/usr/bin/fsledger mcp --client viewer" ssh-ed25519 CLAVE_PUBLICA viewer
+```
+
+Los nombres de archivos, usuarios y procesos vienen del sistema vigilado y pueden contener texto escrito
+para engañar a un asistente. Un cliente que usa un servicio en la nube le envía las respuestas.
+
 ## Protección de datos
 
 - **Selecciona qué archivar antes de arrancar.** Un secreto que entre en Git puede
