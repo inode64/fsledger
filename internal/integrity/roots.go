@@ -238,7 +238,7 @@ func identify(path string) (rootIdentity, error) {
 	mount := uint64(0)
 
 	// The unique ID (Linux 6.8) is never reused: the plain one returns to a filesystem mounted again at once.
-	err = statxRetry(parent, name, unix.STATX_MNT_ID|unix.STATX_MNT_ID_UNIQUE, &extended)
+	err = Statx(parent, name, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_MNT_ID|unix.STATX_MNT_ID_UNIQUE, &extended)
 	if err != nil && !errors.Is(err, unix.ENOSYS) && !errors.Is(err, unix.EOPNOTSUPP) {
 		return rootIdentity{}, fault.Wrap("stat source mount", err)
 	}
@@ -342,11 +342,12 @@ func (guard *RootGuard) checkRoots(roots []string, remount bool) error {
 	return nil
 }
 
-func statxRetry(parent int, name string, mask int, stat *unix.Statx_t) error {
+// Statx repeats an interrupted statx, which a network filesystem can return.
+func Statx(directory int, name string, flags, mask int, stat *unix.Statx_t) error {
 	for {
-		err := unix.Statx(parent, name, unix.AT_SYMLINK_NOFOLLOW, mask, stat)
+		err := unix.Statx(directory, name, flags, mask, stat)
 		if !errors.Is(err, unix.EINTR) {
-			return fault.Wrap("statx source", err)
+			return fault.Wrap("statx", err)
 		}
 	}
 }

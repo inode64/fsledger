@@ -2,10 +2,8 @@ package notify
 
 import (
 	"fmt"
-	"io"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -67,7 +65,7 @@ func CheckTemplates(cfg *config.Config) error {
 				continue
 			}
 
-			err := checkTemplate(parsed, sample.message)
+			_, err := renderTemplate(parsed, sample.message)
 			if err != nil {
 				return fault.Wrap(
 					fmt.Sprintf("notifier %s: template %s fails for %s", name, notifier.Template, sample.label),
@@ -90,23 +88,6 @@ func routed(cfg *config.Config, notifier, event string) bool {
 	}
 
 	return false
-}
-
-// checkTemplate applies the rules of render that depend on the template rather than on message size,
-// keeping the text/template error, which names the failing part, line and action.
-func checkTemplate(parsed config.Template, message catalog.Message) error {
-	var subject strings.Builder
-
-	err := parsed.Subject.Execute(&subject, message)
-	if err != nil {
-		return fault.Wrap("render subject", err)
-	}
-
-	if strings.ContainsAny(subject.String(), "\r\n") {
-		return fault.New("notification subject contains a line break")
-	}
-
-	return fault.Wrap("render body", parsed.Body.Execute(io.Discard, message))
 }
 
 // templateSamples covers each message shape a template receives: a detailed change; a change above

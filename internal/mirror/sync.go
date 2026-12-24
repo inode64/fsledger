@@ -190,7 +190,7 @@ func (s *Sync) SyncDirectories() error {
 
 // syncDirectory reopens a mirror directory readable through the anchored root to sync its entries.
 func syncDirectory(root *os.Root, name string) error {
-	directory, err := root.OpenFile(name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	directory, err := root.OpenFile(name, integrity.ReadDirectoryFlags, 0)
 	if err != nil {
 		return fault.Wrap("open mirror directory for sync", err)
 	}
@@ -707,7 +707,7 @@ func readSourceDirectory(path string) ([]os.DirEntry, error) {
 		return nil, fmt.Errorf("open source parent %s: %w", path, err)
 	}
 
-	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(parent, name, integrity.ReadDirectoryFlags, 0)
 	resource.FD(parent)
 
 	if integrity.Missing(err) || errors.Is(err, unix.ELOOP) {

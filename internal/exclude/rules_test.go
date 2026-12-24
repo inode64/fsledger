@@ -50,24 +50,32 @@ func components() []string {
 	}
 }
 
-// reference is the previous Matcher algorithm: every pattern through doublestar on every ancestor.
-func reference(patterns []string, path string) bool {
+// reference is the previous Matcher algorithm: every pattern through doublestar on every ancestor. It keeps
+// the answer of each ancestor, which many sample paths share.
+type reference struct {
+	known    map[string]bool
+	patterns []string
+}
+
+func (expected reference) match(path string) bool {
 	path = filepath.Clean(path)
-	if pathutil.HasGitComponent(path) {
-		return true
+
+	return pathutil.HasGitComponent(path) || expected.matchAncestors(path)
+}
+
+func (expected reference) matchAncestors(candidate string) bool {
+	if candidate == "." {
+		return false
 	}
 
-	for candidate := path; candidate != "."; candidate = filepath.Dir(candidate) {
-		if referenceCandidate(patterns, candidate) {
-			return true
-		}
-
-		if candidate == "/" {
-			break
-		}
+	matched, found := expected.known[candidate]
+	if !found {
+		matched = referenceCandidate(expected.patterns, candidate) ||
+			(candidate != "/" && expected.matchAncestors(filepath.Dir(candidate)))
+		expected.known[candidate] = matched
 	}
 
-	return false
+	return matched
 }
 
 func referenceCandidate(patterns []string, candidate string) bool {
@@ -161,15 +169,17 @@ func compareWithDoublestar(t *testing.T, patterns, paths []string) {
 		cleaned = append(cleaned, filepath.Clean(pattern))
 	}
 
+	expected := reference{known: make(map[string]bool, len(paths)), patterns: cleaned}
+
 	for _, path := range paths {
-		want := reference(cleaned, path)
+		want := expected.match(path)
 		if matcher.Match(path) != want {
 			t.Errorf("%q on %q: Match=%v, doublestar=%v", patterns, path, !want, want)
 		}
 
 		// Walkers call MatchEntry only below a directory that was not excluded.
 		parent := filepath.Dir(filepath.Clean(path))
-		if parent != path && !reference(cleaned, parent) && matcher.MatchEntry(path) != want {
+		if parent != path && !expected.match(parent) && matcher.MatchEntry(path) != want {
 			t.Errorf("%q on %q: MatchEntry=%v, doublestar=%v", patterns, path, !want, want)
 		}
 	}
@@ -190,7 +200,7 @@ func BenchmarkMatch(b *testing.B) {
 
 	b.Run("doublestar", func(b *testing.B) {
 		for index := range b.N {
-			reference(patterns, paths[index%len(paths)])
+			reference{known: make(map[string]bool), patterns: patterns}.match(paths[index%len(paths)])
 		}
 	})
 

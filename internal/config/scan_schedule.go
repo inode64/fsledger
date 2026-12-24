@@ -95,14 +95,7 @@ func validateScanSchedule(interval time.Duration, expression, zone string) error
 		return fault.New("scan interval and cron schedule are mutually exclusive")
 	}
 
-	calendar, err := reportclock.Parse(expression, zone)
-	if err != nil {
-		return err
-	}
+	_, err := reportclock.Parse(expression, zone)
 
-	if calendar.Next(time.Now()).IsZero() {
-		return fault.New("scan schedule has no occurrence in the next five years")
-	}
-
-	return nil
+	return err
 }

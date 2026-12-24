@@ -13,7 +13,7 @@ import (
 // Schedule uses five-field cron expressions in an explicit IANA timezone.
 type Schedule struct{ calendar gocron.Cron }
 
-// Parse excludes seconds, embedded timezone overrides and duration-based schedules.
+// Parse excludes seconds, embedded timezone overrides, duration-based schedules and calendars that never occur.
 func Parse(expression, zone string) (*Schedule, error) {
 	if len(strings.Fields(expression)) != 5 || zone == "" || strings.ContainsAny(zone, " \t\n\r") {
 		return nil, fault.New("a five-field cron schedule and an explicit timezone are required")

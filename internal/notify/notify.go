@@ -302,6 +302,11 @@ func (sender *Sender) render(notifier config.Notifier, message catalog.Message) 
 		return renderedNotification{}, fault.New("notification template unavailable")
 	}
 
+	return renderTemplate(parsed, message)
+}
+
+// renderTemplate keeps the text/template error, which names the failing part, line and action.
+func renderTemplate(parsed config.Template, message catalog.Message) (renderedNotification, error) {
 	const maxMessage = 16 << 20
 
 	subject := limitedBuffer{Buffer: bytes.Buffer{}, remaining: maxMessage}

@@ -23,12 +23,9 @@ func (store *Store) apply(
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
-	// A commit failure still reports how many updates were prepared. An earlier failure prepared none:
-	// changed is assigned only after the whole batch is ready to commit.
 	changed := 0
 
 	err := store.commitBatch(func(transaction *transaction) error {
-		count := 0
 		seen := make(map[string]bool, len(updates))
 
 		for _, update := range updates {
@@ -51,16 +48,17 @@ func (store *Store) apply(
 			}
 
 			if didChange {
-				count++
+				changed++
 			}
 		}
 
-		changed = count
-
 		return nil
 	})
+	if err != nil {
+		return 0, err
+	}
 
-	return changed, err
+	return changed, nil
 }
 
 func differences(

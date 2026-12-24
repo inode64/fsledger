@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	gitrepo "github.com/inode64/fsledger/internal/git"
+	"github.com/inode64/fsledger/internal/inbound"
 )
 
 func TestFetchConfinesRefsAndDoesNotCheckout(t *testing.T) {
@@ -91,7 +92,7 @@ func TestAdoptIncomingRequiresExactTree(t *testing.T) {
 func TestIncomingRejectsLargeBlobs(t *testing.T) {
 	t.Parallel()
 	repository := newRepository(t)
-	writeRepositoryFile(t, repository, testFile, strings.Repeat("a", gitrepo.MaxInboundBlob+1))
+	writeRepositoryFile(t, repository, testFile, strings.Repeat("a", inbound.MaxFileBytes+1))
 	commitPaths(t, repository, testFile)
 	identifier := strings.TrimSpace(repositoryOutput(t, repository, "rev-parse", "HEAD:file"))
 

@@ -59,7 +59,7 @@ func (walk *directoryWalk) at(parent int, name, path string) error {
 		return nil
 	}
 
-	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(parent, name, integrity.ReadDirectoryFlags, 0)
 	if integrity.Missing(err) || errors.Is(err, unix.ELOOP) {
 		return nil
 	}

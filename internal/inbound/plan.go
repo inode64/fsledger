@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/inode64/fsledger/internal/exclude"
+	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/integrity"
 	"github.com/inode64/fsledger/internal/pathutil"
 	"github.com/inode64/fsledger/internal/resource"
@@ -173,19 +174,30 @@ func inspectRoot(path string, mountMask uint32) (Root, error) {
 	}
 	defer resource.FD(parent)
 
+	root, err := identify(parent, name, unix.AT_SYMLINK_NOFOLLOW, mountMask)
+	root.Path, root.Anchor = []byte(path), []byte(anchor)
+
+	return root, fault.Wrap("inspect "+path, err)
+}
+
+// identify reads what tells a pinned directory from a replacement and from the same directory on another mount.
+func identify(directory int, name string, flags int, mountMask uint32) (Root, error) {
 	var info unix.Statx_t
 
-	err = unix.Statx(parent, name, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_INO|int(mountMask), &info)
+	err := integrity.Statx(directory, name, flags, unix.STATX_INO|int(mountMask), &info)
 	if err != nil || info.Mask&mountMask == 0 {
-		return Root{}, conflict("incoming synchronization requires filesystem mount identity: " + path)
+		return Root{}, conflict("incoming synchronization requires filesystem mount identity")
 	}
 
-	device := unix.Mkdev(info.Dev_major, info.Dev_minor)
-
 	return Root{
-		Path: []byte(path), Anchor: []byte(anchor), Device: device, Inode: info.Ino, Mount: info.Mnt_id,
+		Path: nil, Anchor: nil,
+		Device: unix.Mkdev(info.Dev_major, info.Dev_minor), Inode: info.Ino, Mount: info.Mnt_id,
 		UniqueMount: info.Mask&unix.STATX_MNT_ID_UNIQUE != 0,
 	}, nil
+}
+
+func (root Root) sameDirectory(other Root) bool {
+	return root.Device == other.Device && root.Inode == other.Inode && root.Mount == other.Mount
 }
 
 func (root Root) mountMask() uint32 {
@@ -204,7 +216,7 @@ func (plan *Plan) CheckRoots() error {
 			return err
 		}
 
-		if expected.Device != actual.Device || expected.Inode != actual.Inode || expected.Mount != actual.Mount {
+		if !expected.sameDirectory(actual) {
 			return conflict("incoming destination identity changed: " + string(expected.Path))
 		}
 	}

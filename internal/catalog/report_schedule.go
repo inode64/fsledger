@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/resource"
 )
@@ -81,7 +82,7 @@ func (store *Store) nextDetailedReport(
 ) (*ReportDraft, error) {
 	period := transaction.state.Reports.Period
 
-	items, keys, more, err := store.reportItems(ctx, period.After, period.Through)
+	items, sequences, more, err := store.reportItems(ctx, period.After, period.Through)
 	if err != nil {
 		return nil, err
 	}
@@ -92,13 +93,13 @@ func (store *Store) nextDetailedReport(
 		transaction.put([]byte(reportDraftKey), draft)
 	}
 
-	for _, lookup := range keys {
-		transaction.remove(lookup)
+	for _, sequence := range sequences {
+		transaction.remove(numberKey(reportJournalPrefix, sequence))
 	}
 
 	// The next part resumes after the removed entries instead of skipping their tombstones again.
-	if len(keys) > 0 {
-		transaction.state.Reports.Period.After = keyNumber(keys[len(keys)-1][len(reportJournalPrefix):])
+	if len(sequences) > 0 {
+		transaction.state.Reports.Period.After = sequences[len(sequences)-1]
 	}
 
 	transaction.state.Reports.Pending -= int64(len(items))
@@ -124,7 +125,7 @@ func (store *Store) startReportPeriod(transaction *transaction, now time.Time) {
 		ID: changeID(), Destinations: destinations, From: state.Since, Until: now.UnixNano(),
 		Through: state.Sequence, Part: 1, CoverageGap: state.CoverageGap || store.scanActive,
 	}
-	if state.Format == "summary" {
+	if state.Format == config.ReportSummary {
 		state.Period.Aggregate = &ReportAggregate{
 			After: state.Through, Through: state.Sequence,
 			Cursor: state.Through, Observations: 0, Counts: ReportCounts{}, Sample: nil,
@@ -134,18 +135,14 @@ func (store *Store) startReportPeriod(transaction *transaction, now time.Time) {
 	state.CoverageGap = false
 }
 
-func (store *Store) reportItems(ctx context.Context, after, through int64) ([]ReportItem, [][]byte, bool, error) {
+func (store *Store) reportItems(ctx context.Context, after, through int64) ([]ReportItem, []int64, bool, error) {
 	var (
-		items []ReportItem
-		keys  [][]byte
+		items     []ReportItem
+		sequences []int64
 	)
 
 	bytes, more := 0, false
-	err := store.iterateReportRange(ctx, after, through, func(suffix, data []byte) error {
-		if len(suffix) != numberBytes {
-			return fault.New("invalid report journal key")
-		}
-
+	err := store.iterateReportRange(ctx, after, through, func(sequence int64, data []byte) error {
 		if through < 0 {
 			return errStop
 		}
@@ -164,13 +161,13 @@ func (store *Store) reportItems(ctx context.Context, after, through int64) ([]Re
 		}
 
 		items = append(items, item)
-		keys = append(keys, key(reportJournalPrefix, suffix))
+		sequences = append(sequences, sequence)
 		bytes += len(data)
 
 		return nil
 	})
 
-	return items, keys, more, withoutStop(err)
+	return items, sequences, more, withoutStop(err)
 }
 
 // PreviewReport reads a bounded first part without consuming evidence, calling AI or sending mail.
@@ -206,7 +203,7 @@ func (store *Store) PreviewReport(ctx context.Context) (Message, error) {
 		}
 	}
 
-	if period.Aggregate != nil || (state.Period.ID == "" && state.Format == "summary") {
+	if period.Aggregate != nil || (state.Period.ID == "" && state.Format == config.ReportSummary) {
 		return store.previewSummary(ctx, period)
 	}
 

@@ -193,7 +193,7 @@ func verifyDestination(parent int, name, path string, actual observed) error {
 		return nil
 	}
 
-	if err != nil || actual.mode == absent || !sameStat(actual.stat, current) {
+	if err != nil || actual.mode == absent || !integrity.SameStat(&actual.stat, &current) {
 		return conflict("incoming destination changed before replacement: " + path)
 	}
 
@@ -227,12 +227,8 @@ func openAnchoredParent(root Root, path string, create bool) (int, string, error
 	}
 
 	// CheckRoots compared the path earlier; the descriptor itself must still be the pinned root.
-	var info unix.Statx_t
-
-	err = unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_INO|int(root.mountMask()), &info)
-	if err != nil || info.Mask&root.mountMask() == 0 ||
-		unix.Mkdev(info.Dev_major, info.Dev_minor) != root.Device || info.Ino != root.Inode ||
-		info.Mnt_id != root.Mount {
+	actual, err := identify(fd, "", unix.AT_EMPTY_PATH, root.mountMask())
+	if err != nil || !root.sameDirectory(actual) {
 		resource.FD(fd)
 
 		return -1, "", conflict("incoming destination identity changed: " + string(root.Path))

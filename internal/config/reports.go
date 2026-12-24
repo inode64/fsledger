@@ -1,11 +1,15 @@
 package config
 
 import (
-	"time"
-
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/redact"
 	"github.com/inode64/fsledger/internal/reportclock"
+)
+
+// Report formats: every observation in bounded parts, or totals of the period with a sample of paths.
+const (
+	ReportDetailed = "detailed"
+	ReportSummary  = "summary"
 )
 
 // Reports independently selects scheduled email delivery for one repository.
@@ -28,17 +32,13 @@ type ReportAI struct {
 }
 
 func (settings Reports) validate() error {
-	if settings.Format != "detailed" && settings.Format != "summary" {
+	if settings.Format != ReportDetailed && settings.Format != ReportSummary {
 		return fault.New("reports.format must be detailed or summary")
 	}
 
-	calendar, err := reportclock.Parse(settings.Schedule, settings.Timezone)
+	_, err := reportclock.Parse(settings.Schedule, settings.Timezone)
 	if err != nil {
 		return err
-	}
-
-	if calendar.Next(time.Now()).IsZero() {
-		return fault.New("report schedule has no occurrence in the next five years")
 	}
 
 	if settings.Enabled && len(settings.Use) == 0 {

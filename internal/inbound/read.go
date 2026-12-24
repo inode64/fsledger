@@ -19,10 +19,10 @@ import (
 	"github.com/inode64/fsledger/internal/resource"
 )
 
-const (
-	maxFileBytes = 64 << 20
-	capabilities = "security.capability"
-)
+// MaxFileBytes bounds the memory a single source replacement uses, for the recorded and the incoming version.
+const MaxFileBytes = 64 << 20
+
+const capabilities = "security.capability"
 
 type observed struct {
 	mode string
@@ -83,7 +83,7 @@ func readRegular(parent int, name string, before unix.Stat_t) (observed, error) 
 		return observed{}, fault.Wrap("stat incoming file", err)
 	}
 
-	if !sameStat(before, actual) || actual.Size > maxFileBytes {
+	if !integrity.SameStat(&before, &actual) || actual.Size > MaxFileBytes {
 		return observed{}, conflict("destination changed or exceeds 64 MiB: " + name)
 	}
 
@@ -92,13 +92,13 @@ func readRegular(parent int, name string, before unix.Stat_t) (observed, error) 
 		return observed{}, err
 	}
 
-	data, err := io.ReadAll(io.LimitReader(file, maxFileBytes+1))
+	data, err := io.ReadAll(io.LimitReader(file, MaxFileBytes+1))
 	if err != nil {
 		return observed{}, fault.Wrap("read incoming destination", err)
 	}
 
 	err = unix.Fstat(fd, &actual)
-	if err != nil || !sameStat(before, actual) {
+	if err != nil || !integrity.SameStat(&before, &actual) {
 		return observed{}, conflict("destination changed during read: " + name)
 	}
 
@@ -122,11 +122,6 @@ func rejectCapabilities(fd int, name string) error {
 	}
 
 	return conflict("incoming replacement does not support file capabilities: " + name)
-}
-
-func sameStat(first, second unix.Stat_t) bool {
-	return first.Dev == second.Dev && first.Ino == second.Ino && first.Mode == second.Mode &&
-		first.Size == second.Size && first.Mtim == second.Mtim && first.Ctim == second.Ctim
 }
 
 // matches compares the bytes on disk with a recorded version by hashing them as Git names a blob, which

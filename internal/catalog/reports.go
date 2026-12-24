@@ -135,10 +135,6 @@ func (store *Store) ConfigureReports(ctx context.Context, settings config.Report
 		return fault.Wrap("configure reports", err)
 	}
 
-	if settings.Enabled && calendar.Next(store.now()).IsZero() {
-		return fault.New("report schedule has no upcoming occurrence")
-	}
-
 	err = store.commitBatch(func(transaction *transaction) error {
 		store.stageReportSettings(transaction, settings, calendar)
 
@@ -169,7 +165,6 @@ func (store *Store) stageReportSettings(
 		}
 	} else {
 		state.Next = 0
-		state.CoverageGap = state.Since != 0
 	}
 
 	state.Schedule, state.Timezone = settings.Schedule, settings.Timezone

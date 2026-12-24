@@ -30,7 +30,7 @@ func defaults() *Config {
 	cfg.Scan.Workers = 2
 	cfg.Reports.Schedule = "0 8 * * *"
 	cfg.Reports.Timezone = defaultTimezone
-	cfg.Reports.Format = "detailed"
+	cfg.Reports.Format = ReportDetailed
 	cfg.Reports.AI.Input = "metadata"
 	cfg.Scan.MaxConcurrent = 2
 	cfg.Dedupe.MinFreePercent = defaultMinFreePercent

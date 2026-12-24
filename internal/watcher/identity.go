@@ -7,6 +7,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/inode64/fsledger/internal/fault"
+	"github.com/inode64/fsledger/internal/integrity"
 )
 
 // DirectoryIdentity tells directories apart beyond their names. The birth time separates one recreated with
@@ -32,10 +33,7 @@ func IdentifyPath(path string) (DirectoryIdentity, error) {
 func identify(directory int, path string, flags int) (DirectoryIdentity, error) {
 	var info unix.Statx_t
 
-	err := unix.Statx(directory, path, flags, unix.STATX_TYPE|unix.STATX_INO|unix.STATX_BTIME, &info)
-	for errors.Is(err, unix.EINTR) {
-		err = unix.Statx(directory, path, flags, unix.STATX_TYPE|unix.STATX_INO|unix.STATX_BTIME, &info)
-	}
+	err := integrity.Statx(directory, path, flags, unix.STATX_TYPE|unix.STATX_INO|unix.STATX_BTIME, &info)
 
 	// Without statx, as on old kernels or under a seccomp filter, the identity has no birth time.
 	if errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EOPNOTSUPP) || errors.Is(err, unix.EPERM) {

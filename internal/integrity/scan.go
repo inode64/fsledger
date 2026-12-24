@@ -269,7 +269,7 @@ func (scanner *Scanner) walk(ctx context.Context, path string, listed bool, walk
 		return err
 	}
 
-	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(parent, name, ReadDirectoryFlags, 0)
 	resource.FD(parent)
 
 	if errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.ELOOP) {

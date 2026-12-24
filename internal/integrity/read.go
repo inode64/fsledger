@@ -172,7 +172,7 @@ func finishObservation(parent int, name, path string, before *unix.Stat_t, recor
 		return fault.Wrap("restat source", err)
 	}
 
-	if !sameStat(before, &after) {
+	if !SameStat(before, &after) {
 		return fmt.Errorf("%w: %s", ErrUnstable, path)
 	}
 
@@ -276,7 +276,8 @@ func fromStat(path string, stat *unix.Stat_t) Record {
 // conversion would be redundant on one of them.
 func widen[T uint32 | uint64](count T) uint64 { return uint64(count) }
 
-func sameStat(first, second *unix.Stat_t) bool {
+// SameStat reports that nothing observable changed between two looks at one entry.
+func SameStat(first, second *unix.Stat_t) bool {
 	return first.Dev == second.Dev && first.Ino == second.Ino && first.Size == second.Size &&
 		first.Mode == second.Mode &&
 		first.Uid == second.Uid &&
@@ -311,7 +312,7 @@ func (workspace *readWorkspace) hashFile(
 		return fault.Wrap("stat opened source", err)
 	}
 
-	if opened.Mode&unix.S_IFMT != unix.S_IFREG || !sameStat(before, &opened) {
+	if opened.Mode&unix.S_IFMT != unix.S_IFREG || !SameStat(before, &opened) {
 		return fmt.Errorf("%w: source replaced before hashing", ErrUnstable)
 	}
 
@@ -451,7 +452,7 @@ func verifyHashedFile(file *os.File, before *unix.Stat_t, count int64) error {
 		return fault.Wrap("stat hashed source", err)
 	}
 
-	if !sameStat(before, &after) {
+	if !SameStat(before, &after) {
 		return fmt.Errorf("%w: source changed during hashing", ErrUnstable)
 	}
 
@@ -569,7 +570,7 @@ func readAttribute(path string, name []byte, remaining int) (Attribute, error) {
 func readBirthTime(parent int, name string, record *Record) error {
 	var extended unix.Statx_t
 
-	err := statxRetry(parent, name, unix.STATX_BTIME, &extended)
+	err := Statx(parent, name, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_BTIME, &extended)
 	if errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EOPNOTSUPP) {
 		return nil
 	}

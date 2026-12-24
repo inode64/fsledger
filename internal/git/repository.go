@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -262,15 +263,8 @@ func (r *Repository) command(ctx context.Context, args []string) process {
 	command.Cancel = func() error { return cancelGit(command) }
 	command.WaitDelay = commandWaitDelay
 
-	command.Env = make([]string, 0, len(os.Environ()))
-	for _, value := range os.Environ() {
-		if !strings.HasPrefix(value, "GIT_") {
-			command.Env = append(command.Env, value)
-		}
-	}
-
 	command.Env = append(
-		command.Env,
+		slices.DeleteFunc(os.Environ(), func(value string) bool { return strings.HasPrefix(value, "GIT_") }),
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL=/dev/null",

@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	gitrepo "github.com/inode64/fsledger/internal/git"
+	"github.com/inode64/fsledger/internal/inbound"
 )
 
 func TestIncomingOversizedBlobIsConflict(t *testing.T) {
 	t.Parallel()
 	runner, _, editor := incomingWorker(t)
-	target := incomingEdit(t, runner, editor, "a", strings.Repeat("a", gitrepo.MaxInboundBlob+1))
+	target := incomingEdit(t, runner, editor, "a", strings.Repeat("a", inbound.MaxFileBytes+1))
 	runner.syncRemote(t.Context(), time.Now())
 
 	if !strings.Contains(runner.status.SyncConflict, "64 MiB") || runner.status.LastFetchError != "" ||

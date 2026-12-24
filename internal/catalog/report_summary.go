@@ -65,13 +65,19 @@ func (store *Store) setScanActive(active bool) {
 func (store *Store) iterateReportRange(
 	ctx context.Context,
 	after, through int64,
-	visit func([]byte, []byte) error,
+	visit func(sequence int64, data []byte) error,
 ) error {
 	options := &pebble.IterOptions{}
 	options.LowerBound = numberKey(reportJournalPrefix, after+1)
 	options.UpperBound = numberKey(reportJournalPrefix, through+1)
 
-	return store.iterateRange(ctx, reportJournalPrefix, options, visit)
+	return store.iterateRange(ctx, reportJournalPrefix, options, func(suffix, data []byte) error {
+		if len(suffix) != numberBytes {
+			return fault.New("invalid report journal key")
+		}
+
+		return visit(keyNumber(suffix), data)
+	})
 }
 
 func (aggregate *ReportAggregate) add(item ReportItem) {
@@ -130,15 +136,11 @@ func (store *Store) nextSummary(ctx context.Context, transaction *transaction, n
 
 func (store *Store) aggregateReportChunk(ctx context.Context, aggregate *ReportAggregate) (bool, error) {
 	count, more := 0, false
-	err := store.iterateReportRange(ctx, aggregate.Cursor, aggregate.Through, func(suffix, data []byte) error {
+	err := store.iterateReportRange(ctx, aggregate.Cursor, aggregate.Through, func(sequence int64, data []byte) error {
 		if count == transactionBatchSize {
 			more = true
 
 			return errStop
-		}
-
-		if len(suffix) != numberBytes {
-			return fault.New("invalid report journal key")
 		}
 
 		var item ReportItem
@@ -149,7 +151,7 @@ func (store *Store) aggregateReportChunk(ctx context.Context, aggregate *ReportA
 		}
 
 		aggregate.add(item)
-		aggregate.Cursor = keyNumber(suffix)
+		aggregate.Cursor = sequence
 		count++
 
 		return nil
@@ -219,20 +221,16 @@ func (store *Store) cleanReportEvidence(ctx context.Context) error {
 	return store.commitBatch(func(transaction *transaction) error {
 		count, more := 0, false
 
-		err = store.iterateReportRange(ctx, hold.After, hold.Through, func(suffix, _ []byte) error {
+		err = store.iterateReportRange(ctx, hold.After, hold.Through, func(sequence int64, _ []byte) error {
 			if count == transactionBatchSize {
 				more = true
 
 				return errStop
 			}
 
-			transaction.remove(key(reportJournalPrefix, suffix))
+			transaction.remove(numberKey(reportJournalPrefix, sequence))
 
-			if len(suffix) != numberBytes {
-				return fault.New("invalid report cleanup sequence")
-			}
-
-			hold.After = keyNumber(suffix)
+			hold.After = sequence
 			count++
 
 			return nil

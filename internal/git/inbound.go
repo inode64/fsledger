@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/inode64/fsledger/internal/fault"
+	"github.com/inode64/fsledger/internal/inbound"
 )
 
 const incomingRef = "refs/fsledger/incoming"
@@ -16,9 +17,6 @@ var ErrIncomingTreeChanged = errors.New("source tree changed during incoming syn
 
 // ErrIncomingBlobTooLarge distinguishes a permanently rejected blob from retryable Git failures.
 var ErrIncomingBlobTooLarge = errors.New("incoming blob exceeds 64 MiB")
-
-// MaxInboundBlob bounds memory used for a single source replacement.
-const MaxInboundBlob = 64 << 20
 
 // FetchBranch fetches only the configured branch, never the worktree or tags.
 // An empty result means the remote branch does not exist yet.
@@ -101,7 +99,7 @@ func (r *Repository) ReadBlob(ctx context.Context, identifier string) ([]byte, e
 		return nil, fault.New("blob read requires a full object ID")
 	}
 
-	content, eligible, err := r.boundedBlob(ctx, identifier, MaxInboundBlob)
+	content, eligible, err := r.boundedBlob(ctx, identifier, inbound.MaxFileBytes)
 	if err != nil {
 		return nil, err
 	}

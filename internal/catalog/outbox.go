@@ -617,28 +617,19 @@ func (store *Store) DiscardPending(ctx context.Context) (int, error) {
 	count := 0
 
 	err := store.commitBatch(func(transaction *transaction) error {
-		removed := 0
-
-		err := store.iterate(ctx, outboxPrefix, func(_, data []byte) error {
+		return store.iterate(ctx, outboxPrefix, func(_, data []byte) error {
 			delivery, err := decodeDelivery(data)
 			if err != nil {
 				return err
 			}
 
-			removed++
+			count++
 
 			transaction.remove(deliveryDue(delivery))
 			transaction.dequeue(delivery)
 
 			return nil
 		})
-		if err != nil {
-			return err
-		}
-
-		count = removed
-
-		return nil
 	})
 	if err != nil {
 		return 0, err
