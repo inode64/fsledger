@@ -292,6 +292,9 @@ func TestErrorsDrainWhileTheReaderWaits(t *testing.T) {
 		}
 	}
 
+	// That error loses nothing, while an overflow does.
+	detector.native.Errors <- fsnotify.ErrEventOverflow
+
 	if !eventually(detector.Dirty) {
 		t.Fatal("the fsnotify error was not reported as a loss")
 	}

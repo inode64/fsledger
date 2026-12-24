@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -185,6 +186,44 @@ func TestDirectoryWatchesIgnoreInvalidatedDescriptors(t *testing.T) {
 
 	if len(watches.names.Subtree("/")) != 0 {
 		t.Fatal("stale watch bookkeeping was retained", watches)
+	}
+}
+
+// Fsnotify stops watching a directory that moves, and fails when it is already deleted: that loses nothing.
+func TestMovedAndDeletedDirectoriesLoseNothing(t *testing.T) {
+	t.Parallel()
+
+	const directories = 200
+
+	root := t.TempDir()
+	paths := make([]string, directories)
+
+	for index := range paths {
+		paths[index] = filepath.Join(root, strconv.Itoa(index))
+
+		err := os.Mkdir(paths[index], 0o700)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	detector := startedWatcher(t.Context(), t, root)
+
+	for _, path := range paths {
+		moved := path + ".moved"
+
+		err := errors.Join(os.Rename(path, moved), os.Remove(moved))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	last := filepath.Join(root, "last")
+	writeFile(t, last)
+	waitEvent(t, detector, last, "")
+
+	if detector.Dirty() {
+		t.Fatal("deleted directories were reported as lost coverage:", detector.LossReason())
 	}
 }
 

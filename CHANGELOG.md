@@ -17,6 +17,7 @@ Fixes:
 
 - Replacing the directory that holds a source, or mounting again the filesystem that holds it, no longer leaves the
   new source unwatched. A directory that takes long to return is looked for every 30 seconds.
+- A directory moved and deleted at once is no longer reported as lost inotify coverage (`invalid argument`).
 - Events still queued when a scheduled reconciliation or an incoming change begins keep their user and process.
 - A path written by several processes stays without an actor even if other events follow, and no longer prevents
   Audit from identifying the writer of unrelated paths.

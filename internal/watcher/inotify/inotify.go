@@ -431,9 +431,10 @@ func (directories *directoryWatches) dropTree(path string, remove func(string) e
 	return failure
 }
 
-// staleWatch reports a removal that found nothing to remove: fsnotify no longer knows the path, or the kernel
-// already invalidated the descriptor (EINVAL from inotify_rm_watch: the directory was deleted or moved, as
-// pmxcfs does under /etc/pve). Its parent watch reported that event, so coverage was not lost.
+// staleWatch reports a removal, by this watcher or by fsnotify after a move, that found nothing to remove:
+// fsnotify no longer knows the path, or the kernel already invalidated the descriptor (EINVAL from
+// inotify_rm_watch: the directory was deleted or moved, as pmxcfs does under /etc/pve). Its parent watch reported
+// that event, so coverage was not lost.
 func staleWatch(err error) bool {
 	return errors.Is(err, fsnotify.ErrNonExistentWatch) || errors.Is(err, unix.EINVAL)
 }
@@ -459,7 +460,9 @@ func (w *Watcher) read(ctx context.Context) {
 // reports some errors while holding the lock its Add and Remove take, and the reader calls them.
 func (w *Watcher) readErrors() {
 	for err := range w.native.Errors {
-		w.queue.Lose(err.Error())
+		if !staleWatch(err) {
+			w.queue.Lose(err.Error())
+		}
 	}
 }
 
