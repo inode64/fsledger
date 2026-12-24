@@ -32,12 +32,11 @@ type missingStatus struct {
 }
 
 func printStatus(stdout io.Writer, cfg *config.Config) error {
-	// Keep the snapshot format but stream each file. A failed decode discards the partial state.
-	options := jsonv2.JoinOptions(json.DefaultOptionsV1(), json.ReportErrorsWithLegacySemantics(false))
-	encoder := jsontext.NewEncoder(stdout, options, jsontext.WithIndent("  "))
+	// Keep the snapshot format but stream each file.
+	encoder := jsontext.NewEncoder(stdout, json.DefaultOptionsV1(), jsontext.WithIndent("  "))
 
 	for _, name := range cfg.Names() {
-		state, err := readStatus(filepath.Join(cfg.Runtime, name+".json"), options)
+		state, err := readStatus(cfg, name)
 
 		var output any = state
 
@@ -60,9 +59,10 @@ func printStatus(stdout io.Writer, cfg *config.Config) error {
 	return nil
 }
 
-func readStatus(path string, options jsonv2.Options) (*daemon.Status, error) {
+// readStatus returns the snapshot of a repository; a failed decode discards the partial state.
+func readStatus(cfg *config.Config, name string) (*daemon.Status, error) {
 	//nolint:gosec // The path is the configured runtime directory and a configured repository name.
-	file, err := os.Open(path)
+	file, err := os.Open(filepath.Join(cfg.Runtime, name+".json"))
 	if err != nil {
 		return nil, fault.Wrap("open status", err)
 	}
@@ -75,7 +75,7 @@ func readStatus(path string, options jsonv2.Options) (*daemon.Status, error) {
 
 	var state daemon.Status
 
-	err = jsonv2.UnmarshalRead(file, &state, options)
+	err = jsonv2.UnmarshalRead(file, &state, json.DefaultOptionsV1(), json.ReportErrorsWithLegacySemantics(false))
 	if err != nil {
 		return nil, fault.Wrap("decode status", err)
 	}

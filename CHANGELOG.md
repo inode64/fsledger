@@ -16,6 +16,8 @@ Changes in behavior:
   addresses, without sending anything.
 - `fsledger status` warns about a recipient that the mail server refuses from the first failure, instead of when the
   retries end, about a day later, and counts those notifications in `catalog.rejected_notifications`.
+- `fsledger metrics` writes the state of every repository in Prometheus text format, from the snapshots that
+  `status` shows.
 
 Fixes:
 

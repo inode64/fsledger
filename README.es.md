@@ -31,6 +31,7 @@ Si también necesitas comprobar la salud del servicio, consulta [Sermo](https://
 - [Primeros pasos](#primeros-pasos)
 - [Configuración](#configuración)
 - [Uso diario](#uso-diario)
+- [Integración con otras herramientas](#integración-con-otras-herramientas)
 - [Protección de datos](#protección-de-datos)
 - [Licencia](#licencia)
 
@@ -797,6 +798,48 @@ Los cambios de configuración también requieren reiniciar el servicio.
 Los manuales instalados, `man fsledger`, `man fsledgerd` y `man 5 fsledger.yaml`, amplían
 los comandos y opciones. También puedes consultar [fsledger(1)](packaging/man/fsledger.1)
 y [fsledgerd(8)](packaging/man/fsledgerd.8) en el repositorio.
+
+## Integración con otras herramientas
+
+### Métricas
+
+`fsledger metrics` escribe el estado de cada repositorio en el formato de texto de Prometheus,
+por ejemplo para el colector textfile de node_exporter:
+
+```sh
+fsledger metrics > /var/lib/node_exporter/fsledger.prom.new &&
+  mv /var/lib/node_exporter/fsledger.prom.new /var/lib/node_exporter/fsledger.prom
+```
+
+Lee las mismas instantáneas que `status`, así que necesita los mismos permisos, no escanea nada
+y termina en 10 segundos como máximo. Todas las métricas menos `fsledger_build_info` llevan las
+etiquetas `repository` y `type`, y ninguna nombra una ruta, un usuario ni un mensaje:
+
+| Métrica | Significado |
+| --- | --- |
+| `fsledger_build_info` | Siempre 1; `version` es la de fsledger |
+| `fsledger_running` | 1 mientras el daemon mantiene en marcha el repositorio |
+| `fsledger_warnings` | Avisos que muestra `status` |
+| `fsledger_last_reconciliation_timestamp_seconds` | Fin de la última reconciliación |
+| `fsledger_last_full_scan_timestamp_seconds` | Fin del último escaneo que calculó todos los hashes |
+| `fsledger_last_scan_duration_seconds` | Duración del último escaneo |
+| `fsledger_entries` | Entradas del inventario |
+| `fsledger_pending_events` | Eventos observados aún sin registrar |
+| `fsledger_deferred_paths` | Rutas con el commit aplazado |
+| `fsledger_unstable_paths` | Rutas omitidas porque no dejaban de cambiar |
+| `fsledger_missing_sources`, `fsledger_skipped_sources` | Fuentes que no existen o no se pueden vigilar |
+| `fsledger_unavailable_sources` | Fuentes cuyo sistema de archivos desapareció |
+| `fsledger_unmounted_paths` | Puntos de montaje registrados sin nada montado |
+| `fsledger_pending_notifications` | Notificaciones en la cola, incluidas las de las dos filas siguientes |
+| `fsledger_exhausted_notifications` | Las que dejaron de reintentarse |
+| `fsledger_rejected_notifications` | Las que tienen un destinatario que el servidor de correo rechaza |
+| `fsledger_notification_overflows_total` | Notificaciones encoladas por encima de `notifications.max_pending` |
+| `fsledger_last_published_timestamp_seconds` | Última publicación del historial Git |
+| `fsledger_publish_failed` | 1 si falló la última publicación |
+
+Un repositorio sin instantánea, porque el daemon está parado o aún no lo ha iniciado, solo tiene
+`fsledger_running`, con el valor 0. Si una instantánea no se puede leer, su repositorio se omite
+con un mensaje en la salida de error, y el comando falla si no queda ninguno.
 
 ## Protección de datos
 

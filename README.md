@@ -31,6 +31,7 @@ For service health checks alongside file monitoring, see [Sermo](https://github.
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
 - [Everyday use](#everyday-use)
+- [Integration with other tools](#integration-with-other-tools)
 - [Data protection](#data-protection)
 - [License](#license)
 
@@ -773,6 +774,48 @@ Configuration changes also require a service restart.
 The installed manuals, `man fsledger`, `man fsledgerd`, and `man 5 fsledger.yaml`, provide
 more detail on commands and options. You can also read [fsledger(1)](packaging/man/fsledger.1)
 and [fsledgerd(8)](packaging/man/fsledgerd.8) in the repository.
+
+## Integration with other tools
+
+### Metrics
+
+`fsledger metrics` writes the state of every repository in Prometheus text format, for example
+for the textfile collector of node_exporter:
+
+```sh
+fsledger metrics > /var/lib/node_exporter/fsledger.prom.new &&
+  mv /var/lib/node_exporter/fsledger.prom.new /var/lib/node_exporter/fsledger.prom
+```
+
+It reads the same snapshots as `status`, so it needs the same permissions, scans nothing and
+ends in 10 seconds at most. Every metric except `fsledger_build_info` has the labels `repository`
+and `type`, and none names a path, a user or a message:
+
+| Metric | Meaning |
+| --- | --- |
+| `fsledger_build_info` | Always 1; `version` is the one of fsledger |
+| `fsledger_running` | 1 while the daemon keeps the repository running |
+| `fsledger_warnings` | Warnings that `status` shows |
+| `fsledger_last_reconciliation_timestamp_seconds` | End of the last reconciliation |
+| `fsledger_last_full_scan_timestamp_seconds` | End of the last scan that hashed every file |
+| `fsledger_last_scan_duration_seconds` | Duration of the last scan |
+| `fsledger_entries` | Entries in the inventory |
+| `fsledger_pending_events` | Observed events not recorded yet |
+| `fsledger_deferred_paths` | Paths whose commit is deferred |
+| `fsledger_unstable_paths` | Paths left out because they kept changing |
+| `fsledger_missing_sources`, `fsledger_skipped_sources` | Sources that match nothing or cannot be watched |
+| `fsledger_unavailable_sources` | Sources whose filesystem disappeared |
+| `fsledger_unmounted_paths` | Recorded mount points with nothing mounted |
+| `fsledger_pending_notifications` | Notifications in the queue, including the next two |
+| `fsledger_exhausted_notifications` | Those that stopped retrying |
+| `fsledger_rejected_notifications` | Those with a recipient that the mail server refuses |
+| `fsledger_notification_overflows_total` | Notifications queued above `notifications.max_pending` |
+| `fsledger_last_published_timestamp_seconds` | Last publication of the Git history |
+| `fsledger_publish_failed` | 1 if the last publication failed |
+
+A repository without a snapshot, because the daemon is stopped or has not started it, only has
+`fsledger_running`, with the value 0. One whose snapshot cannot be read is left out with a message
+on standard error, and the command fails if that leaves none.
 
 ## Data protection
 

@@ -37,6 +37,10 @@ func Run(args []string, stdout, stderr io.Writer) error {
 		return runRestore(args[1:], stdout, stderr)
 	}
 
+	if command == commandMetrics {
+		return runMetrics(args[1:], stdout, stderr)
+	}
+
 	return runConfigured(command, args[1:], stdout, stderr)
 }
 
@@ -222,4 +226,5 @@ const (
 	commandOutbox  = "outbox"
 	commandVerify  = "verify"
 	commandDedupe  = "dedupe"
+	commandMetrics = "metrics"
 )

@@ -7,7 +7,7 @@ fsledger \- maintain Git histories and filesystem integrity inventories
 .RB [ \-c " configuration" ]
 .br
 .B fsledger
-.BR doctor | status
+.BR doctor | status | metrics
 .RB [ \-c " configuration" ]
 .br
 .B fsledger run
@@ -126,6 +126,14 @@ appears with the first failure, without waiting for the retries to end.
 dedupe, only for dedupe repositories, describes the last deduplication pass; see
 DEDUPLICATION in fsledger.yaml(5).
 This command is not a live daemon RPC.
+.TP
+.B metrics
+Print the state of the repositories in Prometheus text format, from the same
+snapshots as status and without scanning anything. Every metric starts with
+fsledger_ and, except fsledger_build_info, has the labels repository and type.
+A repository without a snapshot only has fsledger_running, with the value 0.
+One whose snapshot cannot be read is left out with a message on standard error;
+the command fails if that leaves none, or after 10 seconds.
 .TP
 .B run
 Run in the foreground until SIGINT or SIGTERM. Initialize repositories and, by
@@ -293,6 +301,7 @@ fsledger check --recipients
 fsledger doctor -c /etc/fsledger/fsledger.yaml
 fsledger run -c /etc/fsledger/fsledger.yaml --debug
 fsledger status -c /etc/fsledger/fsledger.yaml
+fsledger metrics -c /etc/fsledger/fsledger.yaml
 .fi
 .SH SEE ALSO
 .BR fsledgerd (8),
