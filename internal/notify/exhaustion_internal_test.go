@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/inode64/fsledger/internal/catalog"
@@ -20,16 +21,21 @@ import (
 // later ticks send nothing, but the evidence stays queued and a restart sends it once the webhook works.
 func TestExhaustedDeliveryIsLoggedOnceAndRetriedAfterRestart(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, retryExhaustedAfterRestart)
+}
+
+func retryExhaustedAfterRestart(t *testing.T) {
+	t.Helper()
 
 	var requests, status atomic.Int32
 
 	status.Store(http.StatusNotFound)
 
-	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		writer.WriteHeader(int(status.Load()))
 	}))
-	defer server.Close()
+	client := server.Client()
 
 	notifiers := map[string]config.Notifier{schedulingSink: sinkNotifier(server.URL, "")}
 	store := exhaustedOutbox(t, notifiers[schedulingSink])
@@ -38,7 +44,7 @@ func TestExhaustedDeliveryIsLoggedOnceAndRetriedAfterRestart(t *testing.T) {
 
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	sender := New(nil)
-	sender.HTTP = server.Client()
+	sender.HTTP = client
 
 	for range 2 {
 		err := sender.deliverPending(t.Context(), store, destinations(notifiers), logger)
@@ -58,19 +64,12 @@ func TestExhaustedDeliveryIsLoggedOnceAndRetriedAfterRestart(t *testing.T) {
 	store.BindDestinations(notifiers)
 
 	restarted := New(nil)
-	restarted.HTTP = server.Client()
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
+	restarted.HTTP = client
 
-	go func() {
-		defer close(done)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 
-		restarted.Run(ctx, store, notifiers, logger)
-	}()
-
-	waitForOutbox(t, store)
-	cancel()
-	<-done
+	restarted.Run(ctx, store, notifiers, logger)
 
 	if requests.Load() != 2 || !strings.Contains(logs.String(), "exhausted notifications retried") {
 		t.Fatalf("requests=%d logs=%s", requests.Load(), logs.String())
@@ -97,14 +96,7 @@ func exhaustedOutbox(t *testing.T, notifier config.Notifier) *catalog.Store {
 		}
 	}
 
-	timer := time.NewTimer(10 * time.Millisecond)
-	defer timer.Stop()
-
-	select {
-	case <-timer.C:
-	case <-t.Context().Done():
-		t.Fatal("test cancelled")
-	}
+	time.Sleep(10 * time.Millisecond)
 
 	return store
 }
@@ -115,30 +107,6 @@ func assertOutbox(t *testing.T, store *catalog.Store, pending, exhausted int64) 
 	stats, err := store.Stats(t.Context())
 	if err != nil || stats.PendingNotifications != pending || stats.ExhaustedNotifications != exhausted {
 		t.Fatalf("stats=%+v error=%v; want pending=%d exhausted=%d", stats, err, pending, exhausted)
-	}
-}
-
-// waitForOutbox waits for the sender ticks to empty the outbox.
-func waitForOutbox(t *testing.T, store *catalog.Store) {
-	t.Helper()
-
-	deadline := time.NewTimer(10 * time.Second)
-	defer deadline.Stop()
-
-	ticker := time.NewTicker(20 * time.Millisecond)
-	defer ticker.Stop()
-
-	for {
-		stats, err := store.Stats(t.Context())
-		if err != nil || stats.PendingNotifications == 0 {
-			return
-		}
-
-		select {
-		case <-deadline.C:
-			t.Fatal("restart did not send the exhausted delivery")
-		case <-ticker.C:
-		}
 	}
 }
 
