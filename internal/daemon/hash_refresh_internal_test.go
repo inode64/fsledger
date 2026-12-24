@@ -1,11 +1,12 @@
 package daemon
 
 import (
-	"context"
 	"slices"
 	"testing"
 
-	"github.com/inode64/fsledger/internal/integrity"
+	"golang.org/x/sys/unix"
+
+	"github.com/inode64/fsledger/internal/resource"
 )
 
 // A forced copy that stays unstable must keep the hash marker. Clearing it would make the next
@@ -26,15 +27,26 @@ func TestUnstableHashRefreshKeepsItsMarker(t *testing.T) {
 
 	writeSource(t, runner, "tracked", "rewritten bytes")
 
-	runner.refreshPath = func(context.Context, string) error {
-		return integrity.UnstablePathsError{path}
+	_, err = runner.catalog.Reconcile(t.Context(), runner.scanner, runner.roots, runner.matcher, true, "hash", "")
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { runner.refreshPath = nil })
+	holder, err := unix.Open(path, unix.O_RDWR|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	runner.fullScanRequested = true
+	// A write lease makes every copy unstable: opening the file to read it breaks the lease.
+	_, err = unix.FcntlInt(uintptr(holder), unix.F_SETLEASE, unix.F_WRLCK)
+	if err != nil {
+		t.Skip("leases unavailable", err)
+	}
 
 	err = runner.reconcile(t.Context(), "hash changed")
+
+	resource.FD(holder)
+
 	if err != nil || len(runner.unstable) != 1 {
 		t.Fatal("unstable refresh became a failure", err, runner.unstable)
 	}
@@ -43,7 +55,8 @@ func TestUnstableHashRefreshKeepsItsMarker(t *testing.T) {
 		t.Fatal("unstable refresh dropped its marker", pending)
 	}
 
-	runner.refreshPath = nil
+	// The lease holder never wrote, so only a new event or a retry copies the path again.
+	writeSource(t, runner, "tracked", "rewritten bytes")
 
 	err = runner.reconcile(t.Context(), "retry hash refresh")
 	if err != nil {

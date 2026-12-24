@@ -286,18 +286,6 @@ func (w *worker) reconcileCatalog(ctx context.Context, message, identifier strin
 	return w.catalog.ClearOperation(ctx)
 }
 
-// refreshFunc copies one path into the mirror during a hash refresh. A test sets worker.refreshPath
-// to fail that copy; production leaves the field nil.
-type refreshFunc func(context.Context, string) error
-
-func (w *worker) refreshOne(ctx context.Context, path string) error {
-	if w.refreshPath != nil {
-		return w.refreshPath(ctx, path)
-	}
-
-	return w.mirror.RefreshContext(ctx, path)
-}
-
 // refreshHashes copies paths whose content hash changed without a signature change. It reports
 // complete only when every such copy finished: ClearOperation would otherwise drop the marker of a
 // copy postponed as unstable, and a later pass trusts the unchanged signature and never retries it.
@@ -308,7 +296,7 @@ func (w *worker) refreshHashes(ctx context.Context, message string) (bool, error
 	err := w.catalog.ChangedHashes(ctx, func(path string) error {
 		pending = true
 
-		refreshErr := w.scanner.Do(ctx, func() error { return w.refreshOne(ctx, path) })
+		refreshErr := w.scanner.Do(ctx, func() error { return w.mirror.RefreshContext(ctx, path) })
 
 		err := w.deferUnstable(refreshErr)
 		if err != nil {

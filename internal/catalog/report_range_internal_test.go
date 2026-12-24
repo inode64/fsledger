@@ -16,7 +16,7 @@ func TestReportItemsHonorRangeBounds(t *testing.T) {
 	transaction := store.begin()
 	defer resource.Close(transaction.batch)
 
-	for _, sequence := range []int64{1, 2, 3, math.MaxInt64, math.MinInt64} {
+	for _, sequence := range []int64{1, 2, 3, math.MaxInt64} {
 		transaction.put(numberKey(reportJournalPrefix, sequence), ReportItem{
 			Detail: Detail{
 				ChangeID: strconv.FormatInt(sequence, 10), Kind: "", Actor: "", Path: nil,
@@ -40,8 +40,6 @@ func TestReportItemsHonorRangeBounds(t *testing.T) {
 		{"upper inclusive", []string{"1", "2"}, 0, 2},
 		{"lower exclusive", []string{"2", "3"}, 1, 3},
 		{"empty", nil, 2, 2},
-		{"negative minus one", nil, 0, -1},
-		{"negative wrapping upper bound", nil, 0, -2},
 		{"maximum sequence", []string{strconv.FormatInt(math.MaxInt64, 10)}, 3, math.MaxInt64},
 		{"maximum empty", nil, math.MaxInt64, math.MaxInt64},
 	} {

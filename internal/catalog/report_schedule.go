@@ -143,10 +143,6 @@ func (store *Store) reportItems(ctx context.Context, after, through int64) ([]Re
 
 	bytes, more := 0, false
 	err := store.iterateReportRange(ctx, after, through, func(sequence int64, data []byte) error {
-		if through < 0 {
-			return errStop
-		}
-
 		if len(items) >= notificationBatchPaths || (len(items) > 0 && bytes+len(data) > notificationBatchBytes) {
 			more = true
 

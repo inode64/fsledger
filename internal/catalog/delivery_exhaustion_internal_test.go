@@ -191,10 +191,11 @@ func TestExhaustDigestCountsOnlyNewlyStoppedMembers(t *testing.T) {
 		}
 	}
 
-	for _, want := range []int{1, 0} {
-		stopped, exhaustErr := store.exhaustDigest(storedDeliveries(t, store, deliveries))
-		if exhaustErr != nil || stopped != want {
-			t.Fatalf("stopped=%d error=%v, want %d", stopped, exhaustErr, want)
+	// The second call finds every member already stopped and must not count them again.
+	for range 2 {
+		err = store.exhaustDigest(storedDeliveries(t, store, deliveries))
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 

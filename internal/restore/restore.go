@@ -453,7 +453,7 @@ func writeRegular(reader io.Reader, header *tar.Header, parent int, name string,
 		mode = executableMode
 	}
 
-	file, err := createTemporary(parent, mode, randomTemporary)
+	file, err := createTemporary(parent, mode)
 	if err != nil {
 		return err
 	}
@@ -501,29 +501,20 @@ func writeRegular(reader io.Reader, header *tar.Header, parent int, name string,
 	return integrity.SyncDirectory(parent)
 }
 
-// createTemporary creates a new sibling under the first name from next that is still free, so
-// neither a copy left by a crash nor one planted by another writer blocks the restore.
-func createTemporary(parent int, mode uint32, next func() string) (*os.File, error) {
-	const attempts = 3
+func createTemporary(parent int, mode uint32) (*os.File, error) {
+	name := randomTemporary()
 
-	flags := unix.O_WRONLY | unix.O_CREAT | unix.O_EXCL | unix.O_NOFOLLOW | unix.O_CLOEXEC
-
-	for attempt := 1; ; attempt++ {
-		name := next()
-
-		fd, err := unix.Openat(parent, name, flags, mode)
-		if err == nil {
-			return os.NewFile(uintptr(fd), name), nil
-		}
-
-		if !errors.Is(err, fs.ErrExist) || attempt == attempts {
-			return nil, fault.Wrap("create temporary file", err)
-		}
+	fd, err := unix.Openat(parent, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, mode)
+	if err != nil {
+		return nil, fault.Wrap("create temporary file", err)
 	}
+
+	return os.NewFile(uintptr(fd), name), nil
 }
 
-// randomTemporary names a temporary unpredictably and independently of the destination name, which
-// may already use the whole NAME_MAX.
+// randomTemporary names a temporary unpredictably, so neither a copy left by a crash nor one planted by
+// another writer blocks the restore, and independently of the destination name, which may already use the
+// whole NAME_MAX.
 func randomTemporary() string {
 	return temporaryPrefix + rand.Text()
 }
