@@ -20,6 +20,7 @@ Changes in behavior:
   `status` shows.
 - `fsledger mcp --client NAME` lets an MCP client read the status, the sources, the history of changes and, with the
   level `backup`, the resolved configuration. It changes nothing and serves only the clients of `mcp.yaml`.
+- `/usr/share/mcp-programs/fsledger.yml` tells other programs how to start the MCP server and read the metrics.
 
 Fixes:
 

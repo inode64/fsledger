@@ -274,8 +274,8 @@ después de superar las comprobaciones del proyecto:
 
 - `fsledger_<versión>_amd64.deb` y `fsledger_<versión>_arm64.deb` para Ubuntu y Debian;
 - `fsledger-<tag>-linux-x86_64.tar.gz` y `fsledger-<tag>-linux-arm64.tar.gz` para otras
-  distribuciones, con los dos binarios, los manuales, los ejemplos de configuración y los
-  archivos de servicio de systemd y OpenRC;
+  distribuciones, con los dos binarios, los manuales, los ejemplos de configuración, los
+  archivos de servicio de systemd y OpenRC y la [descripción para MCP](#servidor-mcp);
 - `fsledger-linux-<arq>` y `fsledgerd-linux-<arq>`, los ejecutables sueltos, donde `<arq>`
   es `x86_64` o `arm64`;
 - los mismos assets compilados para CPUs más recientes, con su nivel en el nombre, como
@@ -328,9 +328,10 @@ sudo install -m 0755 fsledgerd /usr/sbin/fsledgerd
 ```
 
 Copia `examples/` a `/etc/fsledger` conservando sus permisos `0700` y `0600`, los manuales
-de `man/` y la unidad de `systemd/` o los scripts de `openrc/`, como hacen
-`make install-systemd` y `make install-openrc`. Revisa la configuración como se indica en
-[Primeros pasos](#primeros-pasos) antes de ejecutar el daemon.
+de `man/`, `mcp-programs/fsledger.yml` a `/usr/share/mcp-programs` y la unidad de `systemd/`
+o los scripts de `openrc/`, como hacen `make install-systemd` y `make install-openrc`.
+Revisa la configuración como se indica en [Primeros pasos](#primeros-pasos) antes de ejecutar
+el daemon.
 
 ### Compilación desde el código fuente
 
@@ -395,8 +396,9 @@ en las fuentes, adapta su configuración. La deduplicación tiene [su propia uni
 ### Actualización
 
 Descarga o revisa la nueva versión del código, vuelve a compilar e instala los binarios
-con `sudo make install-bin install-man`. Este destino actualiza binarios y manuales
-sin añadir perfiles de ejemplo. Valida el YAML con la CLI nueva y reinicia el servicio
+con `sudo make install-bin install-man install-mcp`. Así se actualizan los binarios, los manuales
+y la descripción para MCP sin añadir perfiles de ejemplo.
+Valida el YAML con la CLI nueva y reinicia el servicio
 para que use el nuevo ejecutable. Conserva la versión anterior para poder revertir
 una actualización si lo necesitas.
 
@@ -884,6 +886,9 @@ assistant ALL=(root) NOPASSWD: /usr/bin/fsledger mcp --client viewer
 ```text
 restrict,command="/usr/bin/fsledger mcp --client viewer" ssh-ed25519 CLAVE_PUBLICA viewer
 ```
+
+`make install` y los paquetes instalan `/usr/share/mcp-programs/fsledger.yml`, que indica a otros
+programas cómo arrancar este servidor y leer las métricas. No nombra servidores, clientes ni niveles.
 
 Los nombres de archivos, usuarios y procesos vienen del sistema vigilado y pueden contener texto escrito
 para engañar a un asistente. Un cliente que usa un servicio en la nube le envía las respuestas.

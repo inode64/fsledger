@@ -1,0 +1,9 @@
+# How other programs start the MCP server of fsledger and read its metrics. They replace {client} with a client of
+# mcp.yaml. Installed in /usr/share/mcp-programs.
+contract: 1
+name: fsledger
+title: File changes
+icon: history
+program: /usr/bin/fsledger
+actions: [mcp, --client, "{client}"]
+metrics: [metrics]

@@ -258,8 +258,8 @@ after the project checks pass:
 
 - `fsledger_<version>_amd64.deb` and `fsledger_<version>_arm64.deb` for Ubuntu and Debian;
 - `fsledger-<tag>-linux-x86_64.tar.gz` and `fsledger-<tag>-linux-arm64.tar.gz` for other
-  distributions, with both binaries, the manual pages, the configuration examples and the
-  systemd and OpenRC service files;
+  distributions, with both binaries, the manual pages, the configuration examples, the
+  systemd and OpenRC service files and the [MCP description](#mcp-server);
 - `fsledger-linux-<arch>` and `fsledgerd-linux-<arch>`, the bare executables, where
   `<arch>` is `x86_64` or `arm64`;
 - the same assets built for newer CPUs, named after their level, such as
@@ -312,9 +312,9 @@ sudo install -m 0755 fsledgerd /usr/sbin/fsledgerd
 ```
 
 Copy `examples/` to `/etc/fsledger` keeping its `0700` and `0600` permissions, the manual
-pages from `man/`, and the unit in `systemd/` or the scripts in `openrc/`, as
-`make install-systemd` and `make install-openrc` do. Review the configuration as
-described in [Getting started](#getting-started) before running the daemon.
+pages from `man/`, `mcp-programs/fsledger.yml` to `/usr/share/mcp-programs`, and the unit in
+`systemd/` or the scripts in `openrc/`, as `make install-systemd` and `make install-openrc` do.
+Review the configuration as described in [Getting started](#getting-started) before running the daemon.
 
 ### Building from source
 
@@ -379,8 +379,9 @@ the sources. Deduplication has [its own unit](#deduplication).
 ### Upgrading
 
 Download or check out the new source version, rebuild, and install the binaries
-with `sudo make install-bin install-man`. This target updates binaries and manual pages
-without adding example profiles. Validate the YAML with the new CLI and restart the service
+with `sudo make install-bin install-man install-mcp`. This updates the binaries, the manual pages
+and the MCP description without adding example profiles.
+Validate the YAML with the new CLI and restart the service
 to use the new executable. Keep the previous version so you can revert an upgrade if needed.
 
 With the `.deb` package, install the new release with `sudo apt install ./fsledger_<version>_amd64.deb`:
@@ -859,6 +860,9 @@ assistant ALL=(root) NOPASSWD: /usr/bin/fsledger mcp --client viewer
 ```text
 restrict,command="/usr/bin/fsledger mcp --client viewer" ssh-ed25519 PUBLIC_KEY viewer
 ```
+
+`make install` and the packages install `/usr/share/mcp-programs/fsledger.yml`, which tells other
+programs how to start this server and read the metrics. It names no server, client or level.
 
 The names of files, users and processes come from the monitored system and can contain text written to
 mislead an assistant. A client that uses a cloud service sends it the answers.

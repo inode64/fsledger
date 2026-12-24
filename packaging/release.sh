@@ -55,9 +55,10 @@ install -m 0755 "$root/usr/sbin/fsledgerd" "$release/fsledgerd-linux-$label"
 
 name=fsledger-$version-linux-$label
 tree=$release/$name
-mkdir -p "$tree/man" "$tree/systemd" "$tree/openrc"
+mkdir -p "$tree/man" "$tree/systemd" "$tree/openrc" "$tree/mcp-programs"
 cp -p "$root/usr/bin/fsledger" "$root/usr/sbin/fsledgerd" "$tree/"
 cp -p "$root"/usr/share/man/man*/* "$tree/man/"
+cp -p "$root/usr/share/mcp-programs/fsledger.yml" "$tree/mcp-programs/"
 cp -pR "$root/etc/fsledger" "$tree/examples"
 cp -p "$root/usr/lib/systemd/system/fsledger.service" "$root/usr/lib/systemd/system/fsledger-dedupe.service" \
 	"$tree/systemd/"

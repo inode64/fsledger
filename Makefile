@@ -13,6 +13,7 @@ DESTDIR ?=
 BINDIR ?= $(PREFIX)/bin
 SBINDIR ?= $(PREFIX)/sbin
 MANDIR ?= $(PREFIX)/share/man
+MCPDIR ?= $(PREFIX)/share/mcp-programs
 SYSCONFDIR ?= /etc
 INITDIR ?= $(SYSCONFDIR)/init.d
 CONFDIR ?= $(SYSCONFDIR)/conf.d
@@ -37,7 +38,7 @@ define with_packages
 	fi
 endef
 
-.PHONY: install install-bin install-man install-config install-openrc install-systemd
+.PHONY: install install-bin install-man install-mcp install-config install-openrc install-systemd
 .PHONY: check tools lint-config lint nilaway vuln retracted modules build test test-stress fmt yaml markdown fuzz
 .PHONY: check-static check-security tools-go tools-python tools-node
 .PHONY: fmt-check deadcode lint-shell lint-workflows secrets secrets-staged secrets-history vuln-binaries publication-check
@@ -210,7 +211,7 @@ fuzz:
 	$(GO) test -race -run='^$$' -fuzz='^$(FUZZ_TARGET)$$' -fuzztime=$(FUZZ_TIME) $(FUZZ_PACKAGE)
 
 # DESTDIR stages packaging without embedding the staging directory in service paths.
-install: install-bin install-man install-config
+install: install-bin install-man install-mcp install-config
 
 install-bin: build
 	$(INSTALL) -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(SBINDIR)"
@@ -222,6 +223,12 @@ install-man:
 	$(INSTALL) -m 0644 packaging/man/fsledger.1 "$(DESTDIR)$(MANDIR)/man1/fsledger.1"
 	$(INSTALL) -m 0644 packaging/man/fsledger.yaml.5 "$(DESTDIR)$(MANDIR)/man5/fsledger.yaml.5"
 	$(INSTALL) -m 0644 packaging/man/fsledgerd.8 "$(DESTDIR)$(MANDIR)/man8/fsledgerd.8"
+
+# Tells other programs how to start the MCP server and read the metrics.
+install-mcp:
+	$(INSTALL) -d "$(DESTDIR)$(MCPDIR)"
+	sed 's|/usr/bin/|$(BINDIR)/|' packaging/mcp-programs/fsledger.yml > "$(DESTDIR)$(MCPDIR)/fsledger.yml"
+	chmod 0644 "$(DESTDIR)$(MCPDIR)/fsledger.yml"
 
 # Existing configuration, including symlinks, is never overwritten.
 install-config:
