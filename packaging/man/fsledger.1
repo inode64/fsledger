@@ -1,4 +1,4 @@
-.TH FSLEDGER 1 "2026-10-22" "fsledger" "User Commands"
+.TH FSLEDGER 1 "2026-12-24" "fsledger" "User Commands"
 .SH NAME
 fsledger \- maintain Git histories and filesystem integrity inventories
 .SH SYNOPSIS
@@ -197,9 +197,12 @@ error. A missing source or inaccessible destination does not prevent attempts
 to restore the remaining sources; all failures are counted in the final summary.
 Symbolic links are never followed: a destination directory that is or
 lies below one is refused, and entries below a symbolic link or below a
-directory that failed are reported as failed. Ownership, ACLs and extended
-attributes are not restored. Only Git objects are read, so the daemon may keep
-running.
+directory that failed are reported as failed. Git records no permissions besides
+the executable bit: new files get mode 0644 or 0755 and new directories 0755, so
+restore private files into a directory that only root can enter. Ownership, ACLs
+and extended attributes are not restored either. SIGINT and SIGTERM stop the
+command and remove the file being written; files already restored stay. Only Git
+objects are read, so the daemon may keep running.
 .SH OPTIONS
 Options follow the command and may appear before or after subcommands and
 operands. Use -- to separate operands beginning with a dash. An option given to
@@ -280,7 +283,6 @@ fsledger status -c /etc/fsledger/fsledger.yaml
 .BR fsledgerd (8),
 .BR fsledger.yaml (5),
 .BR git (1)
-
 .SH STORAGE
 Catalogs use Pebble with Protobuf and Snappy. They retain current observations,
 deferred commit decisions and the durable notification outbox. Optional reports

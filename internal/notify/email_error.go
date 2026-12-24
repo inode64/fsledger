@@ -42,7 +42,7 @@ func emailDeliveryError(err error) error {
 		return fault.New("email delivery failed: the SMTP server rejected a recipient; check the addresses in to")
 	}
 
-	// go-mail v0.8.1 has no typed error for missing STARTTLS. Match only its
+	// go-mail has no typed error for missing STARTTLS. Match only its
 	// complete fixed message; all other errors keep the sanitized fallback.
 	const missingSTARTTLS = `STARTTLS mode set to: "TLSMandatory", but target host does not support STARTTLS`
 	for cause := err; cause != nil; cause = errors.Unwrap(cause) {

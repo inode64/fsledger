@@ -104,7 +104,7 @@ func TestRestoreWritesVersionAtDate(t *testing.T) {
 		motdPath, destinationFlag, target)
 	if err != nil || !strings.Contains(output, "restored "+target+"\n") ||
 		!strings.Contains(output, "Restored 1, skipped 0, failed 0 from ") ||
-		!strings.Contains(output, "Ownership, ACLs and extended attributes") {
+		!strings.Contains(output, "Permissions other than the executable bit, ownership, ACLs") {
 		t.Fatal(output, err)
 	}
 

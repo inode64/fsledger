@@ -29,7 +29,8 @@ const (
 	dateLayoutMinute  = "2006-01-02 15:04"
 	shortCommit       = 7
 	archiveBufferSize = 64 * 1024
-	restoreNotice     = "Ownership, ACLs and extended attributes are not stored in Git mirrors and were not restored"
+	restoreNotice     = "Permissions other than the executable bit, ownership, ACLs and extended attributes " +
+		"are not stored in Git mirrors and were not restored"
 )
 
 type restoreRequest struct {

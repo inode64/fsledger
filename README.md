@@ -288,7 +288,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 #### Ubuntu and Debian
 
 ```sh
-sudo apt install ./fsledger_1.0.0_amd64.deb    # or fsledger_1.0.0_amd64v3.deb, fsledger_1.0.0_arm64.deb
+sudo apt install ./fsledger_1.1.0_amd64.deb    # or fsledger_1.1.0_amd64v3.deb, fsledger_1.1.0_arm64.deb
 sudoedit /etc/fsledger/fsledger.yaml
 sudo fsledger check
 sudo systemctl enable --now fsledger
@@ -304,8 +304,8 @@ nor starts the service; an upgrade restarts it only if it is running. `apt remov
 #### Other distributions
 
 ```sh
-tar -xzf fsledger-v1.0.0-linux-x86_64.tar.gz
-cd fsledger-v1.0.0-linux-x86_64
+tar -xzf fsledger-v1.1.0-linux-x86_64.tar.gz
+cd fsledger-v1.1.0-linux-x86_64
 sudo install -m 0755 fsledger /usr/bin/fsledger
 sudo install -m 0755 fsledgerd /usr/sbin/fsledgerd
 ```
@@ -456,7 +456,8 @@ to the main YAML file; sources use absolute paths or patterns over them.
 Missing entries are skipped without error and included when they appear in a subsequent
 reconciliation. An entry or pattern that cannot be read (permission denied, I/O error, stale
 handle, symlink loop) is skipped too, but never taken as deleted: the daemon keeps what it
-recorded there, and `verify` refuses to run until it can be read again.
+recorded there, and `verify` refuses to run until it can be read again. The paths that a partly
+unreadable pattern still matches stay selected.
 Likewise, the mount points that hold a source or lie inside one are recorded, across
 restarts too: while nothing is mounted at one of them, the repository waits instead of
 recording its tree as deleted, sends an error notice, and `status` lists the point under
@@ -747,12 +748,15 @@ replaces them keeping their mode and owner; `newer` replaces them only when the 
 commit is later than the file. Restored files and symlinks take the commit's modification
 time, so `newer` can advance a previously restored version. Symlinks are never followed: a destination directory that
 is or lies below one is refused, and entries below a symlink or a failed directory fail.
-`--dry-run` prints the plan without writing. Ownership, ACLs and extended attributes are
-not restored. A missing source or inaccessible destination is reported as a failure;
+`--dry-run` prints the plan without writing. Git records no permissions besides the executable
+bit: files that did not exist are created with mode 0644 or 0755 and directories with 0755, so
+restore private files, such as keys, into a directory that only root can enter and set their
+mode before putting them back. Ownership, ACLs and extended attributes are not restored either.
+A missing source or inaccessible destination is reported as a failure;
 the remaining sources are still attempted, and the command exits with an error:
 
 ```sh
-sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh --destination /tmp/rescue
+sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh --destination /root/rescue/ssh
 sudo fsledger restore --repository system --date 2026-10-01 /etc/ssh/sshd_config /etc/hosts
 sudo fsledger restore --repository system --date 2026-10-01 --overwrite always /etc/ssh/sshd_config
 ```
@@ -784,7 +788,8 @@ and [fsledgerd(8)](packaging/man/fsledgerd.8) in the repository.
 - **Configure exclusions for your applications.** They support recursive globs such as `**`,
   and global and repository rules are combined. An excluded directory also excludes its contents:
   a trailing slash, as in gitignore, is dropped and repeated slashes collapse, while patterns
-  with `.` or `..` components are rejected because they never match. Start with the
+  with `.` or `..` components are rejected because they never match. Alternatives may be absolute
+  paths, as in `{/srv/a,/srv/b}/cache`. Start with the
   [example profile](examples/excludes/common.yaml) and adjust it for caches, temporary files, and secrets.
 - **Protect access to the remote.** Branch restrictions control who can write,
   not who can read other branches. Use separate private repositories when you need

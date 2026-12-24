@@ -304,7 +304,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 #### Ubuntu y Debian
 
 ```sh
-sudo apt install ./fsledger_1.0.0_amd64.deb    # o fsledger_1.0.0_amd64v3.deb, fsledger_1.0.0_arm64.deb
+sudo apt install ./fsledger_1.1.0_amd64.deb    # o fsledger_1.1.0_amd64v3.deb, fsledger_1.1.0_arm64.deb
 sudoedit /etc/fsledger/fsledger.yaml
 sudo fsledger check
 sudo systemctl enable --now fsledger
@@ -320,8 +320,8 @@ registrado, y `apt purge` borra además la configuración.
 #### Otras distribuciones
 
 ```sh
-tar -xzf fsledger-v1.0.0-linux-x86_64.tar.gz
-cd fsledger-v1.0.0-linux-x86_64
+tar -xzf fsledger-v1.1.0-linux-x86_64.tar.gz
+cd fsledger-v1.1.0-linux-x86_64
 sudo install -m 0755 fsledger /usr/bin/fsledger
 sudo install -m 0755 fsledgerd /usr/sbin/fsledgerd
 ```
@@ -771,12 +771,15 @@ es posterior al archivo. Los archivos y enlaces restaurados toman la fecha de mo
 del commit, para que `newer` pueda actualizar una versión recuperada anteriormente.
 Nunca se siguen enlaces simbólicos: se rechaza un directorio
 destino que sea un enlace o esté bajo uno, y fallan las entradas bajo un enlace o bajo un
-directorio que falló. `--dry-run` muestra el plan sin escribir. Propietario, ACL y
-atributos extendidos no se restauran. Un origen ausente o un destino inaccesible se
+directorio que falló. `--dry-run` muestra el plan sin escribir. Git no guarda más permisos
+que el bit de ejecución: los archivos que no existían se crean con modo 0644 o 0755 y los
+directorios con 0755, así que recupera los archivos privados, como las claves, en un directorio
+al que solo entre root y ajusta su modo antes de devolverlos a su sitio. Tampoco se restauran
+propietario, ACL ni atributos extendidos. Un origen ausente o un destino inaccesible se
 notifica como fallo; se intentan recuperar los demás orígenes y el comando termina con error:
 
 ```sh
-sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh --destination /tmp/rescate
+sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh --destination /root/rescate/ssh
 sudo fsledger restore --repository system --date 2026-10-01 /etc/ssh/sshd_config /etc/hosts
 sudo fsledger restore --repository system --date 2026-10-01 --overwrite always /etc/ssh/sshd_config
 ```
@@ -809,7 +812,8 @@ y [fsledgerd(8)](packaging/man/fsledgerd.8) en el repositorio.
 - **Configura exclusiones para tus aplicaciones.** Admiten globs recursivos como `**` y
   se suman las reglas globales y las del repositorio. Excluir un directorio excluye también su
   contenido: la barra final, como en gitignore, se elimina y las barras repetidas se unen; los
-  patrones con componentes `.` o `..` se rechazan porque nunca coinciden. Parte del
+  patrones con componentes `.` o `..` se rechazan porque nunca coinciden. Las alternativas pueden
+  ser rutas absolutas, como en `{/srv/a,/srv/b}/cache`. Parte del
   [perfil de ejemplo](examples/excludes/common.yaml) y adapta cachés, temporales y secretos.
 - **Protege el acceso al remoto.** Las restricciones de rama controlan quién escribe,
   no quién puede leer otras ramas. Utiliza repositorios privados separados cuando

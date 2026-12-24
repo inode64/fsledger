@@ -4,6 +4,38 @@ All notable changes to fsledger are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Changes in behavior:
+
+- `fsledger restore` refuses an empty `--destination` instead of restoring over the original path, removes its
+  temporary file when interrupted, and says that permissions other than the executable bit are not restored.
+- `storage.git.timeout` no longer limits `fsledger restore`, which failed on trees that take longer to write.
+- Scans, status snapshots and restores of large trees use less CPU and memory.
+
+Fixes:
+
+- Replacing the directory that holds a source, or mounting again the filesystem that holds it, no longer leaves the
+  new source without inotify events until the next reconciliation.
+- Events still queued when a scheduled reconciliation or an incoming change begins keep their user and process.
+- A path written by several processes stays without an actor even if other events follow, and no longer prevents
+  Audit from identifying the writer of unrelated paths.
+- The Git mirror keeps its copy of a file that disappears for a moment while it is being copied.
+- An exclusion whose alternatives are absolute, such as `{/srv/a,/srv/b}/cache`, takes effect. It was accepted but never
+  matched, so review what such a pattern was meant to keep out of the Git history.
+- One unreadable directory below a source pattern no longer drops the sources that the pattern matches elsewhere.
+- Queued alerts keep names that are not valid UTF-8: `Paths`, in templates, replaced their invalid bytes.
+- An incoming synchronization interrupted by a reboot is resumed instead of being reported as a conflict.
+- Stopping the daemon no longer reports a failed fetch or push, nor fails because a source has just been deleted.
+- `fsledger restore` reports a damaged repository as such, not as a missing path, and finds the history of a mirrored
+  file named `HEAD`.
+- An email refused because of one recipient names that cause.
+- An AI summary whose last provider times out reports `timeout`.
+- Several mounts on one directory are watched once.
+- Fetch intervals and backoff count from the end of the previous attempt, and only the exact remote branch is
+  fetched.
+- A repository that failed to start refreshes its sources before it is retried.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added
@@ -64,5 +96,6 @@ All notable changes to fsledger are documented in this file. The format follows
 First stable release: file integrity monitoring with automatic Git history, actor attribution from fanotify,
 `/proc` and Linux Audit, grouped email and Slack alerts, scheduled reports, version comparison and restore.
 
+[Unreleased]: https://github.com/inode64/fsledger/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/inode64/fsledger/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/inode64/fsledger/releases/tag/v1.0.0
