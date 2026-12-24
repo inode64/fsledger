@@ -150,8 +150,6 @@ func TestPollingDeferredStartupAndShutdownDoNotScan(t *testing.T) {
 	}
 }
 
-// A scheduled reconciliation must not drain a group inside commit.debounce, yet commit.max_delay bounds
-// the wait while changes never pause.
 // Events delivered while the worker was busy are pending too, although no group holds them yet.
 func TestScheduledReconciliationWaitsForQueuedEvents(t *testing.T) {
 	t.Parallel()
@@ -184,6 +182,8 @@ func queueWrite(t *testing.T, runner *worker, name string) {
 	})
 }
 
+// A scheduled reconciliation must not drain a group inside commit.debounce, yet commit.max_delay bounds
+// the wait while changes never pause.
 func TestScheduledReconciliationWaitsForPendingGroups(t *testing.T) {
 	t.Parallel()
 
