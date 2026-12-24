@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -170,6 +171,35 @@ func TestRefusedRecipientsAsksAboutEveryAddressWithoutSending(t *testing.T) {
 
 			if slices.Contains(relay.commands, "DATA") || !slices.Contains(relay.commands, "MAIL") {
 				t.Fatalf("commands=%q", relay.commands)
+			}
+		})
+	}
+}
+
+// Only a permanent answer about a recipient is reported as one: greylisting and a lost connection may pass.
+func TestOnlyPermanentRefusalsCountAsRejected(t *testing.T) {
+	t.Parallel()
+
+	for recipient, rejected := range map[string]int64{unknownAddress: 1, greylistedAddress: 0, droppedAddress: 0} {
+		t.Run(recipient, func(t *testing.T) {
+			t.Parallel()
+
+			relay := newAddressRelay(t)
+			notifiers := map[string]config.Notifier{
+				schedulingSink: relay.notifier(knownAddress, knownAddress, recipient),
+			}
+			store := partsOutbox(t, "", notifiers[schedulingSink])
+
+			err := relay.sender().deliverPending(
+				t.Context(), store, destinations(notifiers), slog.New(slog.DiscardHandler),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			stats, err := store.Stats(t.Context())
+			if err != nil || stats.PendingNotifications != 1 || stats.RejectedNotifications != rejected {
+				t.Fatalf("stats=%+v error=%v; want rejected=%d", stats, err, rejected)
 			}
 		})
 	}

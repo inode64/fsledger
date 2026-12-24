@@ -12,6 +12,14 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 )
 
+// errRecipientRejected is a permanent refusal: no retry delivers the message while the address stays configured.
+var errRecipientRejected = errors.New(
+	"email delivery failed: the SMTP server rejected a recipient; check the addresses in to",
+)
+
+// firstPermanentReply starts the SMTP replies that a later attempt does not change (RFC 5321, section 4.2.1).
+const firstPermanentReply = 500
+
 // emailDeliveryError identifies actionable transport failures without exposing
 // server responses, credentials, addresses or certificate contents in durable errors.
 func emailDeliveryError(err error) error {
@@ -39,7 +47,12 @@ func emailDeliveryError(err error) error {
 	// The whole message is refused with one of its recipients: the others get nothing either.
 	rejected, found := errors.AsType[*mail.SendError](err)
 	if found && rejected.Reason == mail.ErrSMTPRcptTo {
-		return fault.New("email delivery failed: the SMTP server rejected a recipient; check the addresses in to")
+		switch code := rejected.ErrorCode(); {
+		case code >= firstPermanentReply:
+			return errRecipientRejected
+		case code != 0:
+			return fault.New("email delivery failed: the SMTP server refused a recipient for now")
+		}
 	}
 
 	// go-mail has no typed error for missing STARTTLS. Match only its

@@ -104,13 +104,22 @@ func (w *worker) withdraw(message string) {
 }
 
 // refreshWarnings rebuilds the published list: advisories first, then the warnings since the last recovery,
-// then the notifications the outbox stopped retrying, which no recovery clears.
+// then the notifications that a refused recipient holds or that the outbox stopped retrying, which no recovery
+// clears.
 func (w *worker) refreshWarnings() {
 	// Not slices.Concat: it returns nil when both lists are empty, and the status publishes "warnings": [].
 	warnings := make([]string, 0, len(w.advisories)+len(w.errorReasons))
 	warnings = append(warnings, w.advisories...)
 	warnings = append(warnings, w.errorReasons...)
 	w.status.Warnings = warnings
+
+	if rejected := w.status.Catalog.RejectedNotifications; rejected > 0 {
+		w.status.Warnings = append(w.status.Warnings, fmt.Sprintf(
+			"%d queued notifications are not delivered because the mail server refuses a recipient; "+
+				"correct the addresses of their notifier, whose old notifications only outbox clear removes",
+			rejected,
+		))
+	}
 
 	if exhausted := w.status.Catalog.ExhaustedNotifications; exhausted > 0 {
 		w.status.Warnings = append(w.status.Warnings, fmt.Sprintf(

@@ -308,6 +308,10 @@ daemon restart, which configuration and template changes require anyway,
 retries it from the first attempt while its notifier is unchanged; outbox
 clear discards it. Notifications grouped in a partly sent Slack message resume
 together; if one exhausts its retries, the whole group stays queued until restart.
+An email whose recipient the mail server refuses for good, with a 5xx reply, is
+retried in the same way, but counted in catalog.rejected_notifications, which
+adds a status warning from the first failure. fsledger check --recipients finds
+such addresses beforehand.
 Saturation increments
 notification_overflow and records a warning. New notices are retained; the
 watermark does not discard evidence. Backlogs can grow until delivery succeeds.

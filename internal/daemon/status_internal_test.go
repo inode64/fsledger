@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,5 +159,48 @@ func TestKeepStatusAliveRefreshesSnapshotTime(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("snapshot time not refreshed", statErr)
 		}
+	}
+}
+
+// An address the mail server refuses never works by itself, so the status says so from the first failure
+// instead of a day later, when the retries end.
+func TestStatusWarnsAboutRefusedRecipientsFromTheFirstFailure(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	runner.catalog.Notifications.Use = []string{opsNotifier}
+	runner.catalog.Notifications.BatchWindow = 0
+
+	err := runner.catalog.Announce(t.Context(), config.NotificationError, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	due, err := runner.catalog.Due(t.Context())
+	if err != nil || len(due) != 1 {
+		t.Fatalf("due=%d error=%v", len(due), err)
+	}
+
+	refused := func(warning string) bool { return strings.Contains(warning, "refuses a recipient") }
+
+	_, err = runner.catalog.RejectMany(t.Context(), []int64{due[0].ID}, time.Second, "recipient refused")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runner.saveStatus(t.Context())
+
+	if !slices.ContainsFunc(runner.status.Warnings, refused) {
+		t.Fatalf("refused recipient not reported: %v", runner.status.Warnings)
+	}
+
+	err = runner.catalog.DeliveredMany(t.Context(), []int64{due[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runner.saveStatus(t.Context())
+
+	if slices.ContainsFunc(runner.status.Warnings, refused) {
+		t.Fatalf("delivered notification still reported: %v", runner.status.Warnings)
 	}
 }

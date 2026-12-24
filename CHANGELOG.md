@@ -14,6 +14,8 @@ Changes in behavior:
 - Scans, status snapshots and restores of large trees use less CPU and memory.
 - `fsledger check --recipients` asks the mail server of each email notifier whether it accepts the configured
   addresses, without sending anything.
+- `fsledger status` warns about a recipient that the mail server refuses from the first failure, instead of when the
+  retries end, about a day later, and counts those notifications in `catalog.rejected_notifications`.
 
 Fixes:
 

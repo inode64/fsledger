@@ -18,7 +18,7 @@ func TestMergeMessagesGroupsInterleavedEvidence(t *testing.T) {
 			identifier := fmt.Sprintf("change-%d", index)
 			deliveries = append(deliveries, Delivery{
 				Destination: "sink", Version: "v1", LastError: "", Progress: Progress{},
-				ID: int64(len(deliveries) + 1), Attempts: 0, NextAttempt: 0, Exhausted: false,
+				ID: int64(len(deliveries) + 1), Attempts: 0, NextAttempt: 0, Exhausted: false, Rejected: false,
 				Message: Message{
 					Repository: repository, Host: "host", Hostname: "kernel", Event: config.NotificationChange,
 					ChangeID: identifier, Count: 1,
@@ -57,7 +57,7 @@ func TestMergeMessagesKeepsRoutingAndOperationalEventsSeparate(t *testing.T) {
 
 	base := Delivery{
 		Destination: "one", Version: "v1", LastError: "", Progress: Progress{}, ID: 1,
-		Attempts: 0, NextAttempt: 0, Exhausted: false,
+		Attempts: 0, NextAttempt: 0, Exhausted: false, Rejected: false,
 		Message: Message{Repository: "repo", Host: "host", Hostname: "kernel", Event: config.NotificationChange},
 	}
 	deliveries := []Delivery{

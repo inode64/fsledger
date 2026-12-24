@@ -82,7 +82,8 @@ type Progress struct {
 }
 
 // Delivery tracks one destination independently; acknowledgements remove it permanently.
-// Exhausted marks a delivery that stopped retrying; it stays queued, outside the due index.
+// Exhausted marks a delivery that stopped retrying; it stays queued, outside the due index. Rejected marks one
+// whose last attempt met a recipient refused for good.
 type Delivery struct {
 	Destination string   `json:"destination"`
 	Version     string   `json:"version"`
@@ -93,6 +94,7 @@ type Delivery struct {
 	Attempts    int      `json:"attempts"`
 	NextAttempt int64    `json:"next_attempt"`
 	Exhausted   bool     `json:"exhausted,omitzero"`
+	Rejected    bool     `json:"rejected,omitzero"`
 }
 
 // MaxDeliveryAttempts failed attempts stop the automatic retries of one delivery. The sender's backoff
@@ -194,7 +196,7 @@ func (transaction *transaction) enqueueDelivery(message Message, destination, ve
 	delivery := Delivery{
 		Destination: destination, Version: version, Message: message, Progress: Progress{},
 		ID: transaction.state.NextDelivery, NextAttempt: due.UnixNano(), LastError: "", Attempts: 0,
-		Exhausted: false,
+		Exhausted: false, Rejected: false,
 	}
 	transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
 	transaction.set(deliveryDue(delivery), nil)
@@ -396,7 +398,7 @@ func (store *Store) postpone(postponed []postponement) error {
 
 // DeliveredMany acknowledges every delivery in one durable transaction.
 func (store *Store) DeliveredMany(ctx context.Context, identifiers []int64) error {
-	_, err := store.updateDeliveries(ctx, identifiers, 0, "", false)
+	_, err := store.updateDeliveries(ctx, identifiers, 0, attempt{})
 
 	return err
 }
@@ -406,12 +408,24 @@ func (store *Store) DeliveredMany(ctx context.Context, identifiers []int64) erro
 func (store *Store) RetryMany(
 	ctx context.Context, identifiers []int64, delay time.Duration, reason string,
 ) (int, error) {
-	return store.updateDeliveries(ctx, identifiers, max(delay, time.Millisecond), reason, true)
+	return store.updateDeliveries(
+		ctx, identifiers, max(delay, time.Millisecond), attempt{reason: reason, failed: true, rejected: false},
+	)
+}
+
+// RejectMany is RetryMany for a failure that no retry repairs, a recipient refused for good. The retries go on,
+// because the address may be created, but Stats counts these deliveries from the first failure.
+func (store *Store) RejectMany(
+	ctx context.Context, identifiers []int64, delay time.Duration, reason string,
+) (int, error) {
+	return store.updateDeliveries(
+		ctx, identifiers, max(delay, time.Millisecond), attempt{reason: reason, failed: true, rejected: true},
+	)
 }
 
 // DeferMany schedules a shared local transport slot without failed attempts.
 func (store *Store) DeferMany(ctx context.Context, identifiers []int64, delay time.Duration) error {
-	_, err := store.updateDeliveries(ctx, identifiers, max(delay, time.Millisecond), "", false)
+	_, err := store.updateDeliveries(ctx, identifiers, max(delay, time.Millisecond), attempt{})
 
 	return err
 }
@@ -506,13 +520,18 @@ func (store *Store) ProgressMany(ctx context.Context, identifiers []int64, progr
 	})
 }
 
+// attempt describes how a transport attempt failed; its zero value stands for an update without one.
+type attempt struct {
+	reason           string
+	failed, rejected bool
+}
+
 // updateDeliveries validates and updates the complete delivery set in one Pebble transaction.
 func (store *Store) updateDeliveries(
 	ctx context.Context,
 	identifiers []int64,
 	delay time.Duration,
-	reason string,
-	attempted bool,
+	outcome attempt,
 ) (int, error) {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
@@ -525,7 +544,7 @@ func (store *Store) updateDeliveries(
 	exhausted := 0
 
 	err := store.commitBatch(func(transaction *transaction) error {
-		count, stageErr := store.stageDeliveryUpdates(transaction, identifiers, delay, reason, attempted)
+		count, stageErr := store.stageDeliveryUpdates(transaction, identifiers, delay, outcome)
 		if stageErr != nil {
 			return stageErr
 		}
@@ -542,7 +561,7 @@ func (store *Store) updateDeliveries(
 }
 
 func (store *Store) stageDeliveryUpdates(
-	transaction *transaction, identifiers []int64, delay time.Duration, reason string, attempted bool,
+	transaction *transaction, identifiers []int64, delay time.Duration, outcome attempt,
 ) (int, error) {
 	now := store.now()
 	seen := make(map[int64]bool, len(identifiers))
@@ -572,7 +591,7 @@ func (store *Store) stageDeliveryUpdates(
 			continue
 		}
 
-		if transaction.reschedule(delivery, now.Add(delay), reason, attempted) {
+		if transaction.reschedule(delivery, now.Add(delay), outcome) {
 			exhausted++
 		}
 	}
@@ -583,18 +602,28 @@ func (store *Store) stageDeliveryUpdates(
 // reschedule records a failed attempt or a local deferral. The failure that reaches MaxDeliveryAttempts
 // stops the retries and returns true: the delivery stays queued and counted, outside the due index, so it
 // delays neither later deliveries nor their transport slots.
-func (transaction *transaction) reschedule(delivery Delivery, due time.Time, reason string, attempted bool) bool {
+func (transaction *transaction) reschedule(delivery Delivery, due time.Time, outcome attempt) bool {
 	if delivery.Exhausted {
 		// Only a restart, an acknowledgement or outbox clear changes a delivery that stopped retrying.
 		return false
 	}
 
-	if attempted {
+	if outcome.failed {
 		delivery.Attempts++
-		delivery.LastError = reason
+		delivery.LastError = outcome.reason
+
+		if delivery.Rejected {
+			transaction.state.Stats.RejectedNotifications--
+		}
+
+		if outcome.rejected {
+			transaction.state.Stats.RejectedNotifications++
+		}
+
+		delivery.Rejected = outcome.rejected
 	}
 
-	if attempted && delivery.Attempts >= MaxDeliveryAttempts {
+	if outcome.failed && delivery.Attempts >= MaxDeliveryAttempts {
 		delivery.Exhausted = true
 		transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
 		transaction.state.Stats.ExhaustedNotifications++
@@ -660,5 +689,9 @@ func (transaction *transaction) dequeue(delivery Delivery) {
 
 	if delivery.Exhausted {
 		transaction.state.Stats.ExhaustedNotifications--
+	}
+
+	if delivery.Rejected {
+		transaction.state.Stats.RejectedNotifications--
 	}
 }

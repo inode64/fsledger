@@ -44,6 +44,7 @@ func checkIndivisibleDigest(t *testing.T, body string) {
 			Attempts:    0,
 			NextAttempt: 0,
 			Exhausted:   false,
+			Rejected:    false,
 			Message: catalog.Message{
 				Event:  config.NotificationChange,
 				Count:  digestMaxPaths,
@@ -52,7 +53,7 @@ func checkIndivisibleDigest(t *testing.T, body string) {
 		},
 		{
 			ID: 2, Destination: schedulingSink, Version: "", LastError: "", Progress: catalog.Progress{},
-			Attempts: 0, NextAttempt: 0, Exhausted: false,
+			Attempts: 0, NextAttempt: 0, Exhausted: false, Rejected: false,
 			Message: catalog.Message{Event: config.NotificationChange, Count: 1, Reason: "deferred evidence"},
 		},
 	}

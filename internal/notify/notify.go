@@ -275,7 +275,12 @@ func finishDeliveries(
 		backoff += time.Duration(jitter.Int64())
 	}
 
-	return store.RetryMany(ctx, identifiers, max(delay, backoff), sendErr.Error())
+	record := store.RetryMany
+	if errors.Is(sendErr, errRecipientRejected) {
+		record = store.RejectMany
+	}
+
+	return record(ctx, identifiers, max(delay, backoff), sendErr.Error())
 }
 
 type destination struct {

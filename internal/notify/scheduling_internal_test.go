@@ -82,7 +82,7 @@ func TestDigestChunkKeepsExcessDeliveriesForAnotherTick(t *testing.T) {
 	for index := range deliveries {
 		deliveries[index] = catalog.Delivery{
 			Destination: schedulingSink, Version: "v1", LastError: "", Progress: catalog.Progress{},
-			ID: int64(index + 1), Attempts: 0, NextAttempt: 0, Exhausted: false,
+			ID: int64(index + 1), Attempts: 0, NextAttempt: 0, Exhausted: false, Rejected: false,
 			Message: catalog.Message{
 				Repository: "repo", Host: "host", Hostname: "kernel", Event: config.NotificationChange,
 				ChangeID: schedulingChangeID, Details: nil, Count: 1,
@@ -113,7 +113,7 @@ func TestDigestChunkUsesRenderedSizeAndPreservesOversizedEvidence(t *testing.T) 
 	for index := range deliveries {
 		deliveries[index] = catalog.Delivery{
 			Destination: schedulingSink, Version: "v1", LastError: "", Progress: catalog.Progress{},
-			ID: int64(index + 1), Attempts: 0, NextAttempt: 0, Exhausted: false,
+			ID: int64(index + 1), Attempts: 0, NextAttempt: 0, Exhausted: false, Rejected: false,
 			Message: catalog.Message{
 				Repository: "repo", Host: "host", Hostname: "kernel", Event: config.NotificationChange,
 				ChangeID: schedulingChangeID, Count: 1,

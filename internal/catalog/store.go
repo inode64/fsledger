@@ -129,7 +129,8 @@ type Store struct {
 }
 
 // Stats describes live state, never cumulative change history. ExhaustedNotifications counts the pending
-// notifications that stopped retrying.
+// notifications that stopped retrying, and RejectedNotifications those whose last attempt ended with the mail
+// server refusing a recipient for good.
 type Stats struct {
 	DeferredPaths          int64 `json:"deferred_paths"`
 	DeferredSince          int64 `json:"deferred_since"`
@@ -137,6 +138,7 @@ type Stats struct {
 	NotificationOverflow   int64 `json:"notification_overflow"`
 	PendingNotifications   int64 `json:"pending_notifications"`
 	ExhaustedNotifications int64 `json:"exhausted_notifications,omitzero"`
+	RejectedNotifications  int64 `json:"rejected_notifications,omitzero"`
 	LastFullScan           int64 `json:"last_full_scan"`
 }
 

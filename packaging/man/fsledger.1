@@ -120,6 +120,9 @@ catalog.pending_notifications counts queued notifications;
 catalog.exhausted_notifications, omitted while zero, counts those that stopped
 retrying and adds a warning until a restart retries them or outbox clear
 discards them. See notifications in fsledger.yaml(5).
+catalog.rejected_notifications, omitted while zero, counts those whose last
+attempt ended with the mail server refusing a recipient for good. Its warning
+appears with the first failure, without waiting for the retries to end.
 dedupe, only for dedupe repositories, describes the last deduplication pass; see
 DEDUPLICATION in fsledger.yaml(5).
 This command is not a live daemon RPC.
