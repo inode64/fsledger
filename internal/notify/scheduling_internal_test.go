@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/inode64/fsledger/internal/catalog"
@@ -186,15 +187,18 @@ func TestFailedDigestRetriesEveryDelivery(t *testing.T) {
 
 func TestLocalRateLimitDoesNotIncreaseAttempts(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, waitForLocalSlot)
+}
+
+func waitForLocalSlot(t *testing.T) {
+	t.Helper()
 
 	var requests atomic.Int32
 
-	server := httptest.NewTLSServer(
-		http.HandlerFunc(
-			func(writer http.ResponseWriter, _ *http.Request) { requests.Add(1); writer.WriteHeader(http.StatusOK) },
-		),
-	)
-	defer server.Close()
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		writer.WriteHeader(http.StatusOK)
+	}))
 
 	sender := New(nil)
 	sender.HTTP = server.Client()
@@ -220,14 +224,7 @@ func TestLocalRateLimitDoesNotIncreaseAttempts(t *testing.T) {
 		t.Fatal("wrong delivery count", requests.Load(), err)
 	}
 
-	timer := time.NewTimer(time.Second + 100*time.Millisecond)
-	defer timer.Stop()
-
-	select {
-	case <-timer.C:
-	case <-t.Context().Done():
-		t.Fatal("test cancelled")
-	}
+	time.Sleep(slackMessageInterval)
 
 	due, err := store.Due(t.Context())
 	if err != nil || len(due) != 63 {
