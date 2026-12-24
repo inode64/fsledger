@@ -15,9 +15,9 @@ func TestReportPreviewUsesCatalogWithoutDelivery(t *testing.T) {
 
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
-		"source":    "private source contents",
-		"mail.yaml": fixtureMailNotifier,
-		"repo.yaml": "type: db\npaths: ['" + root + "/source']\n",
+		"source":        "private source contents",
+		fixtureMailYaml: fixtureMailNotifier,
+		"repo.yaml":     "type: db\npaths: ['" + root + "/source']\n",
 		fixtureMainYaml: "runtime: '" + root + "/run'\nstorage: {path: '" + root + "/state'}\n" +
 			"paths: {repositories: [repo.yaml], notifiers: [mail.yaml]}\n" +
 			"reports: {enabled: true, use: [mail]}\n",

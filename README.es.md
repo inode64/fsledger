@@ -725,12 +725,15 @@ Con la configuración predeterminada en `/etc/fsledger/fsledger.yaml`:
 
 ```sh
 fsledger check --effective
+fsledger check --recipients
 fsledger doctor
 fsledger status
 fsledger flush --repository system
 ```
 
-`check --effective` muestra la configuración resuelta sin credenciales. `status` reúne
+`check --effective` muestra la configuración resuelta sin credenciales. `check --recipients`
+pregunta al servidor de correo de cada notificador de email si acepta el remitente y los
+destinatarios, sin enviar nada: úsalo después de cambiar una dirección. `status` reúne
 repositorios, detectores, escaneos, cambios pendientes y publicación Git. `flush` solicita
 de forma asíncrona procesar los cambios Git aplazados; consulta después `status` para
 comprobar el resultado. Durante una reconciliación larga, `status` indica que el repositorio

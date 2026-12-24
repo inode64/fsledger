@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -37,16 +38,9 @@ func (sender *Sender) email(ctx context.Context, notifier config.Notifier, rende
 		return err
 	}
 
-	message := mail.NewMsg()
-
-	err = message.From(notifier.From)
+	message, err := addressedEmail(notifier)
 	if err != nil {
-		return fault.New("invalid email sender")
-	}
-
-	err = message.To(notifier.To...)
-	if err != nil {
-		return fault.New("invalid email recipients")
+		return err
 	}
 
 	message.Subject(rendered.subject)
@@ -65,13 +59,32 @@ func (sender *Sender) email(ctx context.Context, notifier config.Notifier, rende
 
 	// The DATA reply settles delivery before QUIT; failing an accepted message
 	// here would resend it with a new Message-ID on every retry.
-	closeErr := client.CloseWithSMTPClient(smtpClient)
-	if closeErr != nil {
-		// A failed QUIT leaves the connection open.
-		slog.Warn("email connection close failed", "error", errors.Join(closeErr, smtpClient.Close()))
-	}
+	closeEmailSession(smtpClient, client.CloseWithSMTPClient(smtpClient))
 
 	return emailDeliveryError(err)
+}
+
+func addressedEmail(notifier config.Notifier) (*mail.Msg, error) {
+	message := mail.NewMsg()
+
+	err := message.From(notifier.From)
+	if err != nil {
+		return nil, fault.New("invalid email sender")
+	}
+
+	err = message.To(notifier.To...)
+	if err != nil {
+		return nil, fault.New("invalid email recipients")
+	}
+
+	return message, nil
+}
+
+// closeEmailSession takes the result of QUIT: a failed one leaves the connection open.
+func closeEmailSession(session io.Closer, quitErr error) {
+	if quitErr != nil {
+		slog.Warn("email connection close failed", "error", errors.Join(quitErr, session.Close()))
+	}
 }
 
 func defaultMailPort(scheme string) int {

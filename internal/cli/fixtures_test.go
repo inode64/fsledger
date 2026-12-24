@@ -21,6 +21,7 @@ const (
 	fixtureRepository    = "inventory"
 	fixtureRepoFlag      = "--repository"
 	fixtureSystemYaml    = "system.yaml"
+	fixtureMailYaml      = "mail.yaml"
 	fixtureState         = "state"
 	verifyCommand        = "verify"
 	statusCommand        = "status"

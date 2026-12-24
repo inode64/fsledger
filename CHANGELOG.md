@@ -12,6 +12,8 @@ Changes in behavior:
   temporary file when interrupted, and says that permissions other than the executable bit are not restored.
 - `storage.git.timeout` no longer limits `fsledger restore`, which failed on trees that take longer to write.
 - Scans, status snapshots and restores of large trees use less CPU and memory.
+- `fsledger check --recipients` asks the mail server of each email notifier whether it accepts the configured
+  addresses, without sending anything.
 
 Fixes:
 

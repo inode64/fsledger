@@ -14,10 +14,10 @@ func writeOutboxFixture(t *testing.T, root string) {
 	t.Helper()
 
 	writeFiles(t, root, map[string]string{
-		"source":     "contents",
-		"mail.yaml":  fixtureMailNotifier,
-		"repo.yaml":  "type: db\npaths: ['" + root + "/source']\n",
-		"other.yaml": "type: db\npaths: ['" + root + "/other']\n",
+		"source":        "contents",
+		fixtureMailYaml: fixtureMailNotifier,
+		"repo.yaml":     "type: db\npaths: ['" + root + "/source']\n",
+		"other.yaml":    "type: db\npaths: ['" + root + "/other']\n",
 		fixtureMainYaml: "runtime: '" + root + "/run'\nstorage: {path: '" + root + "/state'}\n" +
 			"paths: {repositories: [repo.yaml, other.yaml], notifiers: [mail.yaml]}\n" +
 			"notifications: {use: [mail]}\n",

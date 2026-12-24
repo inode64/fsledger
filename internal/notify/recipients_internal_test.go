@@ -1,0 +1,176 @@
+package notify
+
+import (
+	"bufio"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/inode64/fsledger/internal/config"
+	"github.com/inode64/fsledger/internal/resource"
+)
+
+const (
+	knownAddress      = "known@example.invalid"
+	unknownAddress    = "unknown@example.invalid"
+	greylistedAddress = "greylisted@example.invalid"
+	droppedAddress    = "dropped@example.invalid"
+	strangerAddress   = "stranger@example.invalid"
+)
+
+// addressRelay is a mail server that refuses, postpones or hangs up on the addresses above.
+type addressRelay struct {
+	dsn      string
+	trust    *tls.Config
+	commands []string
+	mutex    sync.Mutex
+}
+
+func newAddressRelay(t *testing.T) *addressRelay {
+	t.Helper()
+
+	certificates := httptest.NewTLSServer(http.NotFoundHandler())
+	pool := x509.NewCertPool()
+	pool.AddCert(certificates.Certificate())
+	server := certificates.TLS.Clone()
+	certificates.Close()
+
+	plain, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener := tls.NewListener(plain, server)
+	relay := &addressRelay{
+		dsn: "smtps://" + plain.Addr().String(),
+		//nolint:exhaustruct_v5 // Only trust roots and the TLS minimum differ from secure library defaults.
+		trust:    &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+		commands: nil, mutex: sync.Mutex{},
+	}
+
+	var sessions sync.WaitGroup
+
+	sessions.Go(func() {
+		for {
+			connection, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+
+			sessions.Go(func() { relay.serve(connection) })
+		}
+	})
+
+	t.Cleanup(func() {
+		resource.Close(listener)
+		sessions.Wait()
+	})
+
+	return relay
+}
+
+func (relay *addressRelay) serve(connection net.Conn) {
+	defer resource.Close(connection)
+
+	err := connection.SetDeadline(time.Now().Add(5 * time.Second))
+	if err != nil {
+		return
+	}
+
+	_, err = fmt.Fprint(connection, "220 fixture\r\n")
+	lines := bufio.NewScanner(connection)
+
+	for err == nil && lines.Scan() {
+		command := lines.Text()
+
+		relay.mutex.Lock()
+		relay.commands = append(relay.commands, strings.Fields(command)[0])
+		relay.mutex.Unlock()
+
+		reply := "250 ok"
+
+		switch {
+		case strings.Contains(command, unknownAddress), strings.Contains(command, strangerAddress):
+			reply = "550 5.1.1 refused"
+		case strings.Contains(command, greylistedAddress):
+			reply = "450 4.2.0 try again later"
+		case strings.Contains(command, droppedAddress):
+			return
+		case command == "DATA":
+			reply = "354 go on"
+		case command == "QUIT":
+			reply = "221 bye"
+		}
+
+		_, err = fmt.Fprint(connection, reply+"\r\n")
+	}
+}
+
+func (relay *addressRelay) notifier(from string, recipients ...string) config.Notifier {
+	return config.Notifier{
+		Type: config.NotifierEmail, DSN: relay.dsn, From: from, To: recipients, URL: "", Template: "",
+	}
+}
+
+func (relay *addressRelay) sender() *Sender {
+	sender := New(nil)
+	sender.TLS = relay.trust
+
+	return sender
+}
+
+// Every address is asked about, whatever the answer to the previous one, and no message begins.
+func TestRefusedRecipientsAsksAboutEveryAddressWithoutSending(t *testing.T) {
+	t.Parallel()
+
+	for name, testCase := range map[string]struct {
+		from       string
+		recipients []string
+		refused    []string
+		fails      bool
+	}{
+		"accepted": {from: "fsledger <" + knownAddress + ">", recipients: []string{knownAddress}, refused: nil, fails: false},
+		"refused among others": {
+			from:       knownAddress,
+			recipients: []string{unknownAddress, knownAddress, greylistedAddress},
+			refused:    []string{unknownAddress + " (550)", greylistedAddress + " (450)"},
+			fails:      false,
+		},
+		"refused sender": {
+			from: strangerAddress, recipients: []string{knownAddress},
+			refused: []string{strangerAddress + " (550)"}, fails: false,
+		},
+		"connection lost": {
+			from: knownAddress, recipients: []string{unknownAddress, droppedAddress},
+			refused: []string{unknownAddress + " (550)"}, fails: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			relay := newAddressRelay(t)
+
+			refused, err := relay.sender().RefusedRecipients(
+				t.Context(), relay.notifier(testCase.from, testCase.recipients...),
+			)
+			if (err != nil) != testCase.fails || !slices.Equal(refused, testCase.refused) {
+				t.Fatalf("refused=%q error=%v", refused, err)
+			}
+
+			relay.mutex.Lock()
+			defer relay.mutex.Unlock()
+
+			if slices.Contains(relay.commands, "DATA") || !slices.Contains(relay.commands, "MAIL") {
+				t.Fatalf("commands=%q", relay.commands)
+			}
+		})
+	}
+}

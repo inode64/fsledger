@@ -3,7 +3,7 @@
 fsledger \- maintain Git histories and filesystem integrity inventories
 .SH SYNOPSIS
 .B fsledger check
-.RB [ \-\-effective ]
+.RB [ \-\-effective | \-\-recipients ]
 .RB [ \-c " configuration" ]
 .br
 .B fsledger
@@ -61,6 +61,14 @@ Render notification templates as described in fsledger.yaml(5).
 Report how many sources are present, absent or skipped; absent ones are valid.
 Does not create files, log destinations or repositories. --effective prints
 resolved repository settings with DSN and webhook credentials removed.
+.IP
+--recipients also connects to the mail server of every configured email notifier
+and asks whether it accepts the sender and each address in to. The session ends
+before any message data, so nothing is sent. Refused addresses are printed with
+their SMTP code and the command fails; a 4xx code is temporary, such as
+greylisting. A server that accepts an address may still reject the message
+later. Slack webhooks are listed as not checked, because asking them would post
+a message. It cannot be combined with --effective.
 .TP
 .B doctor
 Print JSON describing the kernel, mounts, watcher capabilities and passive
@@ -269,7 +277,8 @@ Installed example configuration of the separate deduplication daemon, with its
 state under /var/lib/fsledger-dedupe and /run/fsledger-dedupe.
 .SH EXIT STATUS
 0 on success or clean shutdown; 1 on an invalid command, configuration error
-or runtime failure, including a dedupe pass with errors; 2 when verify recorded
+or runtime failure, including a dedupe pass with errors and an address refused
+under check --recipients; 2 when verify recorded
 changes. Doctor reports unavailable capabilities in JSON and may
 succeed while individual capabilities are unavailable. Status likewise succeeds
 with stale or missing snapshots; an unreadable or undecodable snapshot is a
@@ -277,6 +286,7 @@ failure.
 .SH EXAMPLES
 .nf
 fsledger check -c /etc/fsledger/fsledger.yaml
+fsledger check --recipients
 fsledger doctor -c /etc/fsledger/fsledger.yaml
 fsledger run -c /etc/fsledger/fsledger.yaml --debug
 fsledger status -c /etc/fsledger/fsledger.yaml

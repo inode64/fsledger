@@ -50,6 +50,7 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 	debug := flags.Bool("debug", false, "debug logging")
 
 	effective := flags.Bool("effective", false, "show resolved configuration without credentials")
+	recipients := flags.Bool("recipients", false, "ask each mail server whether it accepts the configured addresses")
 	repository := flags.String("repository", "",
 		"repository name for flush, verify, dedupe, report preview and outbox clear")
 	forget := flags.Bool("forget-unmounted", false,
@@ -97,13 +98,13 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 	}
 
 	return dispatch(stdout, stderr, cfg, command, action, *repository, options{
-		debug: *debug, effective: *effective, forgetUnmounted: *forget,
+		debug: *debug, effective: *effective, recipients: *recipients, forgetUnmounted: *forget,
 	})
 }
 
 // options are the switches a command may accept; misplacedFlag rejects the others.
 type options struct {
-	debug, effective, forgetUnmounted bool
+	debug, effective, recipients, forgetUnmounted bool
 }
 
 // misplacedFlag rejects an option given to a command that would ignore it silently.
@@ -116,7 +117,7 @@ func misplacedFlag(flags *flag.FlagSet, command string) error {
 		switch option.Name {
 		case "debug":
 			accepted = command == commandRun
-		case "effective":
+		case "effective", "recipients":
 			accepted = command == commandCheck
 		case "repository":
 			accepted = slices.Contains(
@@ -134,33 +135,21 @@ func misplacedFlag(flags *flag.FlagSet, command string) error {
 	return err
 }
 
-//nolint:cyclop // One case per command keeps the dispatch table flat and readable.
 func dispatch(
 	stdout, stderr io.Writer,
 	cfg *config.Config,
 	command, action, repository string,
 	switches options,
 ) error {
-	var err error
-
 	switch command {
 	case commandCheck:
-		err = checkConfiguration(cfg)
-		if err != nil {
-			return err
-		}
-
-		if switches.effective {
-			return printEffective(stdout, cfg)
-		}
-
-		return printCheck(stdout, cfg)
+		return checkCommand(context.Background(), stdout, cfg, switches)
 	case "doctor":
 		return doctor.Print(stdout, cfg)
 	case "status":
 		return printStatus(stdout, cfg)
 	case commandFlush:
-		err = daemon.RequestFlush(cfg, repository)
+		err := daemon.RequestFlush(cfg, repository)
 		if err != nil {
 			return err
 		}
@@ -189,6 +178,28 @@ func dispatch(
 	default:
 		return fault.New(fmt.Sprintf("unknown command %q", command))
 	}
+}
+
+func checkCommand(ctx context.Context, stdout io.Writer, cfg *config.Config, switches options) error {
+	if switches.effective && switches.recipients {
+		return fault.New("--effective and --recipients cannot be combined")
+	}
+
+	err := checkConfiguration(cfg)
+	if err != nil {
+		return err
+	}
+
+	if switches.effective {
+		return printEffective(stdout, cfg)
+	}
+
+	err = printCheck(stdout, cfg)
+	if err != nil || !switches.recipients {
+		return err
+	}
+
+	return checkRecipients(ctx, stdout, cfg, notify.New(nil))
 }
 
 // checkConfiguration inspects state locations and renders notification templates, which loading only
