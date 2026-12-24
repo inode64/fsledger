@@ -474,7 +474,8 @@ Las entradas ausentes se omiten sin error y se incorporan cuando aparecen en una
 reconciliación. Una entrada o un patrón que no se puede leer (permiso denegado, error de E/S,
 handle obsoleto, bucle de symlinks) también se omite, pero nunca se toma por borrado: el demonio
 conserva lo que registró ahí, y `verify` se niega a ejecutarse hasta que vuelva a poder
-leerse. Del mismo modo, se registran los puntos de montaje que contienen una fuente o están
+leerse. Las rutas que siga encontrando un patrón ilegible en parte se mantienen seleccionadas.
+Del mismo modo, se registran los puntos de montaje que contienen una fuente o están
 dentro de una, también entre reinicios: mientras no hay nada montado en uno de ellos, el
 repositorio espera en lugar de registrar su árbol como borrado, envía un aviso de error y
 `status` muestra el punto en `unmounted_paths`. Se reanuda cuando vuelve a haber cualquier

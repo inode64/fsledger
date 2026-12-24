@@ -16,7 +16,7 @@ Changes in behavior:
 Fixes:
 
 - Replacing the directory that holds a source, or mounting again the filesystem that holds it, no longer leaves the
-  new source without inotify events until the next reconciliation.
+  new source without inotify events. A directory that takes long to return is looked for every 30 seconds.
 - Events still queued when a scheduled reconciliation or an incoming change begins keep their user and process.
 - A path written by several processes stays without an actor even if other events follow, and no longer prevents
   Audit from identifying the writer of unrelated paths.
@@ -30,6 +30,11 @@ Fixes:
 - `fsledger restore` reports a damaged repository as such, not as a missing path, and finds the history of a mirrored
   file named `HEAD`.
 - An email refused because of one recipient names that cause.
+- A source that is still skipped, for example for lack of permission, is no longer announced as recovered, and its
+  warning stays in `fsledger status`.
+- `fsledger dedupe` no longer stops because one file keeps changing: it lists such files in `unstable_paths`.
+- Duplicates on different subvolumes of a btrfs filesystem low on space count as `low_space`.
+- Schedules keep every existing local time on the days when a clock change skips midnight or lasts half an hour.
 - An AI summary whose last provider times out reports `timeout`.
 - Several mounts on one directory are watched once.
 - Fetch intervals and backoff count from the end of the previous attempt, and only the exact remote branch is
