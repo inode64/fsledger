@@ -11,6 +11,7 @@ import (
 	"maps"
 	"math/big"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"text/template"
@@ -29,7 +30,6 @@ const (
 	digestEmailBytes    = 512 << 10
 	digestSlackRunes    = 4 * slackPartSize
 	digestMinDeliveries = 2
-	binarySearchDivisor = 2
 	defaultSubject      = `fsledger {{.Host}} / {{.Repository}}: {{.Event}}` +
 		`{{if not (or (eq .Event "error") (eq .Event "recovery"))}} ` +
 		`({{.Count}}: +{{.Added}} ~{{.Modified}} -{{.Deleted}}){{end}}`
@@ -483,18 +483,17 @@ func (sender *Sender) digestChunk(
 
 	var bestRendered *renderedNotification
 
-	low, high := 2, upper-1
-	for low <= high {
-		middle := low + (high-low)/binarySearchDivisor
-		candidate = mergedPrefix(digest, middle)
+	// Each prefix that fits is longer than the previous one, so the last one found is the longest.
+	sort.Search(upper-digestMinDeliveries, func(extra int) bool {
+		candidate = mergedPrefix(digest, digestMinDeliveries+extra)
 
-		if rendered, fits := sender.digestFits(notifier, candidate.Message); fits {
+		rendered, fits := sender.digestFits(notifier, candidate.Message)
+		if fits {
 			best, bestRendered = candidate, &rendered
-			low = middle + 1
-		} else {
-			high = middle - 1
 		}
-	}
+
+		return !fits
+	})
 
 	return best, bestRendered
 }

@@ -37,11 +37,9 @@ const queryTimeout = 30 * time.Second
 
 // Repository is called only by its owning repository worker.
 type Repository struct {
-	Path string
-	Host string
-	// publishable is the branch name Git has already accepted for publication.
-	publishable string
-	Timeout     time.Duration
+	Path    string
+	Host    string
+	Timeout time.Duration
 	// exclusive records that Init claimed the repository, so killed commands release their locks.
 	exclusive bool
 }

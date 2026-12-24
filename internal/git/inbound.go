@@ -43,11 +43,6 @@ func (r *Repository) FetchBranch(ctx context.Context, remote, branch string) (st
 func (r *Repository) remoteBranchExists(ctx context.Context, remote, branch string) (bool, error) {
 	ref := "refs/heads/" + branch
 
-	_, err := r.run(ctx, "check-ref-format", ref)
-	if err != nil {
-		return false, fault.New("invalid synchronization branch")
-	}
-
 	out, err := r.run(ctx, "ls-remote", "--refs", "--", remote, ref)
 	if err != nil {
 		return false, fault.New("Git fetch failed; check connectivity, credentials and branch access")
