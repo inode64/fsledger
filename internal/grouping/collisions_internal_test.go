@@ -32,6 +32,44 @@ func TestDuplicateDetectionDoesNotDetachOverlappingPaths(t *testing.T) {
 	}
 }
 
+// Audit names the writer of one event: it settles neither a path two processes wrote, whatever follows it in the
+// group, nor may the conflict keep it from the other paths.
+func TestConflictMarksItsPathOnly(t *testing.T) {
+	t.Parallel()
+
+	const contested, unrelated = "/source/contested", "/source/unrelated"
+
+	now := time.Now()
+	manager := New(config.Grouping{ByProcess: true, ByUser: false, PreferLoginUID: false}, time.Second, time.Minute)
+
+	for _, pid := range []int{1, 2} {
+		manager.Add(event.Raw{
+			Path: contested, Backend: event.Fanotify, Operation: event.Write, Time: now, PID: pid,
+			Actor: event.Actor{Known: true, PID: pid, StartTime: 1},
+		})
+	}
+
+	manager.Add(event.Raw{Path: unrelated, Backend: event.Inotify, Operation: event.Write, Time: now})
+	manager.Add(event.Raw{
+		Path: "/source/dropped", Backend: event.Unknown, Operation: event.Reconciliation, Time: now, Reason: "overflow",
+	})
+	manager.Enrich(func(raw event.Raw) event.Actor {
+		return event.Actor{Known: raw.Operation == event.Write, PID: 9, StartTime: 1}
+	})
+
+	actors := make(map[string]bool)
+
+	for _, group := range manager.DueWithAttributionDelay(now, true, 0) {
+		for path := range group.Paths {
+			actors[path] = group.Actor.Known
+		}
+	}
+
+	if actors[contested] || !actors[unrelated] {
+		t.Fatal("wrong attribution around a conflict", actors)
+	}
+}
+
 func TestEnrichmentKeepsConflictDebounce(t *testing.T) {
 	t.Parallel()
 

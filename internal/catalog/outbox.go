@@ -39,9 +39,18 @@ type Message struct {
 	Event      string      `json:"event"`
 	ChangeID   string      `json:"change_id"`
 	Reason     string      `json:"reason,omitempty"`
-	Paths      []string    `json:"paths"`
 	Details    []Detail    `json:"details,omitempty"`
 	Count      int         `json:"count"`
+}
+
+// Paths lists the path of every detail, byte for byte as recorded.
+func (message Message) Paths() []string {
+	paths := make([]string, len(message.Details))
+	for index := range message.Details {
+		paths[index] = string(message.Details[index].Path)
+	}
+
+	return paths
 }
 
 // Added counts added paths, derived from Details.
@@ -150,11 +159,6 @@ func (transaction *transaction) enqueueTo(message Message, route notificationRou
 }
 
 func (store *Store) notificationMessage(event, identifier, reason string, details []Detail) Message {
-	paths := make([]string, len(details))
-	for index := range details {
-		paths[index] = string(details[index].Path)
-	}
-
 	// The kernel hostname is evidence of where the change was queued; it must never block delivery.
 	hostname, err := os.Hostname()
 	if err != nil {
@@ -169,7 +173,6 @@ func (store *Store) notificationMessage(event, identifier, reason string, detail
 		Event:      event,
 		ChangeID:   identifier,
 		Reason:     reason,
-		Paths:      paths,
 		Count:      len(details),
 		Details:    details,
 	}

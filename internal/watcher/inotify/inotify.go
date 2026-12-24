@@ -28,6 +28,10 @@ import (
 	"github.com/inode64/fsledger/internal/watcher"
 )
 
+// ParentReason marks the reconciliation requested for a root whose parent directory was moved or deleted: the
+// root may have gone with it, and another one may stand at its path already.
+const ParentReason = "directory holding the source moved or deleted"
+
 // Watcher keeps recursive directory watches, including parents of configured roots.
 type Watcher struct {
 	native  *fsnotify.Watcher
@@ -104,14 +108,7 @@ func (w *Watcher) Events() <-chan *event.Raw { return w.queue.Channel }
 func (w *Watcher) Dirty() bool {
 	dirty := w.queue.Dirty()
 	if dirty {
-		// The epoch moves first: a walk ending in between must not clear the flag set for this loss.
-		w.lossEpoch.Add(1)
-		w.coverageLost.Store(true)
-
-		select {
-		case w.rewalk <- struct{}{}:
-		default:
-		}
+		w.loseCoverage()
 	}
 
 	return dirty
@@ -127,9 +124,9 @@ func (w *Watcher) PollingRequired() bool {
 
 // Start installs watches before beginning the initial reconciliation.
 func (w *Watcher) Start(ctx context.Context) error {
-	err := w.native.Add(filepath.Dir(w.path))
+	err := w.watchParent()
 	if err != nil {
-		return fmt.Errorf("watch root parent: %w", err)
+		return err
 	}
 
 	// Events reach addTree only after handle applied the exclusions; the root has not been checked.
@@ -177,6 +174,23 @@ func (w *Watcher) Close() error {
 	})
 
 	return fault.Wrap("close inotify", err)
+}
+
+// loseCoverage asks for a walk of the root, which clears the flag, and for reconciliation until then.
+func (w *Watcher) loseCoverage() {
+	// The epoch moves first: a walk ending in between must not clear the flag set for this loss.
+	w.lossEpoch.Add(1)
+	w.coverageLost.Store(true)
+
+	select {
+	case w.rewalk <- struct{}{}:
+	default:
+	}
+}
+
+// watchParent follows the directory holding the root, the only one that reports the root created or removed.
+func (w *Watcher) watchParent() error {
+	return fault.Wrap("watch root parent", w.native.Add(filepath.Dir(w.path)))
 }
 
 // watchTree follows the mount table before reading it and walking the root: a mount meanwhile is still reported.
@@ -474,14 +488,18 @@ func (w *Watcher) restoreLoop(ctx context.Context) {
 	}
 }
 
-// restoreCoverage watches directories created during a loss. Directories deleted during it lost their watches
+// restoreCoverage watches directories created during a loss, and the parent of the root again, which may be
+// another one by now. Directories deleted during it lost their watches
 // with their inodes, and fsnotify forgot them: the bookkeeping forgets them too, or a recreated directory
 // reusing the inode number would count as watched. A failed walk, one stopped by Close, or a loss consumed
 // meanwhile, keeps coverage lost.
 func (w *Watcher) restoreCoverage(ctx context.Context) {
 	epoch := w.lossEpoch.Load()
 
-	var err error
+	err := fault.Wrap("restore watches", ctx.Err())
+	if err == nil {
+		err = w.watchParent()
+	}
 
 	w.coverage.Lock()
 
@@ -507,11 +525,9 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 	// The lock is taken per directory: held for the whole walk, it would stop the reader, which takes it for
 	// every created or removed name, and overflow the queues again.
 	if !w.matcher.Match(w.path) {
-		var deep bool
-
 		marks := w.deepMarks.Load()
 
-		deep, err = watcher.WalkDirectories(w.path, func(name string) bool {
+		deep, walkErr := watcher.WalkDirectories(w.path, func(name string) bool {
 			w.coverage.Lock()
 			defer w.coverage.Unlock()
 
@@ -526,6 +542,7 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 
 			return w.watchDirectory(name, directory)
 		})
+		err = errors.Join(err, walkErr)
 
 		w.noteDeep(w.path, deep, marks)
 	}
@@ -543,6 +560,16 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 func (w *Watcher) handle(native fsnotify.Event) {
 	// fsnotify appends names to the watch path after a slash: the "/" watch over a root such as /etc reports "//etc".
 	native.Name = filepath.Clean(native.Name)
+
+	// The watches follow the directory that held the root, not the one now at its path, which nothing reports.
+	if native.Name == filepath.Dir(w.path) && (native.Has(fsnotify.Remove) || native.Has(fsnotify.Rename)) {
+		w.loseCoverage()
+		w.queue.Send(event.Raw{
+			Path: w.path, Backend: w.Name(), Time: time.Now(), Operation: event.Create, Reason: ParentReason,
+		})
+
+		return
+	}
 
 	if !pathutil.Contains(w.path, native.Name) || w.matcher.Match(native.Name) {
 		return

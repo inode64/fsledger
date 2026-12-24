@@ -84,7 +84,7 @@ func TestDigestChunkKeepsExcessDeliveriesForAnotherTick(t *testing.T) {
 			ID: int64(index + 1), Attempts: 0, NextAttempt: 0, Exhausted: false,
 			Message: catalog.Message{
 				Repository: "repo", Host: "host", Hostname: "kernel", Event: config.NotificationChange,
-				ChangeID: schedulingChangeID, Paths: []string{schedulingPath}, Details: nil, Count: 1,
+				ChangeID: schedulingChangeID, Details: nil, Count: 1,
 			},
 		}
 	}
@@ -115,7 +115,7 @@ func TestDigestChunkUsesRenderedSizeAndPreservesOversizedEvidence(t *testing.T) 
 			ID: int64(index + 1), Attempts: 0, NextAttempt: 0, Exhausted: false,
 			Message: catalog.Message{
 				Repository: "repo", Host: "host", Hostname: "kernel", Event: config.NotificationChange,
-				ChangeID: schedulingChangeID, Paths: []string{schedulingPath}, Count: 1,
+				ChangeID: schedulingChangeID, Count: 1,
 				Details: []catalog.Detail{
 					{
 						ChangeID:    schedulingChangeID,

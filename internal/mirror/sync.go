@@ -243,12 +243,7 @@ func (s *Sync) apply(ctx context.Context, path string, mode copyMode) error {
 
 	err = s.copyStable(ctx, path, relative, mode)
 	if integrity.Missing(err) {
-		// The source may disappear after sourceDirectory or between copy retries.
-		// Confirm its absence: ENOENT from the mirror itself is still an error.
-		_, sourceErr := sourceDirectory(path)
-		if integrity.Missing(sourceErr) {
-			return s.remove(path)
-		}
+		return s.remove(path)
 	}
 
 	return err

@@ -42,7 +42,6 @@ func TestTemplateSummaryVariables(t *testing.T) {
 		Repository: "repository",
 		Event:      testChangeEvent,
 		ChangeID:   "change",
-		Paths:      nil,
 		Count:      4,
 		Details:    []catalog.Detail{detail("added"), detail("modified"), detail("modified"), detail("deleted")},
 	}

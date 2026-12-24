@@ -204,6 +204,7 @@ func TestRestoreRejectsInvalidRequests(t *testing.T) {
 		},
 		"missing path":    {want: "etc/absent", args: append(valid, "/etc/absent", destinationFlag, target)},
 		"relative target": {want: "absolute", args: append(valid, motdPath, destinationFlag, "out/motd")},
+		"empty target":    {want: "destination is empty", args: append(valid, motdPath, destinationFlag, "")},
 		"git component":   {want: ".git", args: append(valid, "/.git/config", destinationFlag, target)},
 		"multiple sources with target": {
 			want: "exactly one source", args: append(valid, motdPath, "/etc/absent", destinationFlag, target),

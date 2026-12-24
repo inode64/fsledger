@@ -35,14 +35,9 @@ func readableDetail(path, kind, actor string, fields ...catalog.FieldChange) cat
 }
 
 func readableMessage(details ...catalog.Detail) catalog.Message {
-	paths := make([]string, len(details))
-	for index := range details {
-		paths[index] = string(details[index].Path)
-	}
-
 	return catalog.Message{
 		Repository: "example.com", Host: "web01.example.net", Hostname: "web01.example.net",
-		Event: config.NotificationChange, Paths: paths, Details: details, Count: len(details),
+		Event: config.NotificationChange, Details: details, Count: len(details),
 	}
 }
 

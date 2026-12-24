@@ -73,12 +73,12 @@ func (m *Manager) DueWithAttributionDelay(now time.Time, all bool, delay time.Du
 }
 
 func attributionReady(group *event.Group, now time.Time, delay time.Duration) bool {
-	if delay <= 0 || group.Actor.Known || group.Reason == conflictingActors {
+	if delay <= 0 || group.Actor.Known {
 		return true
 	}
 
 	for _, raw := range group.Paths {
-		if !raw.Actor.Known && now.Sub(raw.Time) < delay {
+		if !raw.Actor.Known && raw.Reason != conflictingActors && now.Sub(raw.Time) < delay {
 			return false
 		}
 	}
@@ -141,9 +141,14 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 	}
 
 	for path, previous := range moved {
-		previous.Actor = event.Actor{}
+		previous.Actor, previous.Reason = event.Actor{}, conflictingActors
 		group.Paths[path] = previous
 		m.paths.Set(path, key)
+	}
+
+	// A path in conflict stays so: with a later event of its own, Audit could name one of its writers.
+	if group.Paths[raw.Path].Reason == conflictingActors {
+		raw.Reason = conflictingActors
 	}
 
 	group.Paths[raw.Path] = raw
@@ -199,11 +204,11 @@ func createAfterWrite(previous, raw event.Raw) bool {
 	return raw.Operation == event.Create && previous.Operation == event.Write && raw.Time.After(previous.Time)
 }
 
-func canEnrich(group *event.Group, previous, raw event.Raw) bool {
+func canEnrich(previous, raw event.Raw) bool {
 	return sameWrite(previous, raw) && raw.Actor.Known && raw.Backend == event.Fanotify &&
 		previous.Backend == event.Inotify &&
 		!createAfterWrite(raw, previous) &&
-		group.Reason != conflictingActors
+		previous.Reason != conflictingActors
 }
 
 func (m *Manager) key(actor event.Actor) string {
@@ -330,7 +335,7 @@ func (m *Manager) release(result *collisions, key string, paths []string) {
 
 func (c *collisions) inspect(group *event.Group, path string, raw event.Raw) {
 	previous := group.Paths[path]
-	if !canEnrich(group, previous, raw) {
+	if !canEnrich(previous, raw) {
 		c.conflict = true
 		c.moved[path] = previous
 	}

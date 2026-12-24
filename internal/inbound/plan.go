@@ -55,9 +55,9 @@ type Root struct {
 	Anchor []byte `json:"anchor"`
 	Device uint64 `json:"device"`
 	Inode  uint64 `json:"inode"`
-	Mount  uint64 `json:"mount"`
-	// Older journals and kernels use the reusable mount ID; recovery must request the same kind.
-	UniqueMount bool `json:"unique_mount,omitempty"`
+	// Mount is not journaled: every boot and every private mount namespace, as systemd gives the service at
+	// each start, numbers the same mount anew. A recovered plan takes it from its first check.
+	Mount uint64 `json:"-"`
 }
 
 // Plan is a durable journal of identities and progress, never file contents.
@@ -154,10 +154,6 @@ func compareChanges(first, second Change) int {
 }
 
 func pinRoot(path string) (Root, error) {
-	return inspectRoot(path, unix.STATX_MNT_ID|unix.STATX_MNT_ID_UNIQUE)
-}
-
-func inspectRoot(path string, mountMask uint32) (Root, error) {
 	stat, err := integrity.LstatAnchored(path, "inspect incoming destination")
 	if err != nil {
 		return Root{}, err
@@ -174,25 +170,31 @@ func inspectRoot(path string, mountMask uint32) (Root, error) {
 	}
 	defer resource.FD(parent)
 
-	root, err := identify(parent, name, unix.AT_SYMLINK_NOFOLLOW, mountMask)
+	root, err := identify(parent, name, unix.AT_SYMLINK_NOFOLLOW)
 	root.Path, root.Anchor = []byte(path), []byte(anchor)
 
 	return root, fault.Wrap("inspect "+path, err)
 }
 
 // identify reads what tells a pinned directory from a replacement and from the same directory on another mount.
-func identify(directory int, name string, flags int, mountMask uint32) (Root, error) {
+func identify(directory int, name string, flags int) (Root, error) {
+	// Kernels before 6.8 only have the plain mount ID, which a later mount can reuse.
+	const mount = unix.STATX_MNT_ID | unix.STATX_MNT_ID_UNIQUE
+
 	var info unix.Statx_t
 
-	err := integrity.Statx(directory, name, flags, unix.STATX_INO|int(mountMask), &info)
-	if err != nil || info.Mask&mountMask == 0 {
+	err := integrity.Statx(directory, name, flags, unix.STATX_INO|mount, &info)
+	if err != nil {
+		return Root{}, err
+	}
+
+	if info.Mask&mount == 0 {
 		return Root{}, conflict("incoming synchronization requires filesystem mount identity")
 	}
 
 	return Root{
 		Path: nil, Anchor: nil,
 		Device: unix.Mkdev(info.Dev_major, info.Dev_minor), Inode: info.Ino, Mount: info.Mnt_id,
-		UniqueMount: info.Mask&unix.STATX_MNT_ID_UNIQUE != 0,
 	}, nil
 }
 
@@ -200,20 +202,18 @@ func (root Root) sameDirectory(other Root) bool {
 	return root.Device == other.Device && root.Inode == other.Inode && root.Mount == other.Mount
 }
 
-func (root Root) mountMask() uint32 {
-	if root.UniqueMount {
-		return unix.STATX_MNT_ID_UNIQUE
-	}
-
-	return unix.STATX_MNT_ID
-}
-
 // CheckRoots rejects disappeared, replaced or remounted write destinations.
 func (plan *Plan) CheckRoots() error {
-	for _, expected := range plan.Roots {
-		actual, err := inspectRoot(string(expected.Anchor), expected.mountMask())
+	for index := range plan.Roots {
+		expected := &plan.Roots[index]
+
+		actual, err := pinRoot(string(expected.Anchor))
 		if err != nil {
 			return err
+		}
+
+		if expected.Mount == 0 {
+			expected.Mount = actual.Mount
 		}
 
 		if !expected.sameDirectory(actual) {

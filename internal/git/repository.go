@@ -246,7 +246,7 @@ type process struct {
 
 // command prepares a Git subprocess with the repository environment and timeout.
 func (r *Repository) command(ctx context.Context, args []string) process {
-	ctx, cancel := context.WithTimeout(ctx, r.commandTimeout(args))
+	ctx, cancel := r.commandContext(ctx, args)
 
 	// The default core.fsync skips loose objects, the index and references: after a crash HEAD could name
 	// lost objects, or an empty index stop every command. Batch fsync is not used: Git documents it as safe
@@ -313,17 +313,24 @@ func (p process) wait() error {
 	return fault.Wrap("Git command failed", err)
 }
 
-func (r *Repository) commandTimeout(args []string) time.Duration {
-	if len(args) > 0 && args[0] == "rev-parse" {
-		return queryTimeout
+func (r *Repository) commandContext(ctx context.Context, args []string) (context.Context, context.CancelFunc) {
+	command := ""
+	if len(args) > 0 {
+		command = args[0]
 	}
 
-	// The zero value stays usable: a Repository built without Timeout gets the default.
-	if r.Timeout > 0 {
-		return r.Timeout
+	switch {
+	case command == "archive":
+		// Its reader sets the pace: a restore writes and syncs every file while Git waits on the pipe.
+		return context.WithCancel(ctx)
+	case command == "rev-parse":
+		return context.WithTimeout(ctx, queryTimeout)
+	case r.Timeout > 0:
+		return context.WithTimeout(ctx, r.Timeout)
+	default:
+		// The zero value stays usable: a Repository built without Timeout gets the default.
+		return context.WithTimeout(ctx, config.DefaultGitTimeout)
 	}
-
-	return config.DefaultGitTimeout
 }
 
 func (r *Repository) initializeEmpty(ctx context.Context) error {

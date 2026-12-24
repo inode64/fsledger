@@ -125,6 +125,47 @@ func TestIncomingRoundTrip(t *testing.T) {
 	}
 }
 
+// The fetch may take long: what was written meanwhile is committed with its actor before anything is applied.
+func TestIncomingWaitsForQueuedEvents(t *testing.T) {
+	t.Parallel()
+
+	runner, _, editor := incomingWorker(t)
+	incomingEdit(t, runner, editor, "a", "remote bytes")
+	runner.dirty, runner.contaminated = false, false
+	queueWrite(t, runner, "b")
+	runner.syncRemote(t.Context(), time.Now())
+
+	if !runner.manager.HasPending() || runner.status.InboundApplied != "" {
+		t.Fatal("incoming changes overtook a queued write", runner.status.SyncBlocked)
+	}
+}
+
+// Stopping cuts a push or a fetch short, which must not read as a failure of the remote.
+func TestStopIsNoRemoteFailure(t *testing.T) {
+	t.Parallel()
+
+	runner, _, _ := incomingWorker(t)
+	writeSource(t, runner, "b", "local")
+
+	err := runner.reconcile(t.Context(), "local change")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stopped, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	for _, bidirectional := range []bool{false, true} {
+		runner.cfg.Storage.Git.Bidirectional = bidirectional
+		runner.publishNext, runner.fetchNext = time.Time{}, time.Time{}
+		runner.syncRemote(stopped, time.Now())
+	}
+
+	if runner.status.LastPublishError != "" || runner.status.LastFetchError != "" {
+		t.Fatalf("publish %q, fetch %q", runner.status.LastPublishError, runner.status.LastFetchError)
+	}
+}
+
 func TestIncomingWaitsForDeferredVersions(t *testing.T) {
 	t.Parallel()
 	runner, _, editor := incomingWorker(t)

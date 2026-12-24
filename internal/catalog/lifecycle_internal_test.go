@@ -131,6 +131,27 @@ func observeInitial(t *testing.T, store *Store, records ...integrity.Record) {
 	observeRecords(t, store, "initial", records...)
 }
 
+// Linux names are bytes: one that is not UTF-8 must reach the alert as it is on disk.
+func TestDeliveryKeepsPathBytes(t *testing.T) {
+	t.Parallel()
+
+	const path = "/etc/name\xff"
+
+	store := testStore(t)
+	record := workloadRecord(0)
+	record.Path = []byte(path)
+	observeInitial(t, store, record)
+
+	due, err := store.Due(t.Context())
+	if err != nil || len(due) == 0 {
+		t.Fatal(due, err)
+	}
+
+	if paths := due[0].Message.Paths(); len(paths) != 1 || paths[0] != path {
+		t.Fatalf("path changed in the queue: %q", paths)
+	}
+}
+
 // Every delivery carries its own evidence: no change history is kept once it is delivered.
 func TestDeliveriesCarryEvidenceWithoutHistory(t *testing.T) {
 	t.Parallel()

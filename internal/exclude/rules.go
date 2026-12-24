@@ -43,13 +43,20 @@ func compile(patterns []string) *rules {
 	for _, pattern := range patterns {
 		directory, trailing := strings.CutSuffix(pattern, "/**")
 		if !result.add(directory) {
-			result.fallback = append(result.fallback, fallback{
+			rule := fallback{
 				pattern: pattern, directory: directory, trailing: trailing,
 				absolute: strings.HasPrefix(pattern, "/"),
 				// The directory form is a prefix of the pattern, so its literal prefix bounds both. Trailing
 				// slashes are dropped: "/**" may match nothing, the slash before it included.
 				prefix: strings.TrimRight(directory[:strings.IndexAny(directory+"*", metacharacters)], "/"),
-			})
+			}
+			result.fallback = append(result.fallback, rule)
+
+			// Its alternatives may be absolute, as in "{/srv/a,/srv/b}/**".
+			if strings.HasPrefix(pattern, "{") {
+				rule.absolute = true
+				result.fallback = append(result.fallback, rule)
+			}
 		}
 	}
 

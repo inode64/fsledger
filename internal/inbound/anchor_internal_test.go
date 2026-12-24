@@ -28,6 +28,16 @@ func TestAnchoredParentRejectsAnotherRoot(t *testing.T) {
 	}
 }
 
+// Only a destination that changed is a conflict, which stops the operation for good: a failed look at it is not.
+func TestFailedIdentityIsNotAConflict(t *testing.T) {
+	t.Parallel()
+
+	_, err := identify(-1, "name", 0)
+	if err == nil || errors.Is(err, ErrConflict) {
+		t.Fatal("failed statx reported as a conflict", err)
+	}
+}
+
 // The names come from git hash-object in SHA-1 and SHA-256 repositories.
 func TestBlobIDMatchesGit(t *testing.T) {
 	t.Parallel()

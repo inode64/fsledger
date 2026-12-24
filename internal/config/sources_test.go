@@ -180,6 +180,26 @@ func TestResolveSourcesReportsIncompleteGlob(t *testing.T) {
 	}
 }
 
+// Whoever owns a directory that a pattern enters must not be able to drop everybody else's sources.
+func TestResolveSourcesKeepsMatchesBesideAFailure(t *testing.T) {
+	t.Parallel()
+
+	tree := sourceTree(t, "home/good/www/conf/", "home/evil/")
+
+	err := os.Symlink("www", filepath.Join(tree, "home", "evil", "www"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := loadRepositories(t, map[string][]string{systemRepository: {tree + "/home/*/www/conf"}})
+	sources := cfg.ResolveSources()[systemRepository]
+
+	if !sources.Incomplete || len(sources.Skipped) != 1 ||
+		!slices.Equal(sources.Roots, []string{tree + "/home/good/www/conf"}) {
+		t.Fatalf("one unreadable match dropped the others or was hidden: %+v", sources)
+	}
+}
+
 func TestResolveSourcesCompactsNestedRoots(t *testing.T) {
 	t.Parallel()
 

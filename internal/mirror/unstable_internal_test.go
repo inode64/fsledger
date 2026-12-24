@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -197,6 +199,13 @@ func leaseSource(t *testing.T, path string) int {
 	t.Cleanup(func() { resource.FD(holder) })
 
 	_, err = unix.FcntlInt(uintptr(holder), unix.F_SETLEASE, unix.F_WRLCK)
+	// A Git process that a parallel test is starting briefly holds a copy of the descriptor that wrote path.
+	for errors.Is(err, unix.EAGAIN) && t.Context().Err() == nil {
+		time.Sleep(time.Millisecond)
+
+		_, err = unix.FcntlInt(uintptr(holder), unix.F_SETLEASE, unix.F_WRLCK)
+	}
+
 	if err != nil {
 		if errors.Is(err, unix.EINVAL) {
 			t.Skip("temporary filesystem lacks leases")
@@ -298,6 +307,53 @@ func TestCopyRetriesWhenSourceNameIsReplaced(t *testing.T) {
 	}
 
 	checkMirrorContent(t, syncer, hot, "replacement")
+}
+
+// A name missing during a copy whose source exists, as a temporary deleted from the mirror by hand, says nothing
+// about the source: its copy stays and the path is retried.
+func TestMissingTemporaryIsNoDeletion(t *testing.T) {
+	t.Parallel()
+
+	for name, apply := range map[string]func(*Sync, string) error{
+		"event": func(syncer *Sync, path string) error { return syncer.ApplyPaths(t.Context(), []string{path}) },
+		"walk":  func(syncer *Sync, _ string) error { return syncer.ReconcileContext(t.Context()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			syncer, source, _ := directorySyncMirror(t)
+
+			err := syncer.ReconcileContext(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			path := filepath.Join(source, "directory", "first")
+
+			before, err := os.ReadFile(path) //nolint:gosec // Private temporary source.
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			writeUnstableFixture(t, path, "changed")
+
+			syncer.copyContent = func(ctx context.Context, destination io.Writer, reader io.Reader) error {
+				temporaries, globErr := filepath.Glob(filepath.Join(syncer.root.Name(), ".fsledger-copy-*"))
+				for _, temporary := range temporaries {
+					globErr = errors.Join(globErr, os.Remove(temporary))
+				}
+
+				return errors.Join(globErr, copyContent(ctx, destination, reader))
+			}
+
+			paths, failure := integrity.SplitUnstable(apply(syncer, path))
+			if failure != nil || !slices.Equal(paths, []string{path}) {
+				t.Fatal("missing temporary not retried", paths, failure)
+			}
+
+			checkMirrorContent(t, syncer, path, string(before))
+		})
+	}
 }
 
 func TestSourceDeletedDuringCopyDoesNotFailEventGroup(t *testing.T) {

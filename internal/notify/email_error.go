@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net"
 
+	mail "github.com/wneessen/go-mail"
+
 	"github.com/inode64/fsledger/internal/fault"
 )
 
@@ -32,6 +34,12 @@ func emailDeliveryError(err error) error {
 		return fault.New("email delivery failed: operation cancelled")
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &network) && network.Timeout():
 		return fault.New("email delivery failed: transport timeout")
+	}
+
+	// The whole message is refused with one of its recipients: the others get nothing either.
+	rejected, found := errors.AsType[*mail.SendError](err)
+	if found && rejected.Reason == mail.ErrSMTPRcptTo {
+		return fault.New("email delivery failed: the SMTP server rejected a recipient; check the addresses in to")
 	}
 
 	// go-mail v0.8.1 has no typed error for missing STARTTLS. Match only its

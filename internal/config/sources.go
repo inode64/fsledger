@@ -81,20 +81,13 @@ func (c *Config) resolveEntries(
 	var sources Sources
 
 	for _, entry := range entries {
-		matches := []string{entry}
-		if SourcePattern(entry) {
-			var err error
-
-			matches, err = doublestar.FilepathGlob(entry, doublestar.WithFailOnIOErrors())
-			if err != nil {
-				sources.Skipped = append(sources.Skipped, entry+": "+err.Error())
-				sources.Incomplete = true
-
-				continue
-			}
+		matches, unread := expandEntry(entry)
+		if unread != nil {
+			sources.Skipped = append(sources.Skipped, entry+": "+unread.Error())
+			sources.Incomplete = true
 		}
 
-		found := false
+		found := unread != nil
 
 		for _, match := range matches {
 			root, err := c.resolveSource(match, claimed, reserved, remotes, trusted)
@@ -123,6 +116,23 @@ func (c *Config) resolveEntries(
 	slices.Sort(sources.Skipped)
 
 	return sources
+}
+
+// expandEntry returns the paths an entry names, with the failure that left a pattern partly unread. Whoever owns a
+// directory the pattern enters can cause one, with a link to itself for example, so the other matches stay valid.
+func expandEntry(entry string) ([]string, error) {
+	if !SourcePattern(entry) {
+		return []string{entry}, nil
+	}
+
+	matches, unread := doublestar.FilepathGlob(entry, doublestar.WithFailOnIOErrors())
+	if unread == nil {
+		return matches, nil
+	}
+
+	matches, err := doublestar.FilepathGlob(entry)
+
+	return matches, fault.Wrap("read source pattern", errors.Join(unread, err))
 }
 
 // localRemotes lists path remotes, also with symlinks resolved: validation compares them with source

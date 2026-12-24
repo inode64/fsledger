@@ -191,7 +191,6 @@ func digestible(event string) bool {
 
 func newDigest(delivery Delivery) Digest {
 	message := delivery.Message
-	message.Paths = append([]string(nil), delivery.Message.Paths...)
 	message.Details = appendDetails(nil, delivery.Message.Details, delivery.Message.ChangeID)
 
 	digest := Digest{
@@ -214,7 +213,6 @@ func mergeMessage(target *Message, source Message) {
 		target.ChangeID = ""
 	}
 
-	target.Paths = append(target.Paths, source.Paths...)
 	target.Details = appendDetails(target.Details, source.Details, source.ChangeID)
 	target.Count += source.Count
 }

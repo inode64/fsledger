@@ -124,6 +124,64 @@ func TestCoverageRecoversAfterLoss(t *testing.T) {
 	}
 }
 
+// A new directory put in place of the one holding the root has no watch, nor has the root inside it: the source
+// would never be reported again.
+func TestReplacedParentIsWatchedAgain(t *testing.T) {
+	t.Parallel()
+
+	for name, replace := range map[string]func(string) error{
+		"renamed": func(parent string) error { return os.Rename(parent, parent+".old") },
+		"deleted": os.RemoveAll,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			checkReplacedParent(t, replace)
+		})
+	}
+}
+
+func checkReplacedParent(t *testing.T, replace func(string) error) {
+	t.Helper()
+
+	parent := filepath.Join(t.TempDir(), "app")
+	root := filepath.Join(parent, "config")
+
+	err := os.MkdirAll(root, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector := startedWatcher(t.Context(), t, root)
+
+	err = errors.Join(replace(parent), os.MkdirAll(root, 0o700))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	waitReason(t, detector, root, ParentReason)
+
+	if detector.Dirty() {
+		t.Fatal("a deliberate change was reported as lost events", detector.LossReason())
+	}
+
+	if !eventually(func() bool { return !detector.PollingRequired() }) {
+		t.Fatal("coverage stayed lost after the walk")
+	}
+
+	created := filepath.Join(root, "created")
+	writeFile(t, created)
+	waitEvent(t, detector, created, "")
+
+	// The parent reports the root itself only if it is watched again too.
+	err = errors.Join(os.RemoveAll(root), os.Mkdir(root, 0o700))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	waitEvent(t, detector, root, "")
+}
+
 // A failed mount follower is not restored by any walk: reconciliation must keep covering mounts.
 func TestStoppedMountFollowerKeepsPolling(t *testing.T) {
 	t.Parallel()

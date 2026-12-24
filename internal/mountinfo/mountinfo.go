@@ -120,8 +120,8 @@ type Boundary struct {
 	Mount  Mount
 }
 
-// Boundaries splits root at the mount points it holds, leaving out the excluded ones. A root in no mount table
-// is one boundary of unknown type.
+// Boundaries splits root at the mount points it holds, leaving out the excluded ones and the mounts hidden by
+// another at the same point. A root in no mount table is one boundary of unknown type.
 func Boundaries(root string, mounts []Mount, excluded func(string) bool) []Boundary {
 	resolved := Resolve(root, mounts)
 	if len(resolved) == 0 {
@@ -131,6 +131,10 @@ func Boundaries(root string, mounts []Mount, excluded func(string) bool) []Bound
 	boundaries := make([]Boundary, 0, len(resolved))
 
 	for index, mount := range resolved {
+		if index > 0 && covered(mount, resolved) {
+			continue
+		}
+
 		path := root
 		if index > 0 {
 			path = mount.Point

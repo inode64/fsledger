@@ -28,6 +28,7 @@ func edges() []string {
 	return []string{
 		"**", "/**", "**/*", "/*", "/", "*", "a", "a/**", "/a", "/a/**", "**/a*", "**/*a", "**/a*b*c", "**/*a*",
 		"**/a*a", "**/ab*ba", "/etc/*", "/etc/x*/**", "/a/b*/**", "**/a/b", "**/a/b/**", "**/[ab]", "**/{a,b}",
+		"{/a,**/b}/**",
 		"/e?c/**", "**/a/**/b", "*/a", "/*/a", `**/e\?c`, "**/*/a", "**/a/*",
 		"**/a/", "/a/", "a/", "**/a/b/", "/a*", "/*a*/b", "**/*.[ch]", `**/\*x`, "**/a b", "/a b/**",
 		"**/a/b*", "/a/**/b*", "**/.a", "**/a.b*c", "/**/a", "**/**/a", "**/a*/**", "/a*/**", "a*",
@@ -78,6 +79,12 @@ func (expected reference) matchAncestors(candidate string) bool {
 	return matched
 }
 
+func referencePattern(pattern, target string) bool {
+	directory, found := strings.CutSuffix(pattern, "/**")
+
+	return doublestar.MatchUnvalidated(pattern, target) || found && doublestar.MatchUnvalidated(directory, target)
+}
+
 func referenceCandidate(patterns []string, candidate string) bool {
 	for _, pattern := range patterns {
 		target := candidate
@@ -85,12 +92,8 @@ func referenceCandidate(patterns []string, candidate string) bool {
 			target = strings.TrimPrefix(candidate, "/")
 		}
 
-		if doublestar.MatchUnvalidated(pattern, target) {
-			return true
-		}
-
-		directory, found := strings.CutSuffix(pattern, "/**")
-		if found && doublestar.MatchUnvalidated(directory, target) {
+		if referencePattern(pattern, target) ||
+			strings.HasPrefix(pattern, "{") && referencePattern(pattern, candidate) {
 			return true
 		}
 	}

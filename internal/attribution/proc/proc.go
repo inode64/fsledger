@@ -3,6 +3,7 @@ package proc
 
 import (
 	"context"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -91,7 +92,12 @@ func alive(pidfd *os.File) error {
 
 	fds := []unix.PollFd{{Fd: int32(descriptor), Events: unix.POLLIN, Revents: 0}}
 
+	// The runtime preempts goroutines with signals, which can interrupt even a poll that does not wait.
 	ready, err := unix.Poll(fds, 0)
+	for errors.Is(err, unix.EINTR) {
+		ready, err = unix.Poll(fds, 0)
+	}
+
 	if err != nil {
 		return fault.Wrap("poll pidfd", err)
 	}

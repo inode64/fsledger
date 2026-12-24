@@ -152,6 +152,38 @@ func TestPollingDeferredStartupAndShutdownDoNotScan(t *testing.T) {
 
 // A scheduled reconciliation must not drain a group inside commit.debounce, yet commit.max_delay bounds
 // the wait while changes never pause.
+// Events delivered while the worker was busy are pending too, although no group holds them yet.
+func TestScheduledReconciliationWaitsForQueuedEvents(t *testing.T) {
+	t.Parallel()
+
+	runner := makeWorker(t)
+
+	err := runner.reconcile(t.Context(), "Initial snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runner.dirty, runner.contaminated = false, false
+	queueWrite(t, runner, "queued")
+
+	now := time.Now()
+	runner.scheduledSince = now
+	runner.flush(t.Context(), now)
+
+	if !runner.manager.HasPending() || runner.scheduledSince.IsZero() {
+		t.Fatal("the scan recorded a queued write without its actor", runner.status.Scan)
+	}
+}
+
+func queueWrite(t *testing.T, runner *worker, name string) {
+	t.Helper()
+
+	runner.queue.Send(event.Raw{
+		Path: writeSource(t, runner, name, "attributed bytes"), Operation: event.Write, Backend: event.Fanotify,
+		Time: time.Now(), Actor: event.Actor{Known: true, PID: 4242, StartTime: 7},
+	})
+}
+
 func TestScheduledReconciliationWaitsForPendingGroups(t *testing.T) {
 	t.Parallel()
 

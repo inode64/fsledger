@@ -16,15 +16,25 @@ import (
 // No watch reports either, so fanotify's directory marks cannot have reported it in inotify's place.
 const RemountReason = "mount table changed"
 
-// mountStacks holds the mounts stacked on the root and on each directory below it, in table order.
+// mountStacks holds the mounts stacked on each directory below the root, in table order, and under the root those
+// of the filesystem that holds it, wherever it is mounted.
 type mountStacks map[string][]mountinfo.Mount
 
 // stackMounts keeps the mounts this watcher answers for. Excluded points have no watches, and the nested
 // mounts the daemon found at startup are protected: each has a detector of its own.
 func stackMounts(root string, matcher *exclude.Matcher, mounts []mountinfo.Mount) mountStacks {
 	stacks := make(mountStacks)
+	holder := ""
+
+	if resolved := mountinfo.Resolve(root, mounts); len(resolved) > 0 {
+		holder = resolved[0].Point
+	}
 
 	for _, mount := range mounts {
+		if mount.Point != root && mount.Point == holder && pathutil.Contains(mount.Point, root) {
+			stacks[root] = append(stacks[root], mount)
+		}
+
 		if pathutil.Contains(root, mount.Point) && !matcher.Match(mount.Point) {
 			stacks[mount.Point] = append(stacks[mount.Point], mount)
 		}
@@ -116,7 +126,8 @@ func (w *Watcher) followMounts(ctx context.Context) {
 	}
 }
 
-// remount applies a mount table change. A filesystem mounted below the root is a boundary, like the nested mounts
+// remount applies a mount table change. The root's own filesystem may be mounted above it, so the walk it asks for
+// watches its parent again too. A filesystem mounted below the root is a boundary, like the nested mounts
 // excluded at startup, but without a detector of its own: reconciliation covers it. A directory it no longer hides,
 // and the root whose own filesystem changed, get their watches back from scratch: the kernel dropped those of an
 // unmounted filesystem, which may come back with the same directories. Each changed point is then reconciled: its
@@ -132,6 +143,10 @@ func (w *Watcher) remount(current mountStacks) {
 		if !current.bounded(w.path, point) {
 			if w.remounted != nil {
 				w.remounted(point)
+			}
+
+			if point == w.path {
+				w.loseCoverage()
 			}
 
 			w.reportCoverageError(errors.Join(w.dropTree(point), w.addTree(point)))

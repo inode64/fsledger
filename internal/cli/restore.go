@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/inode64/fsledger/internal/config"
@@ -48,11 +50,19 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 	date := flags.String("date", "", "restore the last version committed at or before this date")
 	overwrite := flags.String("overwrite", "off", "overwrite policy for existing entries: off, always or newer")
 	dryRun := flags.Bool("dry-run", false, "print the planned actions without writing")
-	destination := flags.String(
-		"destination",
-		"",
-		"absolute destination for a single source (defaults to its original path)",
-	)
+	destination := ""
+
+	flags.Func("destination", "absolute destination for a single source (defaults to its original path)",
+		func(value string) error {
+			// An unset shell variable must not turn into a restore over the original path.
+			if value == "" {
+				return fault.New("the destination is empty")
+			}
+
+			destination = value
+
+			return nil
+		})
 
 	operands, done, err := parseCommand(flags, args, stdout)
 	if done {
@@ -73,7 +83,7 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	sources, err := restorePaths(operands, *destination)
+	sources, err := restorePaths(operands, destination)
 	if err != nil {
 		return err
 	}
@@ -83,11 +93,15 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	return restoreFromRepository(context.Background(), stdout, cfg, restoreRequest{
+	// An interrupted restore removes the temporary copy it was writing next to the destination.
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
+	return restoreFromRepository(ctx, stdout, cfg, restoreRequest{
 		when:        when,
 		repository:  *repository,
 		sources:     sources,
-		destination: *destination,
+		destination: destination,
 		policy:      policy,
 		dryRun:      *dryRun,
 	})
@@ -231,7 +245,13 @@ func restoreArchive(
 	closeErr := archive.Close()
 
 	if errors.Is(err, restore.ErrSourceMissing) {
-		return summary, fault.New(options.Prefix + " does not exist in commit " + commit[:shortCommit])
+		// Git archive ends with the same status for a path the commit lacks and for objects it cannot read.
+		recorded, queryErr := backend.Holds(ctx, commit, options.Prefix)
+		if queryErr == nil && !recorded {
+			return summary, fault.New(options.Prefix + " does not exist in commit " + commit[:shortCommit])
+		}
+
+		err = errors.Join(fault.New("cannot read "+options.Prefix+" from commit "+commit[:shortCommit]), queryErr)
 	}
 
 	return summary, errors.Join(err, closeErr)

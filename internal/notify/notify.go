@@ -525,9 +525,8 @@ func (sender *Sender) digestFits(
 }
 
 func firstPath(message catalog.Message) string {
-	// Paths always lists what Details describe, so it alone says whether the message names any path.
-	if len(message.Paths) > 0 {
-		return message.Paths[0]
+	if len(message.Details) > 0 {
+		return string(message.Details[0].Path)
 	}
 
 	return ""

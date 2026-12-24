@@ -17,7 +17,7 @@ func (m *Manager) Enrich(resolve func(event.Raw) event.Actor) {
 	var enriched []pendingEnrichment
 
 	for key, group := range m.groups {
-		if group.Actor.Known || group.Reason == conflictingActors {
+		if group.Actor.Known {
 			continue
 		}
 
@@ -61,7 +61,7 @@ func takeEnriched(group *event.Group, resolve func(event.Raw) event.Actor) []pen
 	var enriched []pendingEnrichment
 
 	for path, raw := range group.Paths {
-		if raw.Actor.Known {
+		if raw.Actor.Known || raw.Reason == conflictingActors {
 			continue
 		}
 

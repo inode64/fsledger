@@ -1,8 +1,10 @@
 package cli_test
 
 import (
+	"compress/zlib"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/inode64/fsledger/internal/cli"
+	"github.com/inode64/fsledger/internal/resource"
 )
 
 func commitRestorePaths(t *testing.T, root string, files map[string]string) {
@@ -62,6 +65,83 @@ func TestRestoreContinuesAfterSourceFailure(t *testing.T) {
 			assertRestoredFiles(t, map[string]string{second: secondVersion})
 		})
 	}
+}
+
+// Git archive ends alike for a path the commit lacks and for a tree it cannot read. Reporting the second as the first
+// would hide a damaged repository behind an apparent typing mistake.
+func TestRestoreReportsUnreadableHistory(t *testing.T) {
+	t.Parallel()
+
+	root, invoke := restoreFixture(t)
+	removeTrees(t, filepath.Join(root, "state", restoreRepoName, ".git", "objects"))
+
+	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, restoreLatestDate,
+		destinationFlag, filepath.Join(root, "motd"), motdPath)
+	if err == nil || strings.Contains(err.Error(), "does not exist") {
+		t.Fatal("a damaged repository was reported as a missing path", output, err)
+	}
+}
+
+// removeTrees deletes the loose tree objects, leaving the commits that name them.
+func removeTrees(t *testing.T, objects string) {
+	t.Helper()
+
+	removed := 0
+
+	for _, name := range looseObjects(t, objects) {
+		if !isTree(t, objects, name) {
+			continue
+		}
+
+		err := os.Remove(filepath.Join(objects, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		removed++
+	}
+
+	if removed == 0 {
+		t.Fatal("no tree object found")
+	}
+}
+
+func looseObjects(t *testing.T, objects string) []string {
+	t.Helper()
+
+	names, err := fs.Glob(os.DirFS(objects), "??/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return names
+}
+
+func isTree(t *testing.T, objects, name string) bool {
+	t.Helper()
+
+	file, err := os.DirFS(objects).Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer resource.Close(file)
+
+	content, err := zlib.NewReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const header = "tree "
+
+	kind := make([]byte, len(header))
+
+	_, err = io.ReadFull(content, kind)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(kind) == header
 }
 
 type restoreFailOnceWriter struct {

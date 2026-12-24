@@ -158,3 +158,35 @@ func TestArchiveStreamsTreeAndReportsMissingPath(t *testing.T) {
 		t.Fatal("missing path did not fail")
 	}
 }
+
+// Whoever extracts the archive sets its pace, so the time limit of Git commands does not apply.
+func TestArchiveOutlivesTheCommandTimeout(t *testing.T) {
+	t.Parallel()
+
+	const (
+		size  = 1 << 20 // Far above the pipe buffer: Git is still writing when the limit passes.
+		limit = 100 * time.Millisecond
+	)
+
+	repository := newRepository(t)
+	writeRepositoryFile(t, repository, "etc/large", strings.Repeat("x", size))
+	commit := commitDated(t, repository, time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC), "large")
+	repository.Timeout = limit
+
+	archive, err := repository.Archive(t.Context(), commit, "etc/large")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	time.Sleep(3 * limit)
+
+	content, err := io.ReadAll(archive)
+	if err != nil || len(content) < size {
+		t.Fatal("archive cut short", len(content), err)
+	}
+
+	err = archive.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+}

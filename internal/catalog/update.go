@@ -419,6 +419,9 @@ func (batch *batcher) addObservation(ctx context.Context, update mutation, match
 				return err
 			}
 
+			// The entry may have been among the pending ones, so what was read before the flush is stale.
+			update.previous = nil
+
 			break
 		}
 	}

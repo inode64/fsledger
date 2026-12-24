@@ -227,8 +227,14 @@ func openAnchoredParent(root Root, path string, create bool) (int, string, error
 	}
 
 	// CheckRoots compared the path earlier; the descriptor itself must still be the pinned root.
-	actual, err := identify(fd, "", unix.AT_EMPTY_PATH, root.mountMask())
-	if err != nil || !root.sameDirectory(actual) {
+	actual, err := identify(fd, "", unix.AT_EMPTY_PATH)
+	if err != nil {
+		resource.FD(fd)
+
+		return -1, "", err
+	}
+
+	if !root.sameDirectory(actual) {
 		resource.FD(fd)
 
 		return -1, "", conflict("incoming destination identity changed: " + string(root.Path))

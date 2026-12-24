@@ -208,7 +208,8 @@ func auditOperation(data map[string]string) string {
 	case "rename", "renameat", "renameat2":
 		return event.Rename
 	case "chmod", "fchmod", "fchmodat", "fchmodat2", "chown", "lchown", "fchown", "fchownat",
-		"utime", "utimes", "futimesat", "utimensat", "setxattr", "fsetxattr", "lsetxattr", "removexattr":
+		"utime", "utimes", "futimesat", "utimensat", "setxattr", "fsetxattr", "lsetxattr",
+		"removexattr", "fremovexattr", "lremovexattr":
 		return event.Attrib
 	case "open":
 		return writableOpen(data["a1"])

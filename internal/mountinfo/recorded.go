@@ -21,14 +21,19 @@ func Recordable(mount Mount, table []Mount) bool {
 // beneath it, or is an automounter's own entry, left when reaching the point mounted nothing.
 func Mounted(point string, table []Mount) bool {
 	for _, mount := range table {
-		if mount.Point == point && !slices.ContainsFunc(table, func(other Mount) bool {
-			return other.Point == point && other.Parent == mount.ID
-		}) {
+		if mount.Point == point && !covered(mount, table) {
 			return mount.Type != "autofs" && !shows(mount, table)
 		}
 	}
 
 	return false
+}
+
+// covered reports a mount with another one on top at its own point.
+func covered(mount Mount, table []Mount) bool {
+	return slices.ContainsFunc(table, func(other Mount) bool {
+		return other.Point == mount.Point && other.Parent == mount.ID && other.ID != mount.ID
+	})
 }
 
 // OnRemote reports a path on a remote filesystem, where nothing may be probed: an unreachable server would

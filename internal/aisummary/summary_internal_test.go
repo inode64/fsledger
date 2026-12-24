@@ -162,6 +162,32 @@ func TestFallbackRetainsRedactionAndCoolsDown(t *testing.T) {
 	}
 }
 
+// No later provider remains to notice that the last one used up its time.
+func TestLastProviderTimeoutIsReported(t *testing.T) {
+	t.Parallel()
+
+	repo, versions := stagedFixture(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		_, err := io.Copy(io.Discard, request.Body)
+		if err != nil {
+			t.Error(err)
+		}
+
+		<-request.Context().Done()
+	}))
+	defer server.Close()
+
+	stalled := testProfile(server.URL)
+	stalled.Timeout = 200 * time.Millisecond
+	session := testSession(t, New(map[string]config.AIProfile{"stalled": stalled}), "stalled")
+
+	text, status := session.Summarize(t.Context(), repo, versions)
+	if text != "" || status != statusTimeout {
+		t.Fatal(text, status)
+	}
+}
+
 func TestLocalPreparationFailureDoesNotCoolDownProviders(t *testing.T) {
 	t.Parallel()
 	repo, versions := stagedFixture(t)

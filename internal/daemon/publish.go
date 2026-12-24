@@ -17,15 +17,20 @@ func (w *worker) publish(ctx context.Context, now time.Time) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, settings.PushTimeout)
+	push, cancel := context.WithTimeout(ctx, settings.PushTimeout)
 	defer cancel()
 
 	remote, err := config.GitRemote(settings.Remote)
 	if err == nil {
-		err = w.repo.Publish(ctx, remote, settings.Branch, w.status.LastCommit)
+		err = w.repo.Publish(push, remote, settings.Branch, w.status.LastCommit)
 	}
 
 	if err != nil {
+		// A stop cut the push short, which says nothing about the remote.
+		if ctx.Err() != nil {
+			return
+		}
+
 		w.publishDelay = doubledDelay(w.publishDelay, settings.PushInterval, maximumPublishBackoff)
 		w.publishNext = time.Now().Add(w.publishDelay)
 		w.status.LastPublishError = err.Error()

@@ -2,6 +2,7 @@ package aisummary
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/inode64/fsledger/internal/config"
@@ -43,6 +44,8 @@ func (session *Session) tryProviders(
 	ctx context.Context,
 	attempt func(context.Context, string) (string, string, error),
 ) (string, string) {
+	outcome := statusUnavailable
+
 	for _, name := range session.names {
 		if ctx.Err() != nil {
 			return "", statusTimeout
@@ -62,7 +65,12 @@ func (session *Session) tryProviders(
 		}
 
 		session.cooldowns[name] = time.Now().Add(cooldown)
+
+		outcome = statusUnavailable
+		if errors.Is(provider.Err(), context.DeadlineExceeded) {
+			outcome = statusTimeout
+		}
 	}
 
-	return "", statusUnavailable
+	return "", outcome
 }

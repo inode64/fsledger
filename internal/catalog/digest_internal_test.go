@@ -21,7 +21,7 @@ func TestMergeMessagesGroupsInterleavedEvidence(t *testing.T) {
 				ID: int64(len(deliveries) + 1), Attempts: 0, NextAttempt: 0, Exhausted: false,
 				Message: Message{
 					Repository: repository, Host: "host", Hostname: "kernel", Event: config.NotificationChange,
-					ChangeID: identifier, Paths: []string{fmt.Sprintf("/path/%d", index)}, Count: 1,
+					ChangeID: identifier, Count: 1,
 					Details: []Detail{{
 						ChangeID: "", Path: []byte(fmt.Sprintf("/path/%d", index)), Kind: changeModified,
 						Actor: fixtureActorUnknown, Fields: nil, Observed: 0,
@@ -39,7 +39,7 @@ func TestMergeMessagesGroupsInterleavedEvidence(t *testing.T) {
 
 	for _, digest := range digests {
 		if len(digest.Deliveries) != 300 || digest.Message.Count != 300 ||
-			len(digest.Message.Paths) != 300 || len(digest.Message.Details) != 300 ||
+			len(digest.Message.Paths()) != 300 || len(digest.Message.Details) != 300 ||
 			digest.Message.ChangeID != "" {
 			t.Fatal("incomplete digest", digest.Message, len(digest.Deliveries))
 		}

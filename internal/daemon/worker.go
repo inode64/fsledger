@@ -76,6 +76,14 @@ func (w *worker) accept(raw event.Raw) {
 	}
 }
 
+// acceptQueued groups the events delivered while an operation kept the worker busy: a reconciliation started
+// before reading them would record their paths without an actor.
+func (w *worker) acceptQueued() {
+	for range len(w.queue.Channel) {
+		w.accept(*<-w.queue.Channel)
+	}
+}
+
 func (w *worker) startForwarding(ctx context.Context) {
 	forwardCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	forwarders := new(sync.WaitGroup)
@@ -159,6 +167,7 @@ func (w *worker) flush(ctx context.Context, now time.Time) {
 	w.enrichAudit(ctx)
 
 	w.checkLosses()
+	w.acceptQueued()
 
 	// An unstable-path retry is a reconciliation too: it waits for pending groups like a scheduled one.
 	if len(w.unstable) > 0 && !now.Before(w.unstableRetry) && !w.scheduledPolling() {
@@ -234,9 +243,7 @@ func (w *worker) checkLosses() {
 	// Only this worker reads the queue, so all of them are still queued.
 	dropped := w.queue.Dropped()
 	if len(dropped) > 0 {
-		for range len(w.queue.Channel) {
-			w.accept(*<-w.queue.Channel)
-		}
+		w.acceptQueued()
 	}
 
 	for _, path := range dropped {
@@ -316,6 +323,11 @@ func (w *worker) finishShutdown(ctx, shutdown context.Context, err error) error 
 	case errors.Is(err, errFilesystemMissing):
 		// The repository was waiting, not failing: the next start waits for the filesystem as this one did.
 		w.logger.Warn("shutdown reconciliation skipped while a recorded filesystem is not mounted", "error", err)
+
+		err = nil
+	case w.sourceRemoved(err):
+		// The next reconciliation, normally the startup one, records the deletion.
+		w.logger.Warn("shutdown reconciliation skipped after a source was deleted", "error", err)
 
 		err = nil
 	}

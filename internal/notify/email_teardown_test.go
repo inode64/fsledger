@@ -67,6 +67,40 @@ func TestEmailAcceptedDataSurvivesTeardownFailure(t *testing.T) {
 	}
 }
 
+// One refused recipient stops the message for all of them, so the log has to name the cause, not the address.
+func TestEmailNamesARejectedRecipient(t *testing.T) {
+	t.Parallel()
+
+	listener, pool := teardownListener(t)
+	failure := make(chan error, 1)
+
+	go func() {
+		_, serveErr := serveTeardownSMTP(listener, "")
+		failure <- serveErr
+	}()
+
+	sender := notify.New(nil)
+	//nolint:exhaustruct_v5 // Only trust roots and the TLS minimum differ from secure library defaults.
+	sender.TLS = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+
+	_, err := sender.Send(t.Context(), config.Notifier{
+		Type: config.NotifierEmail, URL: "", Template: "",
+		DSN:  "smtps://" + listener.Addr().String(),
+		From: "sender@example.invalid", To: []string{"valid@example.invalid", rejectedRecipient},
+	}, catalog.Message{Repository: "teardown", Event: testChangeEvent, Count: 1}, nil)
+	if err == nil || !strings.Contains(err.Error(), "rejected a recipient") ||
+		strings.Contains(err.Error(), rejectedRecipient) {
+		t.Fatal("rejected recipient not reported as such", err)
+	}
+
+	serveErr := <-failure
+	if serveErr != nil {
+		t.Fatal(serveErr)
+	}
+}
+
+const rejectedRecipient = "rejected@example.invalid"
+
 func teardownListener(t *testing.T) (net.Listener, *x509.CertPool) {
 	t.Helper()
 
@@ -128,6 +162,8 @@ func serveTeardownSMTP(listener net.Listener, dropped string) (int, error) {
 			return accepted, fault.Wrap("write SMTP goodbye", err)
 		case strings.HasPrefix(command, "EHLO"):
 			response = "250-teardown\r\n250 8BITMIME\r\n"
+		case strings.HasPrefix(command, "RCPT TO:<"+strings.ToUpper(rejectedRecipient)):
+			response = "550 5.1.1 no such user\r\n"
 		case command == "DATA":
 			err = readTeardownData(connection, reader)
 			if err != nil {

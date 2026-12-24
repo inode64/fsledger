@@ -166,13 +166,8 @@ func sampleDetail(path, kind, actor, identifier string, fields ...catalog.FieldC
 }
 
 func sampleMessage(event, identifier, reason string, details ...catalog.Detail) catalog.Message {
-	paths := make([]string, len(details))
-	for index := range details {
-		paths[index] = string(details[index].Path)
-	}
-
 	return catalog.Message{
 		Report: nil, Repository: "system", Host: "web01", Hostname: "web01.example.org", Event: event,
-		ChangeID: identifier, Reason: reason, Paths: paths, Details: details, Count: len(details),
+		ChangeID: identifier, Reason: reason, Details: details, Count: len(details),
 	}
 }

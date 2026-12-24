@@ -46,6 +46,24 @@ func TestBoundariesSplitRootsAtMountPoints(t *testing.T) {
 	}
 }
 
+// An automount point holds the automounter's entry and the filesystem mounted over it: one boundary, the visible one.
+func TestBoundariesSkipCoveredMounts(t *testing.T) {
+	t.Parallel()
+
+	mounts, err := mountinfo.Parse(strings.NewReader(`1 0 8:1 / / rw - ext4 /dev/sda1 rw
+2 1 0:50 / /srv/data rw - autofs systemd-1 rw
+3 2 8:2 / /srv/data rw - ext4 /dev/sdb1 rw
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	boundaries := mountinfo.Boundaries(boundaryRoot, mounts, func(string) bool { return false })
+	if len(boundaries) != 2 || boundaries[1].Mount != mounts[2] {
+		t.Fatalf("boundaries %+v", boundaries)
+	}
+}
+
 // Without a mount table a root is still watched, as one boundary of unknown type.
 func TestBoundariesOfARootInNoMountTable(t *testing.T) {
 	t.Parallel()

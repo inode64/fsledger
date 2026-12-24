@@ -44,6 +44,7 @@ func TestAuditOperationClassifiesSyscalls(t *testing.T) {
 		{data: syscallData("rmdir"), operation: event.Remove},
 		{data: syscallData("renameat2"), operation: event.Rename},
 		{data: syscallData("fsetxattr"), operation: event.Attrib},
+		{data: syscallData("lremovexattr"), operation: event.Attrib},
 		{data: syscallData("open", "", flags(unix.O_RDONLY)), operation: ""},
 		{data: syscallData("open", "", flags(unix.O_WRONLY)), operation: event.Write},
 		{data: syscallData(openAt, "", "", flags(unix.O_CREAT|unix.O_TRUNC)), operation: event.Write},

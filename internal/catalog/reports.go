@@ -297,7 +297,7 @@ func reportMessage(store *Store, period reportPeriod, items []ReportItem, more b
 
 	return Message{
 		Repository: store.Repository, Host: store.Host, Hostname: "", Event: ReportEvent,
-		ChangeID: fmt.Sprintf("%s-%d", period.ID, period.Part), Paths: nil, Details: nil, Count: count,
+		ChangeID: fmt.Sprintf("%s-%d", period.ID, period.Part), Details: nil, Count: count,
 		Report: &ReportInfo{
 			Aggregate: period.Aggregate,
 			ID:        period.ID, From: period.From, Until: period.Until, Part: period.Part,

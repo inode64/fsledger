@@ -50,6 +50,13 @@ func noCommitBefore(when time.Time) error {
 	return fault.New("no commit at or before " + when.Format(time.RFC3339))
 }
 
+// Holds reports whether commit records path.
+func (r *Repository) Holds(ctx context.Context, commit, path string) (bool, error) {
+	out, err := r.run(ctx, "ls-tree", "--name-only", "-z", commit, "--", path)
+
+	return len(out) > 0, err
+}
+
 // Archive streams a tar of path at commit. Close reports the subprocess outcome, so a path
 // absent from the commit surfaces there once the (empty) stream has been consumed.
 func (r *Repository) Archive(ctx context.Context, commit, path string) (io.ReadCloser, error) {

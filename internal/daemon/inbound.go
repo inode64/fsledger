@@ -41,6 +41,11 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 
 	remote, err := w.fetchRemote(ctx)
 	if err != nil {
+		// A stop cut the fetch short, which says nothing about the remote.
+		if ctx.Err() != nil {
+			return
+		}
+
 		w.fetchDelay = doubledDelay(w.fetchDelay, interval, maximumPublishBackoff)
 		// The triggering tick may predate a long reconciliation or network timeout.
 		w.fetchNext = time.Now().Add(w.fetchDelay)
@@ -168,6 +173,8 @@ func (w *worker) beginIncoming(ctx context.Context, base, target string) error {
 	if !w.incomingSourcesReady() {
 		return fault.New("source selection is changing, incomplete or unavailable")
 	}
+
+	w.acceptQueued()
 
 	if w.manager.HasPending() || w.dirty || len(w.deferred) > 0 || len(w.unstable) > 0 {
 		return fault.New("local observations or deferred versions are pending")
