@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/inode64/fsledger/internal/catalog"
@@ -40,7 +41,7 @@ func partsFixture(t *testing.T) (map[string]config.Template, string, string) {
 func partsWebhook(
 	t *testing.T,
 	respond func(writer http.ResponseWriter, request int) bool,
-) (*httptest.Server, func() []string) {
+) (*http.Client, string, func() []string) {
 	t.Helper()
 
 	var (
@@ -49,7 +50,7 @@ func partsWebhook(
 		accepted []string
 	)
 
-	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		var payload struct {
 			Text string `json:"text"`
 		}
@@ -75,9 +76,11 @@ func partsWebhook(
 		mutex.Unlock()
 		writer.WriteHeader(http.StatusOK)
 	}))
-	t.Cleanup(server.Close)
 
-	return server, func() []string {
+	// The first call to Client sets URL, so it cannot share an expression with it.
+	client := server.Client()
+
+	return client, server.URL, func() []string {
 		mutex.Lock()
 		defer mutex.Unlock()
 
@@ -107,7 +110,7 @@ func TestSlackRetryResumesAfterAcceptedParts(t *testing.T) {
 	templates, reason, first := partsFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
 
-	server, accepted := partsWebhook(t, func(writer http.ResponseWriter, request int) bool {
+	client, endpoint, accepted := partsWebhook(t, func(writer http.ResponseWriter, request int) bool {
 		if request != 2 {
 			return false
 		}
@@ -119,13 +122,13 @@ func TestSlackRetryResumesAfterAcceptedParts(t *testing.T) {
 		return true
 	})
 
-	notifier := sinkNotifier(server.URL, partsTemplate)
+	notifier := sinkNotifier(endpoint, partsTemplate)
 	store := partsOutbox(t, reason, notifier)
 	routing := destinations(map[string]config.Notifier{schedulingSink: notifier})
 
 	deliver := func(attempt context.Context) error {
 		sender := New(templates)
-		sender.HTTP = server.Client()
+		sender.HTTP = client
 
 		return sender.deliverPending(attempt, store, routing, slog.New(slog.DiscardHandler))
 	}
@@ -154,11 +157,16 @@ func TestSlackRetryResumesAfterAcceptedParts(t *testing.T) {
 // last part instead of landing in between, even when the webhook answers slowly.
 func TestSlackPartsKeepTheWebhookReserved(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, sendDuringParts)
+}
+
+func sendDuringParts(t *testing.T) {
+	t.Helper()
 
 	templates, reason, first := partsFixture(t)
 	started := make(chan struct{})
 
-	server, accepted := partsWebhook(t, func(_ http.ResponseWriter, request int) bool {
+	client, endpoint, accepted := partsWebhook(t, func(_ http.ResponseWriter, request int) bool {
 		if request == 1 {
 			close(started)
 			time.Sleep(slowWebhook)
@@ -168,9 +176,9 @@ func TestSlackPartsKeepTheWebhookReserved(t *testing.T) {
 	})
 
 	sender := New(templates)
-	sender.HTTP = server.Client()
+	sender.HTTP = client
 	notifier := config.Notifier{
-		Type: schedulingSlack, URL: server.URL, DSN: "", From: "", Template: partsTemplate, To: nil,
+		Type: schedulingSlack, URL: endpoint, DSN: "", From: "", Template: partsTemplate, To: nil,
 	}
 	probe := make(chan error, 1)
 

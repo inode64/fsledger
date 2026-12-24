@@ -141,9 +141,9 @@ func (c *Config) localRemotes(trusted func(uid uint32) bool) []string {
 // unreadable separates a source that could not be read, such as a denied, stale or failing parent,
 // from one refused by policy: only a system error leaves unknown whether the source still exists.
 func unreadable(err error) bool {
-	var errno syscall.Errno
+	_, found := errors.AsType[syscall.Errno](err)
 
-	return errors.As(err, &errno)
+	return found
 }
 
 func (c *Config) resolveSource(

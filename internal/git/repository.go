@@ -109,9 +109,9 @@ func missingGitObject(err error) bool {
 		return false
 	}
 
-	var exitError *exec.ExitError
+	exitError, found := errors.AsType[*exec.ExitError](err)
 
-	return errors.As(err, &exitError) && exitError.ExitCode() == 1
+	return found && exitError.ExitCode() == 1
 }
 
 // Commit stages the serialized worktree and avoids empty commits.

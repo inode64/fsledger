@@ -18,8 +18,6 @@ func TestTemplateSummaryVariables(t *testing.T) {
 	t.Parallel()
 
 	server, rendered := slackRecorder(t)
-	defer server.Close()
-
 	sender := notify.New(
 		map[string]config.Template{
 			"summary": parsedTemplate(
@@ -29,6 +27,8 @@ func TestTemplateSummaryVariables(t *testing.T) {
 			),
 		},
 	)
+	sender.HTTP = server.Client()
+
 	detail := func(kind string) catalog.Detail {
 		return catalog.Detail{
 			ChangeID: "", Path: []byte("/file"), Kind: kind, Actor: "actor",
@@ -71,7 +71,7 @@ func slackRecorder(t *testing.T) (*httptest.Server, func() []string) {
 		texts []string
 	)
 
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		var body struct {
 			Text string `json:"text"`
 		}

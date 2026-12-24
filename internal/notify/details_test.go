@@ -3,6 +3,7 @@ package notify_test
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/inode64/fsledger/internal/catalog"
 	"github.com/inode64/fsledger/internal/config"
@@ -16,12 +17,17 @@ const (
 
 func TestSlackLongEvidenceIsNotTruncated(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, sendLongEvidence)
+}
+
+func sendLongEvidence(t *testing.T) {
+	t.Helper()
 
 	server, texts := slackRecorder(t)
-	defer server.Close()
-
 	before := strings.Repeat("A", 20000)
 	sender := notify.New(nil)
+	sender.HTTP = server.Client()
+
 	message := catalog.Message{
 		Host:       "host",
 		Repository: "repository",
