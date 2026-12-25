@@ -338,7 +338,8 @@ using `fsledger --version`.
 For development, run `make tools` and `make check`. The latter includes `make deadcode`,
 which checks both binaries together and reports unreachable functions, unused test helpers
 and functions reachable only with tests. `make lint-production` checks for unused declarations
-and parameters without test callers.
+and parameters without test callers. `make check` runs four of its steps at once, or one by one
+with `GATE_JOBS=1`, and installs the tools again when their versions change.
 
 **Before starting**, review the installed profiles. `system` selects configuration
 for Git; `web-polling` selects `/srv/www` for a nightly inventory and enables email

@@ -355,7 +355,8 @@ resultado mediante `fsledger --version`.
 Para desarrollar, ejecuta `make tools` y `make check`. El segundo incluye `make deadcode`,
 que analiza los dos binarios juntos y detecta funciones inaccesibles, auxiliares de prueba sin
 uso y funciones que solo usan las pruebas. `make lint-production` busca declaraciones y
-parámetros sin uso en el código de producción.
+parámetros sin uso en el código de producción. `make check` ejecuta cuatro pasos a la vez, o uno
+a uno con `GATE_JOBS=1`, y reinstala las herramientas cuando cambian sus versiones.
 
 **Antes de arrancar**, revisa los perfiles instalados. `system` selecciona configuración
 para Git; `web-polling` selecciona `/srv/www` para un inventario nocturno y habilita
