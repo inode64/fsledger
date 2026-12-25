@@ -159,10 +159,17 @@ func TestCompiledRulesMatchDoublestar(t *testing.T) {
 	}
 
 	paths := samplePaths()
+	// Every set updates the same coverage counters, which under the race detector takes longer the more sets run at once.
+	turns := make(chan struct{}, 4)
 
 	for _, patterns := range sets {
 		t.Run(strings.Join(patterns, " "), func(t *testing.T) {
 			t.Parallel()
+
+			turns <- struct{}{}
+
+			defer func() { <-turns }()
+
 			compareWithDoublestar(t, patterns, paths)
 		})
 	}
