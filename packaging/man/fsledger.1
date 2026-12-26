@@ -120,6 +120,9 @@ during a long reconciliation.
 A repository without a snapshot, because the daemon is not running or has not
 started it yet, prints an object with only repository, type, running=false and
 a no status snapshot warning; the remaining repositories are still printed.
+A snapshot is invalid if it cannot be read or decoded, or if its repository
+name or type differs from the configuration. Status stops at the first
+invalid snapshot.
 catalog.pending_notifications counts queued notifications;
 catalog.exhausted_notifications, omitted while zero, counts those that stopped
 retrying and adds a warning until a restart retries them or outbox clear
@@ -136,7 +139,7 @@ Print the state of the repositories in Prometheus text format, from the same
 snapshots as status and without scanning anything. Every metric starts with
 fsledger_ and, except fsledger_build_info, has the labels repository and type.
 A repository without a snapshot only has fsledger_running, with the value 0.
-One whose snapshot cannot be read is left out with a message on standard error;
+One with an invalid snapshot is left out with a message on standard error;
 the command fails if that leaves none, or after 10 seconds.
 .TP
 .B run
@@ -201,11 +204,12 @@ released, but no delivery is recorded. Recorded changes are kept. The catalog
 must already exist and the repository daemon must be stopped.
 .TP
 .B restore --repository NAME --date DATE [--overwrite off|always|newer] [--dry-run] [--destination DESTINATION] SOURCE [SOURCE ...]
-Write the contents of each SOURCE as recorded in the last commit at or before DATE
-to its original location on this host, creating missing parent directories.
+Write the contents of each SOURCE as recorded in the last commit at or before
+DATE to its original location on this host, creating missing parent directories.
 Each SOURCE is a path inside the Git mirror, with or without the leading slash.
 Repeated spellings of the same source are restored only once.
-Use --destination with exactly one SOURCE to restore it to another absolute path.
+Use --destination with exactly one SOURCE to restore it to another
+absolute path.
 A second positional path is another source; the former SOURCE DESTINATION syntax
 must now use SOURCE --destination DESTINATION. DATE
 is YYYY-MM-DD (meaning the end of that day), YYYY-MM-DD HH:MM[:SS] in local
@@ -326,8 +330,7 @@ or runtime failure, including a dedupe pass with errors and an address refused
 under check --recipients; 2 when verify recorded
 changes. Doctor reports unavailable capabilities in JSON and may
 succeed while individual capabilities are unavailable. Status likewise succeeds
-with stale or missing snapshots; an unreadable or undecodable snapshot is a
-failure.
+with stale or missing snapshots; an invalid snapshot is a failure.
 .SH EXAMPLES
 .nf
 fsledger check -c /etc/fsledger/fsledger.yaml

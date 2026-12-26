@@ -841,8 +841,10 @@ etiquetas `repository` y `type`, y ninguna nombra una ruta, un usuario ni un men
 | `fsledger_publish_failed` | 1 si falló la última publicación |
 
 Un repositorio sin instantánea, porque el daemon está parado o aún no lo ha iniciado, solo tiene
-`fsledger_running`, con el valor 0. Si una instantánea no se puede leer, su repositorio se omite
-con un mensaje en la salida de error, y el comando falla si no queda ninguno.
+`fsledger_running`, con el valor 0. Si la instantánea no se puede leer o su nombre de repositorio
+o tipo difiere de la configuración, `metrics` omite ese repositorio y avisa por la salida de
+error. El comando falla si no queda ningún repositorio. `status` falla en cuanto encuentra
+una instantánea no válida.
 
 ### Servidor MCP
 

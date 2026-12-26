@@ -816,8 +816,9 @@ and `type`, and none names a path, a user or a message:
 | `fsledger_publish_failed` | 1 if the last publication failed |
 
 A repository without a snapshot, because the daemon is stopped or has not started it, only has
-`fsledger_running`, with the value 0. One whose snapshot cannot be read is left out with a message
-on standard error, and the command fails if that leaves none.
+`fsledger_running`, with the value 0. If a snapshot is unreadable or its repository name or type
+differs from the configuration, `metrics` skips that repository and writes a warning to standard
+error. It fails if no repositories remain. `status` fails on the first invalid snapshot.
 
 ### MCP server
 
