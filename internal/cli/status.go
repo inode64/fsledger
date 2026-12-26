@@ -88,6 +88,11 @@ func readStatus(cfg *config.Config, name string) (*daemon.Status, error) {
 		return nil, fault.Wrap("decode status", err)
 	}
 
+	// A snapshot left by a different repository would publish its labels and counts twice.
+	if state.Repository != name || state.Type != cfg.Repositories[name].Type {
+		return nil, fault.New("status snapshot does not match the configured repository")
+	}
+
 	// The daemon refreshes the file's time while a long operation delays its content.
 	switch {
 	case time.Since(info.ModTime()) > statusStaleAfter:

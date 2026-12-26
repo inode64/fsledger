@@ -155,3 +155,18 @@ func TestStatusSeparatesBusyFromStopped(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusRejectsPreviousRepositoryType(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeStatusFixture(t, root)
+	writeSnapshot(t, root, "web", []byte(`{"repository":"web","type":"git","running":true}`))
+
+	var stdout, stderr bytes.Buffer
+
+	err := cli.Run([]string{statusCommand, "-c", filepath.Join(root, fixtureMainYaml)}, &stdout, &stderr)
+	if err == nil || stdout.Len() != 0 || !strings.Contains(err.Error(), "status unavailable for web") {
+		t.Fatalf("want stale repository type rejected, got error %v and output %q", err, stdout.String())
+	}
+}

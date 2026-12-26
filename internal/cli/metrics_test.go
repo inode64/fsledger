@@ -106,3 +106,18 @@ func TestMetricsLeaveOutUnreadableSnapshots(t *testing.T) {
 		t.Fatalf("error %v, output\n%s", err, output)
 	}
 }
+
+func TestMetricsRejectMisidentifiedSnapshots(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeStatusFixture(t, root)
+	writeSnapshot(t, root, "web", []byte(`{"repository":"zz","type":"db","running":true}`))
+	writeSnapshot(t, root, "zz", []byte("null"))
+
+	output, err := runMetrics(root)
+	if err == nil || output != "" || !strings.Contains(err.Error(), "status unavailable for web") ||
+		!strings.Contains(err.Error(), "status unavailable for zz") {
+		t.Fatalf("want both snapshots rejected, got error %v and output %q", err, output)
+	}
+}
