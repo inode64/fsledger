@@ -231,11 +231,13 @@ func (w *worker) prepareIncoming(ctx context.Context, base, target string) error
 	var plan *inbound.Plan
 
 	err = w.scanner.Do(ctx, func() error {
-		var prepareErr error
+		return w.repo.WithBlobs(func(reader *gitrepo.Repository) error {
+			var prepareErr error
 
-		plan, prepareErr = inbound.Prepare(ctx, w.repo, w.roots, w.matcher, base, target, policy, differences)
+			plan, prepareErr = inbound.Prepare(ctx, reader, w.roots, w.matcher, base, target, policy, differences)
 
-		return prepareErr
+			return prepareErr
+		})
 	})
 	// Like the path limit, an oversized blob rejects the change set instead of failing transiently.
 	if errors.Is(err, gitrepo.ErrIncomingBlobTooLarge) {
@@ -372,7 +374,9 @@ func (w *worker) applyIncoming(ctx context.Context) error {
 	}
 
 	err = w.scanner.Do(ctx, func() error {
-		return w.incoming.Apply(ctx, w.repo, func() error { return w.catalog.SaveIncoming(ctx, w.incoming) })
+		return w.repo.WithBlobs(func(reader *gitrepo.Repository) error {
+			return w.incoming.Apply(ctx, reader, func() error { return w.catalog.SaveIncoming(ctx, w.incoming) })
+		})
 	})
 	if err != nil {
 		return err
