@@ -533,7 +533,7 @@ destino de un enlace, los permisos o el propietario (`hash`, `type`, `target`, `
 `gid`) se registra como cambio. Otros atributos (el tamaño, las marcas de tiempo, el inodo)
 se guardan en el inventario pero nunca producen un cambio por sí solos. En árboles web,
 `integrity.directories: false` deja fuera del inventario las entradas de directorio
-y se siguen vigilando los ficheros que contienen.
+y se siguen vigilando los archivos que contienen.
 
 Los atributos extendidos y las ACL se guardan siempre y solo se comparan si el repositorio
 lo pide con `integrity.xattrs: true` (incluye las capacidades de archivo que pone `setcap`
@@ -568,7 +568,7 @@ Con el daemon detenido, `verify` vuelve a escanear todas las fuentes, registra l
 diferencias en el catálogo y encola sus avisos, que el daemon envía cuando vuelve a
 ejecutarse. No hace commit en el mirror Git; lo hace la siguiente reconciliación del
 daemon. Sale con 0 si no hay cambios, con 2 si ha registrado cambios (también en un
-primer inventario) y con 1 si falla o si no encuentra cambios pero deja fuera ficheros
+primer inventario) y con 1 si falla o si no encuentra cambios pero deja fuera archivos
 que no paran de cambiar, que enumera en `unstable_paths`. Un fallo del runtime de Go
 también sale con 2, así que los scripts deben comprobar además que imprimió su
 resultado JSON:

@@ -27,9 +27,9 @@ Fixes:
 - Replacing the directory that holds a source, or mounting again the filesystem that holds it, no longer leaves the
   new source unwatched. A directory that takes long to return is looked for every 30 seconds.
 - A directory moved and deleted at once is no longer reported as lost inotify coverage (`invalid argument`).
-- A directory whose parent becomes a file or a symbolic link before it is read no longer raises an error alert
-  (`open source parent: … not a directory`) and a complete reconciliation without actors. Neither does it count as
-  lost inotify coverage.
+- A file or directory whose parent becomes a file or a symbolic link before it is read no longer raises an error
+  alert (`open source parent: … not a directory`, `too many levels of symbolic links`) and a complete reconciliation
+  without actors. Neither does it count as lost inotify coverage.
 - inotify watches a source again after a file took the place of a directory above it for a while. The repository
   stayed on scheduled scans until the daemon was restarted.
 - AI summaries work with the models that reason before answering, such as Claude Opus 5 and later. Their answer was
