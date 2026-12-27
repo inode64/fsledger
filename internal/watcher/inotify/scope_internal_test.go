@@ -96,18 +96,18 @@ func TestDirectoryBelowLoopedParentIsNotCoverageLoss(t *testing.T) {
 
 	detector := newWatcher(t, root)
 
-	opened, err := os.Open(directory) //nolint:gosec // The test's own temporary directory.
+	opened, err := unix.Open(directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resource.Close(opened)
+	defer resource.FD(opened)
 
 	err = errors.Join(os.RemoveAll(parent), os.Symlink(parent, parent))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = detector.watchDirectory(directory, int(opened.Fd()))
+	err = detector.watchDirectory(directory, opened)
 	if !errors.Is(err, filepath.SkipDir) {
 		t.Fatal("directory gone with its parent reported as watch failure:", err)
 	}
