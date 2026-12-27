@@ -212,7 +212,8 @@ func pathStillNames(path string, before *unix.Stat_t) error {
 	}
 
 	if err != nil {
-		if Missing(err) {
+		// A whole path runs into ELOOP when a directory above became a symlink that loops.
+		if Replaced(err) {
 			return fmt.Errorf("%w: %s", ErrUnstable, path)
 		}
 

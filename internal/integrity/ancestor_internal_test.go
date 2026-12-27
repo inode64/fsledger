@@ -95,6 +95,32 @@ func TestPathStillNamesAcceptsTheObservedInode(t *testing.T) {
 	}
 }
 
+// A directory above the file replaced by a symlink to itself changed the source during the observation:
+// it is observed again instead of failing.
+func TestPathStillNamesRejectsLoopedAncestor(t *testing.T) {
+	t.Parallel()
+
+	directory := filepath.Join(t.TempDir(), "directory")
+	path := filepath.Join(directory, "file")
+
+	err := errors.Join(os.Mkdir(directory, 0o700), os.WriteFile(path, []byte("same"), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var before unix.Stat_t
+
+	err = errors.Join(unix.Lstat(path, &before), os.RemoveAll(directory), os.Symlink(directory, directory))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = pathStillNames(path, &before)
+	if !errors.Is(err, ErrUnstable) {
+		t.Fatal("looped ancestor is not a change of the source:", err)
+	}
+}
+
 // deepFile creates a regular file below root whose path exceeds PATH_MAX. The kernel refuses such a path
 // whole, so it is built through os.Root, which walks one component at a time.
 func deepFile(t *testing.T, root string) string {
