@@ -315,7 +315,8 @@ sudo install -m 0755 fsledgerd /usr/sbin/fsledgerd
 ```
 
 Copy `examples/` to `/etc/fsledger` keeping its `0700` and `0600` permissions, the manual
-pages from `man/`, `mcp-programs/fsledger.yml` to `/usr/share/mcp-programs`, and the unit in
+pages from `man/`, `mcp-programs/fsledger.yml` to `/usr/share/mcp-programs`,
+`bash-completion/fsledger` to `/usr/share/bash-completion/completions`, and the unit in
 `systemd/` or the scripts in `openrc/`, as `make install-systemd` and `make install-openrc` do.
 Review the configuration as described in [Getting started](#getting-started) before running the daemon.
 
@@ -383,8 +384,8 @@ the sources. Deduplication has [its own unit](#deduplication).
 ### Upgrading
 
 Download or check out the new source version, rebuild, and install the binaries
-with `sudo make install-bin install-man install-mcp`. This updates the binaries, the manual pages
-and the MCP description without adding example profiles.
+with `sudo make install-bin install-man install-completion install-mcp`. This updates the binaries,
+the manual pages, the bash completion and the MCP description without adding example profiles.
 Validate the YAML with the new CLI and restart the service
 to use the new executable. Keep the previous version so you can revert an upgrade if needed.
 
@@ -725,6 +726,10 @@ to confirm the result. While a long reconciliation runs, `status` reports the re
 busy rather than stopped. A repository that fails is retried automatically while the others
 keep running. Options a command does not use, such as `--repository` with `status`, are
 rejected. Add `-c PATH` to commands if you use a different main configuration file.
+
+With the `bash-completion` package, the Tab key completes the commands, their options and the
+names of the repositories, which only a user that can read the configuration gets. Without the
+package, or with a binary installed by hand, add `source <(fsledger completion bash)` to `~/.bashrc`.
 
 With the daemon stopped, you can preview a pending report without consuming it,
 calling AI, or sending email:

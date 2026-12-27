@@ -42,6 +42,14 @@ func Run(args []string, stdout, stderr io.Writer) error {
 		return runMetrics(args[1:], stdout, stderr)
 	}
 
+	if command == commandCompletion {
+		return runCompletion(args[1:], stdout, stderr)
+	}
+
+	if command == commandComplete {
+		return runComplete(args[1:], stdout)
+	}
+
 	if command == commandMCP {
 		return runMCP(args[1:], os.Stdin, stdout, stderr)
 	}
@@ -233,4 +241,8 @@ const (
 	commandDedupe  = "dedupe"
 	commandMetrics = "metrics"
 	commandMCP     = "mcp"
+
+	commandCompletion = "completion"
+	// commandComplete is what the completion script runs, with the words typed so far.
+	commandComplete = "__complete"
 )

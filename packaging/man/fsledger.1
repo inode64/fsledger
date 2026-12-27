@@ -46,6 +46,8 @@ fsledger \- maintain Git histories and filesystem integrity inventories
 .BI \-\-client " NAME"
 .RB [ \-c " configuration" ]
 .br
+.B fsledger completion bash
+.br
 .B fsledger \-\-help
 .br
 .B fsledger \-\-version
@@ -256,6 +258,10 @@ write and admin give what backup does. mcp.yaml is read again for every call.
 Lists of more than 100 elements and texts of more than 4 KiB are cut, with
 truncated set to true; an answer of more than 256 KiB is refused, and a call
 ends after 30 seconds.
+.TP
+.B completion bash
+Print the script that makes bash complete the commands, their options and the
+names of the repositories, which need a configuration that the user can read.
 .SH OPTIONS
 Options follow the command and may appear before or after subcommands and
 operands. Use -- to separate operands beginning with a dash. An option given to
@@ -317,6 +323,9 @@ Clients of the mcp command.
 .TP
 .I /usr/share/mcp-programs/fsledger.yml
 Tells other programs how to start the MCP server and read the metrics.
+.TP
+.I /usr/share/bash-completion/completions/fsledger
+What fsledger completion bash prints.
 .TP
 .I /var/lib/fsledger/repos
 Default private repository root.

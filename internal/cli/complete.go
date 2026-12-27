@@ -1,0 +1,211 @@
+package cli
+
+import (
+	_ "embed"
+	"flag"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/inode64/fsledger/internal/config"
+	"github.com/inode64/fsledger/internal/fault"
+)
+
+const (
+	completionUsage = "fsledger " + commandCompletion + " bash"
+
+	optionConfiguration = "-c"
+	optionRepository    = "--repository"
+)
+
+//go:embed fsledger.bash
+var bashCompletion string
+
+// runCompletion prints the script that makes bash ask commandComplete what to offer.
+func runCompletion(args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet(commandCompletion, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+
+	operands, done, err := parseCommand(flags, args, stdout)
+	if done {
+		return err
+	}
+
+	if len(operands) != 1 || operands[0] != "bash" {
+		return fault.New("usage: " + completionUsage)
+	}
+
+	_, err = io.WriteString(stdout, bashCompletion)
+
+	return fault.Wrap("write completion script", err)
+}
+
+// runComplete writes what the last of words can be, one candidate per line. Without a configuration that this user
+// can read it only loses the names of the repositories.
+func runComplete(words []string, stdout io.Writer) error {
+	if len(words) == 0 {
+		return nil
+	}
+
+	last := len(words) - 1
+
+	for _, candidate := range slices.Sorted(slices.Values(candidates(words[:last], words[last]))) {
+		if !strings.HasPrefix(candidate, words[last]) {
+			continue
+		}
+
+		_, err := fmt.Fprintln(stdout, candidate)
+		if err != nil {
+			return fault.Wrap("write completion", err)
+		}
+	}
+
+	return nil
+}
+
+func candidates(before []string, current string) []string {
+	if len(before) == 0 {
+		return commandNames()
+	}
+
+	usage := usageOf(before[0])
+	typed := usage.read(before[1:])
+	name, _, assigned := strings.Cut(current, "=")
+
+	switch {
+	case typed.pending != "":
+		return usage.values(typed.pending, typed.configuration)
+	case assigned:
+		found := usage.values(name, typed.configuration)
+		for index, value := range found {
+			found[index] = name + "=" + value
+		}
+
+		return found
+	case !strings.HasPrefix(current, "-") && typed.operands < len(usage.operands):
+		return literals(usage.operands[typed.operands])
+	default:
+		return slices.Collect(maps.Keys(usage.options))
+	}
+}
+
+// commandNames reads the commands from usageText, so that a new one needs nothing here.
+func commandNames() []string {
+	var names []string
+
+	for line := range strings.Lines(usageText) {
+		names = append(names, strings.Split(usageFields(line)[0], "|")...)
+	}
+
+	slices.Sort(names)
+
+	return slices.Compact(names)
+}
+
+// usageFields are the words of a line of usageText after the name of the program.
+func usageFields(line string) []string {
+	_, synopsis, _ := strings.Cut(line, "fsledger ")
+
+	return strings.Fields(synopsis)
+}
+
+// commandUsage is what usageText tells of a command: its options, each with its value as written there, and its
+// operands.
+type commandUsage struct {
+	options  map[string]string
+	operands []string
+}
+
+func usageOf(command string) commandUsage {
+	usage := commandUsage{options: make(map[string]string), operands: nil}
+
+	for line := range strings.Lines(usageText) {
+		fields := usageFields(line)
+		if slices.Contains(strings.Split(fields[0], "|"), command) {
+			usage.add(fields[1:])
+		}
+	}
+
+	return usage
+}
+
+func (usage *commandUsage) add(fields []string) {
+	option := ""
+
+	for _, field := range fields {
+		word := strings.Trim(field, "[]")
+
+		switch {
+		case strings.HasPrefix(word, "-"):
+			for option = range strings.SplitSeq(word, "|") {
+				usage.options[option] += ""
+			}
+		case option != "":
+			usage.options[option] = word
+			option = ""
+		default:
+			usage.operands = append(usage.operands, word)
+		}
+
+		if strings.HasSuffix(field, "]") {
+			option = ""
+		}
+	}
+}
+
+// typedWords is what the words after a command already say.
+type typedWords struct {
+	configuration string
+	// pending is the option whose value comes next.
+	pending  string
+	operands int
+}
+
+func (usage *commandUsage) read(words []string) typedWords {
+	typed := typedWords{configuration: config.DefaultPath, pending: "", operands: 0}
+
+	for _, word := range words {
+		name, value, assigned := strings.Cut(word, "=")
+
+		switch {
+		case typed.pending != "":
+			name, value, assigned = typed.pending, word, true
+			typed.pending = ""
+		case !strings.HasPrefix(word, "-"):
+			typed.operands++
+		case !assigned && usage.options[name] != "":
+			typed.pending = name
+		}
+
+		if assigned && name == optionConfiguration {
+			typed.configuration = value
+		}
+	}
+
+	return typed
+}
+
+func (usage *commandUsage) values(option, configuration string) []string {
+	if option != optionRepository {
+		return literals(usage.options[option])
+	}
+
+	cfg, err := config.Load(configuration)
+	if err != nil {
+		return nil
+	}
+
+	return slices.Collect(maps.Keys(cfg.Repositories))
+}
+
+// literals are the words that usageText means as they are: a value in capitals, or the path of the configuration,
+// stands for something else, which bash completes as a file.
+func literals(word string) []string {
+	if word == strings.ToUpper(word) || word == "configuration" {
+		return nil
+	}
+
+	return strings.Split(word, "|")
+}

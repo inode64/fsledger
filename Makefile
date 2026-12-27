@@ -14,6 +14,7 @@ BINDIR ?= $(PREFIX)/bin
 SBINDIR ?= $(PREFIX)/sbin
 MANDIR ?= $(PREFIX)/share/man
 MCPDIR ?= $(PREFIX)/share/mcp-programs
+COMPLETIONDIR ?= $(PREFIX)/share/bash-completion/completions
 SYSCONFDIR ?= /etc
 INITDIR ?= $(SYSCONFDIR)/init.d
 CONFDIR ?= $(SYSCONFDIR)/conf.d
@@ -46,7 +47,7 @@ define with_packages
 	fi
 endef
 
-.PHONY: install install-bin install-man install-mcp install-config install-openrc install-systemd
+.PHONY: install install-bin install-man install-completion install-mcp install-config install-openrc install-systemd
 .PHONY: check tools lint-config lint nilaway vuln retracted modules build test test-stress fmt yaml markdown fuzz
 .PHONY: check-static check-security tools-go tools-python tools-node
 .PHONY: fmt-check deadcode lint-shell lint-workflows secrets secrets-staged secrets-history vuln-binaries publication-check
@@ -127,6 +128,7 @@ deadcode:
 lint-shell:
 	shellcheck --shell=sh tools/check-deadcode.sh packaging/openrc/fsledger.initd packaging/openrc/fsledger.confd packaging/release.sh \
 		packaging/debian/preinst packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm
+	shellcheck --shell=bash internal/cli/fsledger.bash
 
 lint-workflows:
 	actionlint
@@ -226,7 +228,7 @@ fuzz:
 	$(GO) test -race -run='^$$' -fuzz='^$(FUZZ_TARGET)$$' -fuzztime=$(FUZZ_TIME) $(FUZZ_PACKAGE)
 
 # DESTDIR stages packaging without embedding the staging directory in service paths.
-install: install-bin install-man install-mcp install-config
+install: install-bin install-man install-completion install-mcp install-config
 
 install-bin: build
 	$(INSTALL) -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(SBINDIR)"
@@ -238,6 +240,11 @@ install-man:
 	$(INSTALL) -m 0644 packaging/man/fsledger.1 "$(DESTDIR)$(MANDIR)/man1/fsledger.1"
 	$(INSTALL) -m 0644 packaging/man/fsledger.yaml.5 "$(DESTDIR)$(MANDIR)/man5/fsledger.yaml.5"
 	$(INSTALL) -m 0644 packaging/man/fsledgerd.8 "$(DESTDIR)$(MANDIR)/man8/fsledgerd.8"
+
+# bash-completion loads the file that has the name of the command.
+install-completion:
+	$(INSTALL) -d "$(DESTDIR)$(COMPLETIONDIR)"
+	$(INSTALL) -m 0644 internal/cli/fsledger.bash "$(DESTDIR)$(COMPLETIONDIR)/fsledger"
 
 # Tells other programs how to start the MCP server and read the metrics.
 install-mcp:

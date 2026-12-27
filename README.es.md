@@ -328,7 +328,8 @@ sudo install -m 0755 fsledgerd /usr/sbin/fsledgerd
 ```
 
 Copia `examples/` a `/etc/fsledger` conservando sus permisos `0700` y `0600`, los manuales
-de `man/`, `mcp-programs/fsledger.yml` a `/usr/share/mcp-programs` y la unidad de `systemd/`
+de `man/`, `mcp-programs/fsledger.yml` a `/usr/share/mcp-programs`,
+`bash-completion/fsledger` a `/usr/share/bash-completion/completions` y la unidad de `systemd/`
 o los scripts de `openrc/`, como hacen `make install-systemd` y `make install-openrc`.
 Revisa la configuración como se indica en [Primeros pasos](#primeros-pasos) antes de ejecutar
 el daemon.
@@ -397,8 +398,8 @@ en las fuentes, adapta su configuración. La deduplicación tiene [su propia uni
 ### Actualización
 
 Descarga o revisa la nueva versión del código, vuelve a compilar e instala los binarios
-con `sudo make install-bin install-man install-mcp`. Así se actualizan los binarios, los manuales
-y la descripción para MCP sin añadir perfiles de ejemplo.
+con `sudo make install-bin install-man install-completion install-mcp`. Así se actualizan los binarios,
+los manuales, el autocompletado de bash y la descripción para MCP sin añadir perfiles de ejemplo.
 Valida el YAML con la CLI nueva y reinicia el servicio
 para que use el nuevo ejecutable. Conserva la versión anterior para poder revertir
 una actualización si lo necesitas.
@@ -748,6 +749,10 @@ comprobar el resultado. Durante una reconciliación larga, `status` indica que e
 está ocupado, no detenido. Un repositorio que falla se reintenta automáticamente mientras los
 demás siguen funcionando. Las opciones que un comando no usa, como `--repository` con
 `status`, se rechazan. Añade `-c RUTA` a los comandos si usas otro archivo principal.
+
+Con el paquete `bash-completion`, el tabulador completa los comandos, sus opciones y los nombres
+de los repositorios, que solo obtiene quien puede leer la configuración. Sin ese paquete, o con un
+binario instalado a mano, añade `source <(fsledger completion bash)` a `~/.bashrc`.
 
 Con el daemon detenido puedes previsualizar un informe pendiente, sin consumirlo,
 llamar a la IA ni enviar correo:
