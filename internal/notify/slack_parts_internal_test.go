@@ -31,7 +31,7 @@ func partsFixture(t *testing.T) (map[string]config.Template, string, string) {
 	t.Helper()
 
 	head := config.NotificationError + "\n"
-	first := head + strings.Repeat("a", slackPartSize-len(head))
+	first := head + strings.Repeat("a", slackPartSize-len(head)-1) + "\n"
 
 	return map[string]config.Template{partsTemplate: parsedTemplate(t, "{{.Event}}", "{{.Reason}}")},
 		first[len(head):] + partsTail, first
@@ -228,4 +228,51 @@ func headings(texts []string) []string {
 	}
 
 	return result
+}
+
+// A path cut in two is no longer readable or searchable evidence, so a part ends at a line boundary. Only a
+// line longer than a part is cut.
+func TestSlackPartsEndAtLineBoundaries(t *testing.T) {
+	t.Parallel()
+
+	line := strings.Repeat("a", 1000) + "\n"
+	long := strings.Repeat("b", slackPartSize+500) + "\n"
+
+	for _, fixture := range []struct {
+		name string
+		body string
+		want []int
+	}{
+		{"lines", strings.Repeat(line, 25), []int{11 * len(line), 11 * len(line), 3 * len(line)}},
+		{"exact", strings.Repeat("a", slackPartSize-1) + "\n" + line, []int{slackPartSize, len(line)}},
+		{"long line", line + long + line, []int{len(line), slackPartSize, 501 + len(line)}},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				client, endpoint, accepted := partsWebhook(t, func(http.ResponseWriter, int) bool { return false })
+				sender := New(nil)
+				sender.HTTP = client
+
+				ledger := partsLedger{record: nil, progress: catalog.Progress{}}
+
+				_, err := sender.slackParts(t.Context(), endpoint, fixture.body, ledger)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				posted := accepted()
+				sizes := make([]int, 0, len(posted))
+
+				for _, part := range posted {
+					sizes = append(sizes, len(part))
+				}
+
+				if !slices.Equal(sizes, fixture.want) || strings.Join(posted, "") != fixture.body {
+					t.Fatalf("part sizes %v, want %v", sizes, fixture.want)
+				}
+			})
+		})
+	}
 }

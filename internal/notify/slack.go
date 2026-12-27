@@ -129,7 +129,7 @@ func (sender *Sender) slackParts(
 		start = min(max(ledger.progress.Sent, 0), len(characters))
 	}
 
-	for offset := start; offset < len(characters); offset += slackPartSize {
+	for offset := start; offset < len(characters); {
 		if offset > start {
 			timer := time.NewTimer(slackMessageInterval)
 			select {
@@ -141,7 +141,7 @@ func (sender *Sender) slackParts(
 			}
 		}
 
-		end := min(offset+slackPartSize, len(characters))
+		end := slackPartEnd(characters, offset)
 
 		delay, err := sender.slack(ctx, endpoint, string(characters[offset:end]))
 		if err != nil {
@@ -154,9 +154,28 @@ func (sender *Sender) slackParts(
 				return 0, err
 			}
 		}
+
+		offset = end
 	}
 
 	return 0, nil
+}
+
+// slackPartEnd ends a part after its last complete line, because a path cut in two is no longer readable
+// evidence. Only a line longer than a part is cut.
+func slackPartEnd(characters []rune, offset int) int {
+	limit := min(offset+slackPartSize, len(characters))
+	if limit == len(characters) {
+		return limit
+	}
+
+	for end := limit; end > offset; end-- {
+		if characters[end-1] == '\n' {
+			return end
+		}
+	}
+
+	return limit
 }
 
 // partAccepted renews the webhook reservation through the pause and the next part's own interval, so

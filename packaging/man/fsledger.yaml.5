@@ -350,7 +350,9 @@ function formats Unix nanoseconds as UTC in RFC 3339; localtime formats them as
 YYYY-MM-DD HH:MM:SS ZONE in the server time zone, which the default templates
 and reports use; duration renders a time span in days, hours or minutes.
 Subject and body share a 16 MiB output limit. Email uses each field directly;
-Slack sends the subject followed by the body and splits long output into parts.
+Slack sends the subject followed by the body and splits long output into parts
+of at most 12,000 characters, which end at a line boundary unless a line is
+longer.
 Parts are posted one second apart and keep the webhook reserved until the last
 one, so no other message the daemon sends to that webhook lands in between,
 even from another repository.
@@ -360,7 +362,7 @@ identically.
 Due change notices are summarized by repository, destination and
 event. Each detail retains its change ID. One summary contains at most 2000
 paths,
-512 KiB of rendered email, or four Slack parts; excess complete deliveries
+512 KiB of rendered email, or 48,000 characters for Slack; excess complete deliveries
 remain
 queued for a later sender tick. A single larger delivery is sent intact so
 evidence

@@ -65,6 +65,7 @@ Fixes:
 - Fetch intervals and backoff count from the end of the previous attempt, and only the exact remote branch is
   fetched.
 - A repository that failed to start refreshes its sources before it is retried.
+- A long Slack message is split between lines. Cutting it every 12,000 characters could leave a path in two messages.
 
 ## [1.1.0] - 2026-12-10
 
