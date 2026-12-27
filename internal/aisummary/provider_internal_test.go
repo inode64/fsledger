@@ -20,7 +20,8 @@ const (
 	openAIReply        = `{"choices":[{"message":{"role":"assistant","content":"Actualiza la configuración."},
 "finish_reason":"stop"}]}`
 	anthropicReply = `{"id":"test","type":"message","role":"assistant",
-"content":[{"type":"text","text":"Actualiza la configuración."}],
+"content":[{"type":"thinking","thinking":"","signature":"test"},
+{"type":"text","text":"Actualiza la configuración."}],
 "stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`
 )
 

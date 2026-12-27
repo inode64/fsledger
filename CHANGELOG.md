@@ -27,6 +27,8 @@ Fixes:
 - Replacing the directory that holds a source, or mounting again the filesystem that holds it, no longer leaves the
   new source unwatched. A directory that takes long to return is looked for every 30 seconds.
 - A directory moved and deleted at once is no longer reported as lost inotify coverage (`invalid argument`).
+- AI summaries work with the models that reason before answering, such as Claude Opus 5 and later. Their answer was
+  discarded and the commit kept its usual message.
 - Events still queued when a scheduled reconciliation or an incoming change begins keep their user and process.
 - A path written by several processes stays without an actor even if other events follow, and no longer prevents
   Audit from identifying the writer of unrelated paths.
