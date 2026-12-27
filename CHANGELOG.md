@@ -66,6 +66,8 @@ Fixes:
   fetched.
 - A repository that failed to start refreshes its sources before it is retried.
 - A long Slack message is split between lines. Cutting it every 12,000 characters could leave a path in two messages.
+- A message that a program other than the kernel sends to the Audit socket no longer ends the attribution by Audit
+  until the daemon is restarted.
 
 ## [1.1.0] - 2026-12-10
 

@@ -251,6 +251,14 @@ func (provider *Provider) receive() bool {
 		}
 
 		if err != nil {
+			// Only the socket fails with a system error. Any other one refuses a single message, such as one that
+			// the kernel did not send: it is no lost record, and the next messages are still valid.
+			if _, system := errors.AsType[unix.Errno](err); !system {
+				provider.logger.Debug("Audit message refused", "error", err)
+
+				continue
+			}
+
 			provider.invalidate(err.Error())
 			provider.logger.Warn("Audit receive failed; attribution unavailable", "error", err)
 
