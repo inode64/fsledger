@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -556,7 +555,7 @@ func (w *Watcher) restoreParent() error {
 	w.parentReplaced = w.parentReplaced || !slices.Contains(w.native.WatchList(), filepath.Dir(w.path))
 
 	err := w.watchParent()
-	if errors.Is(err, os.ErrNotExist) {
+	if integrity.Replaced(err) {
 		// No watch reports that directory's return, so the walk is repeated until it is there.
 		w.loseCoverage()
 	}

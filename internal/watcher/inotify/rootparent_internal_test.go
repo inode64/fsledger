@@ -143,7 +143,8 @@ func TestReplacedParentIsWatchedAgain(t *testing.T) {
 func TestMissingParentIsWaitedFor(t *testing.T) {
 	t.Parallel()
 
-	root := filepath.Join(t.TempDir(), "app", "config")
+	app := filepath.Join(t.TempDir(), "app")
+	root := filepath.Join(app, "config", "current")
 
 	detector := newWatcher(t, root)
 
@@ -153,7 +154,15 @@ func TestMissingParentIsWaitedFor(t *testing.T) {
 		t.Fatal("a missing parent was taken for a covered one, or no other walk was requested")
 	}
 
-	err := os.MkdirAll(root, 0o700)
+	<-detector.rewalk
+	writeFile(t, app)
+	detector.restoreCoverage(t.Context())
+
+	if !detector.coverageLost.Load() || detector.Dirty() || len(detector.rewalk) != 1 {
+		t.Fatal("no other walk was requested for a parent below a file")
+	}
+
+	err := errors.Join(os.Remove(app), os.MkdirAll(root, 0o700))
 	if err != nil {
 		t.Fatal(err)
 	}

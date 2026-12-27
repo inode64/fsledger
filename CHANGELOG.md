@@ -30,6 +30,8 @@ Fixes:
 - A directory whose parent becomes a file or a symbolic link before it is read no longer raises an error alert
   (`open source parent: … not a directory`) and a complete reconciliation without actors. Neither does it count as
   lost inotify coverage.
+- inotify watches a source again after a file took the place of a directory above it for a while. The repository
+  stayed on scheduled scans until the daemon was restarted.
 - AI summaries work with the models that reason before answering, such as Claude Opus 5 and later. Their answer was
   discarded and the commit kept its usual message.
 - Events still queued when a scheduled reconciliation or an incoming change begins keep their user and process.
