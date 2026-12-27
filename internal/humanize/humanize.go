@@ -144,31 +144,9 @@ func special(text []byte, index int, set, executable bool, letter byte) {
 // Printable escapes control characters, invalid UTF-8 and backslashes with Go string-literal
 // notation, so process-controlled text cannot add lines to a message or hide characters.
 func Printable(text string) string {
-	if Plain(text) {
-		return text
-	}
+	quoted := strconv.Quote(text)
 
-	escaped := make([]byte, 0, len(text)+len(text)/4)
-
-	for index := 0; index < len(text); {
-		char, size := utf8.DecodeRuneInString(text[index:])
-
-		switch {
-		case char == utf8.RuneError && size == 1:
-			escaped = fmt.Appendf(escaped, `\x%02x`, text[index])
-		case char == '\\':
-			escaped = append(escaped, `\\`...)
-		case !unicode.IsPrint(char):
-			quoted := strconv.QuoteRune(char)
-			escaped = append(escaped, quoted[1:len(quoted)-1]...)
-		default:
-			escaped = utf8.AppendRune(escaped, char)
-		}
-
-		index += size
-	}
-
-	return string(escaped)
+	return strings.ReplaceAll(quoted[1:len(quoted)-1], `\"`, `"`)
 }
 
 // Plain reports text that Printable returns unchanged.
