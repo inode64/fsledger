@@ -546,7 +546,8 @@ without reverting applied files.
 fsledger status exposes remote_commit, last_fetched, last_fetch_error,
 inbound_pending, inbound_applied, sync_blocked and sync_conflict.
 The log has a warning when a conflict or a divergence stops the synchronization,
-and another line when it ends.
+or when fetches begin to fail, and another line when that ends. Later failures of
+the same streak are only in last_fetch_error.
 
 .SH DEDUPLICATION
 A dedupe repository keeps a DB catalog only to make identical regular files

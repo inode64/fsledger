@@ -23,6 +23,8 @@ Changes in behavior:
 - `/usr/share/mcp-programs/fsledger.yml` tells other programs how to start the MCP server and read the metrics.
 - With `storage.git.bidirectional`, the log warns once when diverged histories or another conflict stop the
   synchronization, and says when it ends. A divergence was only visible in `sync_conflict` of `fsledger status`.
+- The log also warns when fetching the Git remote begins to fail, once per streak of failures, and says when it
+  recovers. That was only visible in `last_fetch_error`.
 
 Fixes:
 

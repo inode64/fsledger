@@ -49,7 +49,7 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 		w.fetchDelay = doubledDelay(w.fetchDelay, interval, maximumPublishBackoff)
 		// The triggering tick may predate a long reconciliation or network timeout.
 		w.fetchNext = time.Now().Add(w.fetchDelay)
-		w.status.LastFetchError = err.Error()
+		w.setFetchError(err.Error())
 
 		return
 	}
@@ -57,7 +57,7 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 	w.fetchDelay = 0
 	w.status.RemoteCommit, w.status.LastFetched = remote, time.Now()
 	w.fetchNext = w.status.LastFetched.Add(interval)
-	w.status.LastFetchError = ""
+	w.setFetchError("")
 
 	operation, stop := operationContext(ctx)
 	defer stop()
@@ -73,6 +73,19 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 
 		w.logger.Warn("incoming synchronization postponed", "error", err)
 	}
+}
+
+// setFetchError records the failure of a fetch, or a successful one with an empty failure. A remote may be
+// unreachable for days, so the log says when that starts and ends, not each retry.
+func (w *worker) setFetchError(failure string) {
+	switch {
+	case failure != "" && w.status.LastFetchError == "":
+		w.logger.Warn("Git fetch failed", "error", failure)
+	case failure == "" && w.status.LastFetchError != "":
+		w.logger.Info("Git fetch recovered")
+	}
+
+	w.status.LastFetchError = failure
 }
 
 // setSyncConflict records what stops synchronization until somebody resolves it, or its end with an empty
