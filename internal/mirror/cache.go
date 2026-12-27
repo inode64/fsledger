@@ -77,7 +77,7 @@ func (s *Sync) sameContents(ctx context.Context, source *os.File, relative strin
 ) {
 	// os.Root resolves in-root symlinks even with O_NOFOLLOW, so only an lstat proves a regular copy.
 	info, err := s.root.Lstat(relative)
-	if replaceable(err) {
+	if integrity.Replaced(err) {
 		return false, nil, nil
 	}
 
@@ -117,11 +117,6 @@ func (s *Sync) sameContents(ctx context.Context, source *os.File, relative strin
 	}
 
 	return equal, digest, err
-}
-
-// replaceable reports a mirror entry that cannot be a regular copy: absent or below a non-directory.
-func replaceable(err error) bool {
-	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR)
 }
 
 // equalContent stops at the first difference. A short read means one side changed size; the caller

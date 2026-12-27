@@ -174,7 +174,7 @@ func (s *Sync) SyncDirectories() error {
 		}
 
 		err := s.syncDirectory(s.root, name)
-		if integrity.Missing(err) || errors.Is(err, unix.ELOOP) {
+		if integrity.Replaced(err) {
 			continue
 		}
 
@@ -705,7 +705,7 @@ func readSourceDirectory(path string) ([]os.DirEntry, error) {
 	fd, err := unix.Openat(parent, name, integrity.ReadDirectoryFlags, 0)
 	resource.FD(parent)
 
-	if integrity.Missing(err) || errors.Is(err, unix.ELOOP) {
+	if integrity.Replaced(err) {
 		return nil, nil
 	}
 

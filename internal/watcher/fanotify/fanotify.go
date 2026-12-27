@@ -573,7 +573,7 @@ func verify(path string, err error, verified map[string]bool) error {
 		verified[path] = true
 	}
 
-	if integrity.Missing(err) || errors.Is(err, unix.ELOOP) {
+	if integrity.Replaced(err) {
 		return nil
 	}
 

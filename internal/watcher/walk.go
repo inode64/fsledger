@@ -47,7 +47,6 @@ type directoryWalk struct {
 	deep  bool
 }
 
-//nolint:gocognit // One level of the walk: bound, prune, open, visit, list and descend stay together.
 func (walk *directoryWalk) at(parent int, name, path string) error {
 	if len(path) >= unix.PathMax {
 		walk.deep = true
@@ -60,7 +59,7 @@ func (walk *directoryWalk) at(parent int, name, path string) error {
 	}
 
 	fd, err := unix.Openat(parent, name, integrity.ReadDirectoryFlags, 0)
-	if integrity.Missing(err) || errors.Is(err, unix.ELOOP) {
+	if integrity.Replaced(err) {
 		return nil
 	}
 

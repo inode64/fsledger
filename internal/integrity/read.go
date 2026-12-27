@@ -73,6 +73,11 @@ func Missing(err error) bool {
 	return errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ENOTDIR)
 }
 
+// Replaced also reports a name that became a symlink, for calls that refuse one with ELOOP.
+func Replaced(err error) bool {
+	return Missing(err) || errors.Is(err, unix.ELOOP)
+}
+
 // OpenParent anchors every source component without following symlinks.
 func OpenParent(path string) (int, string, error) {
 	if !pathutil.ValidAbsolute(path) {
@@ -435,7 +440,7 @@ func checkStat(record Record, stat *unix.Stat_t) error {
 // versionGone reports a path that no longer resolves without symlinks as unstable: it names no version
 // the catalog hashed.
 func versionGone(path string, err error) error {
-	if Missing(err) || errors.Is(err, unix.ELOOP) {
+	if Replaced(err) {
 		return fmt.Errorf("%w: %s: %w", ErrUnstable, path, err)
 	}
 
