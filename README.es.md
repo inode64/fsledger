@@ -568,8 +568,10 @@ Con el daemon detenido, `verify` vuelve a escanear todas las fuentes, registra l
 diferencias en el catálogo y encola sus avisos, que el daemon envía cuando vuelve a
 ejecutarse. No hace commit en el mirror Git; lo hace la siguiente reconciliación del
 daemon. Sale con 0 si no hay cambios, con 2 si ha registrado cambios (también en un
-primer inventario) y con 1 si falla. Un fallo del runtime de Go también sale con 2, así
-que los scripts deben comprobar además que imprimió su resultado JSON:
+primer inventario) y con 1 si falla o si no encuentra cambios pero deja fuera ficheros
+que no paran de cambiar, que enumera en `unstable_paths`. Un fallo del runtime de Go
+también sale con 2, así que los scripts deben comprobar además que imprimió su
+resultado JSON:
 
 ```sh
 sudo fsledger verify --repository system

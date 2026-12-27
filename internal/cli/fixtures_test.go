@@ -8,7 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/inode64/fsledger/internal/cli"
+	"github.com/inode64/fsledger/internal/resource"
 )
 
 const (
@@ -89,6 +92,30 @@ func inventorySource(t *testing.T, root, integrity string) (string, func(...stri
 	}
 
 	return filepath.Join(source, "file"), run
+}
+
+// leaseSource adds to root/source a file that this process holds a lease on until the test ends, so that no
+// scan can read it, and returns its path.
+func leaseSource(t *testing.T, root string) string {
+	t.Helper()
+
+	writeFiles(t, root, map[string]string{"source/leased": "content"})
+
+	leased := filepath.Join(root, "source", "leased")
+
+	holder, err := unix.Open(leased, unix.O_RDWR|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { resource.FD(holder) })
+
+	_, err = unix.FcntlInt(uintptr(holder), unix.F_SETLEASE, unix.F_WRLCK)
+	if err != nil {
+		t.Skip("temporary filesystem lacks leases:", err)
+	}
+
+	return leased
 }
 
 // verifiedChanges runs verify and returns how many changes it recorded; only a verification that

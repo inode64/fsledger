@@ -1,10 +1,12 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +56,44 @@ func TestVerifyRecordsChangesOnFixedPolicy(t *testing.T) {
 	_, err = os.Stat(filepath.Join(root, fixtureState, fixtureRepository, ".git"))
 	if !os.IsNotExist(err) {
 		t.Fatal("DB repository contains Git")
+	}
+}
+
+// A file that cannot be read for now must not hide the changes that verify recorded in the others: the next
+// verification no longer finds them. Without any change, the incomplete verification fails.
+func TestVerifyReportsChangesBesideUnstableFiles(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+
+	file, run := inventorySource(t, root, "{}")
+	leased := leaseSource(t, root)
+
+	err := os.WriteFile(file, []byte("second"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []struct {
+		changed  int
+		recorded bool
+	}{{1, true}, {0, false}} {
+		output, err := run(verifyCommand)
+		if err == nil || errors.Is(err, cli.ErrChanges) != want.recorded {
+			t.Fatalf("exit error %v, want recorded changes %v: %s", err, want.recorded, output)
+		}
+
+		var report struct {
+			UnstablePaths []string `json:"unstable_paths"`
+			Result        struct {
+				Changed int `json:"changed"`
+			} `json:"result"`
+		}
+
+		err = json.Unmarshal([]byte(output), &report)
+		if err != nil || report.Result.Changed != want.changed ||
+			!slices.Equal(report.UnstablePaths, []string{leased}) {
+			t.Fatalf("report %+v from %s: %v", report, output, err)
+		}
 	}
 }
 

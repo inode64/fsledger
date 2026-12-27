@@ -168,7 +168,10 @@ stopped. Prints one JSON object: result (id, observed, hashed, changed) and
 status, the catalog counters that status shows under catalog. It exits with
 status 2 when it recorded changes, including every entry of a first
 inventory. A Go runtime crash also exits with 2, so scripts also require the
-JSON object. verify refuses to run while a source entry or pattern cannot be
+JSON object. unstable_paths, only when there are any, names the files that kept
+changing or were held by a lease: they keep their previous observation, and
+without changes in the others verify exits with status 1 after the object is
+printed. verify refuses to run while a source entry or pattern cannot be
 read, or while nothing is mounted at a recorded mount point of its sources or
 of the trees recorded outside them, which it drops, or the mount table cannot
 be read; see paths in fsledger.yaml(5). It forgets the recorded points no
@@ -326,9 +329,9 @@ Installed example configuration of the separate deduplication daemon, with its
 state under /var/lib/fsledger-dedupe and /run/fsledger-dedupe.
 .SH EXIT STATUS
 0 on success or clean shutdown; 1 on an invalid command, configuration error
-or runtime failure, including a dedupe pass with errors and an address refused
-under check --recipients; 2 when verify recorded
-changes. Doctor reports unavailable capabilities in JSON and may
+or runtime failure, including a dedupe pass with errors, an address refused
+under check --recipients and a verify that found no changes but left files out;
+2 when verify recorded changes. Doctor reports unavailable capabilities in JSON and may
 succeed while individual capabilities are unavailable. Status likewise succeeds
 with stale or missing snapshots; an invalid snapshot is a failure.
 .SH EXAMPLES

@@ -551,8 +551,9 @@ With the daemon stopped, `verify` rescans every source, records the differences 
 catalog and queues their notifications, which the daemon sends when it runs again. It
 does not commit to the Git mirror; the daemon's next reconciliation does. It exits with
 status 0 when nothing changed, 2 when it recorded changes (also on a first inventory),
-and 1 when it fails. A Go runtime crash also exits with 2, so scripts should also check
-that it printed its JSON result:
+and 1 when it fails or finds no changes but leaves out files that keep changing, which
+it lists in `unstable_paths`. A Go runtime crash also exits with 2, so scripts should
+also check that it printed its JSON result:
 
 ```sh
 sudo fsledger verify --repository system

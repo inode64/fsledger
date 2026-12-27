@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/resource"
 )
@@ -67,19 +65,7 @@ func TestDedupeLeavesUnstableFilesOut(t *testing.T) {
 
 	root := t.TempDir()
 	invoke := dedupeRepository(t, root)
-	leased := filepath.Join(root, "source", "leased")
-	writeFiles(t, root, map[string]string{"source/leased": "content"})
-
-	holder, err := unix.Open(leased, unix.O_RDWR|unix.O_CLOEXEC, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resource.FD(holder)
-
-	_, err = unix.FcntlInt(uintptr(holder), unix.F_SETLEASE, unix.F_WRLCK)
-	if err != nil {
-		t.Skip("temporary filesystem lacks leases:", err)
-	}
+	leased := leaseSource(t, root)
 
 	output, err := invoke(dedupeCommand)
 	if err != nil {

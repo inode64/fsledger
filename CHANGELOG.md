@@ -45,6 +45,8 @@ Fixes:
 - A source that is still skipped, for example for lack of permission, is no longer announced as recovered, and its
   warning stays in `fsledger status`.
 - `fsledger dedupe` no longer stops because one file keeps changing: it lists such files in `unstable_paths`.
+- `fsledger verify` also lists them and shows the changes that it recorded in the other files. It ended as failed and
+  showed nothing, and the next run no longer found those changes.
 - Duplicates on different subvolumes of a btrfs filesystem low on space count as `low_space`.
 - Schedules keep every existing local time on the days when a clock change skips midnight or lasts half an hour.
 - An AI summary whose last provider times out reports `timeout`.

@@ -322,6 +322,9 @@ func verifyInventory(
 
 	// Mirror refreshes the daemon left pending stay for it: verify cannot copy them.
 	result, err := store.Reconcile(ctx, work.scanner, work.roots, work.matcher, true, "manual verification", "")
+
+	// The changes of the other files are recorded already: a later verification would not find them again.
+	unstable, err := integrity.SplitUnstable(err)
 	if err != nil {
 		return err
 	}
@@ -332,16 +335,21 @@ func verifyInventory(
 	}
 
 	err = json.NewEncoder(writer).Encode(struct {
-		Forgotten []string       `json:"forgotten_mounts,omitempty"`
-		Result    catalog.Result `json:"result"`
-		Stats     catalog.Stats  `json:"status"`
-	}{work.forgotten, result, stats})
+		Forgotten     []string       `json:"forgotten_mounts,omitempty"`
+		UnstablePaths []string       `json:"unstable_paths,omitempty"`
+		Result        catalog.Result `json:"result"`
+		Stats         catalog.Stats  `json:"status"`
+	}{work.forgotten, unstable, result, stats})
 	if err != nil {
 		return fault.Wrap("write verification", err)
 	}
 
 	if result.Changed > 0 {
 		return ErrChanges
+	}
+
+	if len(unstable) > 0 {
+		return fault.New("verification left out unstable files: " + strings.Join(unstable, ", "))
 	}
 
 	return nil
