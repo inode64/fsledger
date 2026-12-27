@@ -8,8 +8,9 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 )
 
-// acquire bounds preparation and provider attempts together. A nil release means
-// the shared budget is occupied; callers skip optional AI rather than wait.
+// acquire bounds preparation and provider attempts together, by the longest timeout of the selected
+// profiles and never less than the default. A nil release means the shared budget is occupied; callers
+// skip optional AI rather than wait.
 func (session *Session) acquire(ctx context.Context) (context.Context, context.CancelFunc) {
 	select {
 	case session.manager.slots <- struct{}{}:
@@ -17,7 +18,12 @@ func (session *Session) acquire(ctx context.Context) (context.Context, context.C
 		return ctx, nil
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, config.DefaultAITimeout)
+	budget := config.DefaultAITimeout
+	for _, name := range session.names {
+		budget = max(budget, session.manager.profiles[name].Timeout)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, budget)
 
 	return ctx, func() {
 		cancel()

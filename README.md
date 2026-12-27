@@ -650,7 +650,8 @@ ia_include: [/etc/ssh/sshd_config]
 
 OpenAI, Anthropic, and OpenAI-compatible endpoints are supported. Redaction rules
 are applied to paths and contents before building the diff sent to the provider.
-An AI failure allows the commit to proceed with its usual message.
+An AI failure allows the commit to proceed with its usual message. The commit waits for
+the summary up to the `timeout` of the profile: 5 seconds by default and 20 at most.
 
 Reports can enable `reports.ai` separately. In that case, only selected metadata is sent,
 without file contents, attribute values, or process commands. Both features are disabled

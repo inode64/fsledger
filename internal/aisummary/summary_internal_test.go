@@ -258,6 +258,33 @@ func TestCoolingProvidersSkipPreparation(t *testing.T) {
 	}
 }
 
+func TestTotalBudgetFollowsTheLongestTimeout(t *testing.T) {
+	t.Parallel()
+
+	const short, long = "short", "long"
+
+	slow := testProfile("https://ai.example/v1")
+	slow.Timeout = 20 * time.Second
+	manager := New(map[string]config.AIProfile{short: testProfile("https://ai.example/v1"), long: slow})
+
+	for _, fixture := range []struct {
+		names []string
+		want  time.Duration
+	}{
+		{[]string{short}, config.DefaultAITimeout},
+		{[]string{short, long}, slow.Timeout},
+	} {
+		ctx, release := testSession(t, manager, fixture.names...).acquire(t.Context())
+
+		deadline, bounded := ctx.Deadline()
+		if left := time.Until(deadline); !bounded || left > fixture.want || left < fixture.want-time.Second {
+			t.Errorf("%v: %s left, want %s", fixture.names, left, fixture.want)
+		}
+
+		release()
+	}
+}
+
 func TestConcurrentBudgetSkipsWithoutBlockingCommit(t *testing.T) {
 	t.Parallel()
 	repo, versions := stagedFixture(t)

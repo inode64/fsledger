@@ -104,7 +104,7 @@ func (manager *Manager) compileSession(names, include []string) (*Session, error
 }
 
 // Summarize is called only for a real commit, by the owning serialized worker.
-// All providers share a five-second total deadline; an occupied budget skips AI.
+// All providers share the total deadline of acquire; an occupied budget skips AI.
 func (session *Session) Summarize(
 	ctx context.Context,
 	repo *gitrepo.Repository,

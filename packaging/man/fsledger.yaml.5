@@ -696,7 +696,7 @@ endpoint and model are required. HTTPS is required except for HTTP on loopback
 IP
 addresses. Credentials are read from api_key_env. timeout defaults to 5s and
 must
-be positive and no greater than 5s. max_diff_bytes defaults to 64 KiB and
+be positive and no greater than 20s. max_diff_bytes defaults to 64 KiB and
 accepts
 1 byte through 1 MiB.
 .PP
@@ -717,8 +717,13 @@ KiB
 per old or new blob. Each commit considers at most 32 selected paths and a
 bounded
 diff; binary files, symlinks and oversized blobs are omitted from AI input.
-Five seconds total per summary and two simultaneous summaries per daemon are
-allowed, shared with report AI. Busy capacity skips generation without waiting.
+The total time of a summary is the longest timeout of its profiles, and at least
+five seconds; an earlier profile that uses all of it leaves none for the next.
+The commit, its alert and the later changes of that repository wait for the
+summary, so raise timeout only for models that need it. The maximum lets a
+commit under way finish when the daemon stops.
+Two simultaneous summaries per daemon are allowed, shared with report AI. Busy
+capacity skips generation without waiting.
 Failed providers have a one-minute cooldown within their session; later profiles
 are attempted while the total deadline permits.
 Provider failure never prevents a commit. Initial snapshots, deferred-only
@@ -799,8 +804,8 @@ sent, never source contents, attribute values or actor commands. The union of
 profile redactions masks complete names before encoding and bounding the input.
 At most 32 observations per part are sent, within the smallest selected
 max_diff_bytes and never more than 64 KiB. AI failures produce deterministic text without delaying local commits;
-the five-second deadline and two-request concurrency budget are shared with
-commit summaries. SMTP retries do not call AI again.
+the total time follows the same rule as in commit summaries, and both share the
+budget of two simultaneous requests. SMTP retries do not call AI again.
 .PP
 fsledger status reports next, since, pending, last_queued, last_delivered and
 coverage_gap under reports. Times are Unix nanoseconds; zero means unset.

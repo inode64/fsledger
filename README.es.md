@@ -669,7 +669,9 @@ ia_include: [/etc/ssh/sshd_config]
 
 Admite OpenAI, Anthropic y endpoints compatibles con OpenAI. Las reglas de ocultación
 se aplican a las rutas y al contenido antes de construir el diff que se envía al
-proveedor. Un fallo de IA deja continuar el commit con su mensaje habitual.
+proveedor. Un fallo de IA deja continuar el commit con su mensaje habitual. El commit
+espera al resumen como mucho el `timeout` del perfil: 5 segundos por defecto y 20 como
+máximo.
 
 Los informes pueden activar `reports.ai` por separado. En ese caso se envían únicamente
 metadatos seleccionados, sin contenidos de archivos, valores de atributos ni comandos

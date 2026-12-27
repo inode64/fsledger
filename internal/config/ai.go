@@ -16,9 +16,12 @@ import (
 	"github.com/inode64/fsledger/internal/redact"
 )
 
-// AI defaults also define the maximum total budget for one commit.
+// The AI defaults apply to a profile that sets no limits.
 const (
-	DefaultAITimeout   = 5 * time.Second
+	DefaultAITimeout = 5 * time.Second
+	// A commit waits for its summary, and a stopping daemon gives a commit under way 30 seconds: a longer
+	// summary would leave it no time to finish, and the change would lose its actor.
+	maxAITimeout       = 20 * time.Second
 	DefaultAIDiffBytes = 64 << 10
 	maxAIDiffBytes     = 1 << 20
 )
@@ -140,9 +143,9 @@ func (profile AIProfile) validate() error {
 		return fault.New("unsupported AI provider")
 	}
 
-	if strings.TrimSpace(profile.Model) == "" || profile.Timeout <= 0 || profile.Timeout > DefaultAITimeout ||
+	if strings.TrimSpace(profile.Model) == "" || profile.Timeout <= 0 || profile.Timeout > maxAITimeout ||
 		profile.MaxDiffBytes < 1 || profile.MaxDiffBytes > maxAIDiffBytes {
-		return fault.New("invalid AI model or limits (timeout must not exceed 5s)")
+		return fault.New("invalid AI model or limits (timeout must not exceed " + maxAITimeout.String() + ")")
 	}
 
 	err := validateAIEndpoint(profile.Endpoint)

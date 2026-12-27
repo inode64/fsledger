@@ -25,6 +25,8 @@ Changes in behavior:
   synchronization, and says when it ends. A divergence was only visible in `sync_conflict` of `fsledger status`.
 - The log also warns when fetching the Git remote begins to fail, once per streak of failures, and says when it
   recovers. That was only visible in `last_fetch_error`.
+- `timeout` of an AI profile can be up to 20 seconds, for models that take longer than the previous maximum of 5,
+  which is still the default. The commit and its alert wait for the summary.
 
 Fixes:
 

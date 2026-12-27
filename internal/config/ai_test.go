@@ -7,6 +7,36 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 )
 
+func TestAITimeoutLimits(t *testing.T) {
+	t.Parallel()
+
+	for timeout, valid := range map[string]bool{"": true, "20s": true, "21s": false, "0s": false} {
+		root := t.TempDir()
+		main := writeConfiguration(t, root, mainFile, "paths: {repositories: [repos]}")
+		writeConfiguration(t, root, "repos/one.yaml", "paths: [/one]")
+
+		profile := "provider: openai\nendpoint: https://ai.example/v1\nmodel: selected-model\n"
+		if timeout != "" {
+			profile += "timeout: " + timeout
+		}
+
+		writeConfiguration(t, root, "ai/gpt.yaml", profile)
+
+		cfg, err := config.Load(main)
+		if (err == nil) != valid {
+			t.Fatalf("timeout %q: %v", timeout, err)
+		}
+
+		if err != nil {
+			continue
+		}
+
+		if timeout == "" && cfg.AI["gpt"].Timeout != config.DefaultAITimeout {
+			t.Fatal("the default timeout changed", cfg.AI["gpt"].Timeout)
+		}
+	}
+}
+
 func TestAIProfilesAndRepositorySelection(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
