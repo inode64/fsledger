@@ -429,17 +429,7 @@ func writeSymlink(target string, parent int, name string, existing fs.FileInfo, 
 		return fault.Wrap("restore symlink time", err)
 	}
 
-	if existing == nil {
-		err = integrity.RenameNoReplace(parent, temporary, name)
-	} else {
-		err = unix.Renameat(parent, temporary, parent, name)
-	}
-
-	if err != nil {
-		return fault.Wrap("replace symlink", err)
-	}
-
-	return integrity.SyncDirectory(parent)
+	return publish(parent, temporary, name, existing)
 }
 
 // writeRegular stages the content next to its destination and durably renames it into place,
@@ -487,15 +477,22 @@ func writeRegular(reader io.Reader, header *tar.Header, parent int, name string,
 		return fault.Wrap("close temporary file", err)
 	}
 
+	return publish(parent, temporary, name, existing)
+}
+
+// publish renames a finished temporary into place durably. A destination created during the copy has not
+// passed the overwrite policy check, so it is not replaced.
+func publish(parent int, temporary, name string, existing fs.FileInfo) error {
+	var err error
+
 	if existing == nil {
-		// A destination created during the copy has not passed the overwrite policy check.
 		err = integrity.RenameNoReplace(parent, temporary, name)
 	} else {
 		err = unix.Renameat(parent, temporary, parent, name)
 	}
 
 	if err != nil {
-		return fault.Wrap("replace file", err)
+		return fault.Wrap("replace destination", err)
 	}
 
 	return integrity.SyncDirectory(parent)
