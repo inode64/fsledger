@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/inode64/fsledger/internal/catalog"
 	"github.com/inode64/fsledger/internal/config"
@@ -79,7 +79,14 @@ func effectiveConfiguration(cfg *config.Config) map[string]any {
 }
 
 func printEffective(writer io.Writer, cfg *config.Config) error {
-	return fault.Wrap("write effective configuration", yaml.NewEncoder(writer).Encode(effectiveConfiguration(cfg)))
+	document, err := yaml.Marshal(effectiveConfiguration(cfg))
+	if err != nil {
+		return fault.Wrap("encode effective configuration", err)
+	}
+
+	_, err = writer.Write(document)
+
+	return fault.Wrap("write effective configuration", err)
 }
 
 // verifyCommand runs a manual full scan with the repository lock, so the daemon must be stopped.
