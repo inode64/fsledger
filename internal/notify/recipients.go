@@ -40,7 +40,7 @@ func (sender *Sender) RefusedRecipients(ctx context.Context, notifier config.Not
 		return nil, emailDeliveryError(err)
 	}
 
-	defer func() { closeEmailSession(session, client.CloseWithSMTPClient(session)) }()
+	defer func() { warnUnclosedEmail(client.CloseWithSMTPClient(session)) }()
 
 	refused, err := refusal(from, session.Mail(from))
 	if err != nil {

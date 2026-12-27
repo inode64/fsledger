@@ -3,8 +3,6 @@ package notify
 import (
 	"context"
 	"crypto/tls"
-	"errors"
-	"io"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -59,7 +57,7 @@ func (sender *Sender) email(ctx context.Context, notifier config.Notifier, rende
 
 	// The DATA reply settles delivery before QUIT; failing an accepted message
 	// here would resend it with a new Message-ID on every retry.
-	closeEmailSession(smtpClient, client.CloseWithSMTPClient(smtpClient))
+	warnUnclosedEmail(client.CloseWithSMTPClient(smtpClient))
 
 	return emailDeliveryError(err)
 }
@@ -80,10 +78,9 @@ func addressedEmail(notifier config.Notifier) (*mail.Msg, error) {
 	return message, nil
 }
 
-// closeEmailSession takes the result of QUIT: a failed one leaves the connection open.
-func closeEmailSession(session io.Closer, quitErr error) {
-	if quitErr != nil {
-		slog.Warn("email connection close failed", "error", errors.Join(quitErr, session.Close()))
+func warnUnclosedEmail(err error) {
+	if err != nil {
+		slog.Warn("email connection close failed", "error", err)
 	}
 }
 
