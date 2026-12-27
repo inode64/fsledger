@@ -41,7 +41,7 @@ func (r *Repository) StagedText(ctx context.Context, signature string) (string, 
 }
 
 func (r *Repository) smallBlob(ctx context.Context, identifier string) (string, bool, error) {
-	if strings.Trim(identifier, "0") == "" {
+	if objectID(identifier) && strings.Trim(identifier, "0") == "" {
 		return "", true, nil
 	}
 

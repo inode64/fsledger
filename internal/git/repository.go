@@ -37,10 +37,10 @@ const queryTimeout = 30 * time.Second
 
 // Repository is called only by its owning repository worker.
 type Repository struct {
-	Path    string
-	Host    string
-	Timeout time.Duration
-	// exclusive records that Init claimed the repository, so killed commands release their locks.
+	blobs     *blobSession
+	Path      string
+	Host      string
+	Timeout   time.Duration
 	exclusive bool
 }
 

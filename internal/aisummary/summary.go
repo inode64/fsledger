@@ -199,9 +199,26 @@ func (session *Session) prepare(
 
 	prepared := &preparedPatches{patches: nil, omitted: max(0, len(paths)-maxFiles)}
 
-	for _, path := range paths[:min(len(paths), maxFiles)] {
+	err := repo.WithBlobs(func(reader *gitrepo.Repository) error {
+		return session.collectPatches(ctx, reader, paths[:min(len(paths), maxFiles)], versions, prepared)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return prepared, nil
+}
+
+func (session *Session) collectPatches(
+	ctx context.Context,
+	repo *gitrepo.Repository,
+	paths []string,
+	versions map[string]string,
+	prepared *preparedPatches,
+) error {
+	for _, path := range paths {
 		if ctx.Err() != nil {
-			return nil, fault.Wrap("prepare AI diff", ctx.Err())
+			return fault.Wrap("prepare AI diff", ctx.Err())
 		}
 
 		// Mask complete raw names before quoting, as reports do; a name that cannot be masked is omitted.
@@ -214,7 +231,7 @@ func (session *Session) prepare(
 
 		patch, masked, unchanged, err := maskedPatch(ctx, repo, name, versions[path], session.masker)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		// Identical text has no diff to summarize, so it is not an omission either.
@@ -225,7 +242,7 @@ func (session *Session) prepare(
 		prepared.patches = append(prepared.patches, preparedPatch{text: patch, masked: masked})
 	}
 
-	return prepared, nil
+	return nil
 }
 
 func (prepared *preparedPatches) bounded(limit int) *patchBuilder {
