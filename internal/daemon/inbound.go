@@ -66,11 +66,31 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 	if err != nil {
 		w.status.SyncBlocked = err.Error()
 		if errors.Is(err, inbound.ErrConflict) {
-			w.status.SyncConflict = err.Error()
+			w.setSyncConflict(err.Error())
+
+			return
 		}
 
 		w.logger.Warn("incoming synchronization postponed", "error", err)
 	}
+}
+
+// setSyncConflict records what stops synchronization until somebody resolves it, or its end with an empty
+// conflict. Each fetch finds the same conflict again, so only a change is logged.
+func (w *worker) setSyncConflict(conflict string) {
+	if conflict == w.status.SyncConflict {
+		return
+	}
+
+	w.status.SyncConflict = conflict
+
+	if conflict == "" {
+		w.logger.Info("Git synchronization conflict ended")
+
+		return
+	}
+
+	w.logger.Warn("Git synchronization stopped by a conflict", "conflict", conflict)
 }
 
 func (w *worker) fetchRemote(ctx context.Context) (string, error) {
@@ -89,7 +109,8 @@ func (w *worker) fetchRemote(ctx context.Context) (string, error) {
 
 func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) error {
 	if remote == "" {
-		w.status.SyncBlocked, w.status.SyncConflict = "", ""
+		w.status.SyncBlocked = ""
+		w.setSyncConflict("")
 		// The branch may have been deleted after an earlier successful publication.
 		w.status.LastPublishedCommit = ""
 		w.publish(ctx, now)
@@ -108,7 +129,8 @@ func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) 
 			return err
 		}
 
-		w.status.SyncBlocked, w.status.SyncConflict = "", ""
+		w.status.SyncBlocked = ""
+		w.setSyncConflict("")
 
 		return nil
 	}
@@ -124,7 +146,8 @@ func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) 
 			return err
 		}
 
-		w.status.SyncConflict, w.status.SyncBlocked = "", ""
+		w.status.SyncBlocked = ""
+		w.setSyncConflict("")
 		w.status.LastPublishedCommit = ""
 		w.publish(ctx, now)
 
@@ -138,7 +161,7 @@ func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) 
 
 	if !remoteAhead {
 		w.status.SyncBlocked = ""
-		w.status.SyncConflict = "local and remote histories have diverged; automatic merge is disabled"
+		w.setSyncConflict("local and remote histories have diverged; automatic merge is disabled")
 
 		return nil
 	}
@@ -165,7 +188,7 @@ func (w *worker) discardIncoming(ctx context.Context) error {
 
 func (w *worker) beginIncoming(ctx context.Context, base, target string) error {
 	if w.incoming != nil && w.incoming.Target == target && w.incoming.Conflict != "" {
-		w.status.SyncConflict = w.incoming.Conflict
+		w.setSyncConflict(w.incoming.Conflict)
 
 		return nil
 	}
@@ -307,7 +330,7 @@ func (w *worker) incomingPolicy() (string, error) {
 func (w *worker) resumeIncoming(ctx context.Context) error {
 	if !w.incomingActive() {
 		if w.incoming != nil {
-			w.status.SyncConflict = w.incoming.Conflict
+			w.setSyncConflict(w.incoming.Conflict)
 		}
 
 		return nil
@@ -342,7 +365,7 @@ func (w *worker) resumeIncoming(ctx context.Context) error {
 			return saveErr
 		}
 
-		w.status.SyncConflict = err.Error()
+		w.setSyncConflict(err.Error())
 		w.status.InboundPending = ""
 		w.dirty, w.contaminated = true, true
 
@@ -428,7 +451,8 @@ func (w *worker) finishIncoming(ctx context.Context) error {
 
 	w.recordCommit(ctx, w.incoming.Target)
 	w.status.InboundApplied = w.incoming.Target
-	w.status.InboundPending, w.status.SyncBlocked, w.status.SyncConflict = "", "", ""
+	w.status.InboundPending, w.status.SyncBlocked = "", ""
+	w.setSyncConflict("")
 	w.incoming = nil
 	w.dirty, w.contaminated = true, true
 	w.manager.Clear()

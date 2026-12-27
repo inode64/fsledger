@@ -545,6 +545,8 @@ without reverting applied files.
 .PP
 fsledger status exposes remote_commit, last_fetched, last_fetch_error,
 inbound_pending, inbound_applied, sync_blocked and sync_conflict.
+The log has a warning when a conflict or a divergence stops the synchronization,
+and another line when it ends.
 
 .SH DEDUPLICATION
 A dedupe repository keeps a DB catalog only to make identical regular files

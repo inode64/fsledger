@@ -21,6 +21,8 @@ Changes in behavior:
 - `fsledger mcp --client NAME` lets an MCP client read the status, the sources, the history of changes and, with the
   level `backup`, the resolved configuration. It changes nothing and serves only the clients of `mcp.yaml`.
 - `/usr/share/mcp-programs/fsledger.yml` tells other programs how to start the MCP server and read the metrics.
+- With `storage.git.bidirectional`, the log warns once when diverged histories or another conflict stop the
+  synchronization, and says when it ends. A divergence was only visible in `sync_conflict` of `fsledger status`.
 
 Fixes:
 
