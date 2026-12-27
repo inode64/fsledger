@@ -81,6 +81,44 @@ func TestVanishedDirectoryIsNotCoverageLoss(t *testing.T) {
 	}
 }
 
+// A directory whose parent became a symlink to itself is gone like any other: the parent has its own event.
+func TestDirectoryBelowLoopedParentIsNotCoverageLoss(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	parent := filepath.Join(root, "parent")
+	directory := filepath.Join(parent, "directory")
+
+	err := os.MkdirAll(directory, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector := newWatcher(t, root)
+
+	opened, err := os.Open(directory) //nolint:gosec // The test's own temporary directory.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resource.Close(opened)
+
+	err = errors.Join(os.RemoveAll(parent), os.Symlink(parent, parent))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = detector.watchDirectory(directory, int(opened.Fd()))
+	if !errors.Is(err, filepath.SkipDir) {
+		t.Fatal("directory gone with its parent reported as watch failure:", err)
+	}
+
+	detector.maintainCoverage(fsnotify.Event{Name: directory, Op: fsnotify.Create})
+
+	if detector.Dirty() {
+		t.Fatal("directory gone with its parent reported as lost coverage:", detector.LossReason())
+	}
+}
+
 // A name that no longer leads to the directory the walk opened, as after a symlink swap, keeps no watch.
 func TestMisdirectedWatchIsRemoved(t *testing.T) {
 	t.Parallel()

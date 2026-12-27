@@ -258,8 +258,8 @@ func (w *Watcher) unwatched(name string) bool {
 // dangling entry, and removing that entry panics. After lost events the directory may still be registered
 // under a name it left, or the name for a directory it replaced: both subtrees belong to directories that
 // moved and are dropped first. inotify resolves name again and follows its symlinks, so a watch that landed
-// elsewhere meanwhile is removed. A directory removed meanwhile has nothing left to watch: its parent's watch
-// reports the removal, so ENOENT is not coverage loss and must not taint attribution.
+// elsewhere meanwhile is removed. A directory gone meanwhile, or whose parent became a file or a symlink, has
+// nothing left to watch: the watch above reports it, so that is not coverage loss and must not taint attribution.
 //
 //nolint:cyclop,gocognit,gocyclo // Each check guards one registration hazard listed above; split, they lose order.
 func (w *Watcher) watchDirectory(name string, directory int) error {
@@ -298,7 +298,7 @@ func (w *Watcher) watchDirectory(name string, directory int) error {
 	}
 
 	err = w.native.Add(name)
-	if errors.Is(err, os.ErrNotExist) {
+	if integrity.Replaced(err) {
 		return fs.SkipDir
 	}
 
@@ -316,7 +316,7 @@ func (w *Watcher) watchDirectory(name string, directory int) error {
 		}
 
 		// A transient stat failure is not "this name left". Skipping it would drop the directory for good.
-		if statErr != nil && !integrity.Missing(statErr) {
+		if statErr != nil && !integrity.Replaced(statErr) {
 			return fault.Wrap("stat watched directory "+name, statErr)
 		}
 
@@ -358,7 +358,7 @@ func (w *Watcher) boundDirectory(name string, directory int) (watcher.DirectoryI
 // leave the directory unwatched without a loss to walk it again.
 func (*Watcher) holds(name string, identity watcher.DirectoryIdentity) (bool, error) {
 	current, err := watcher.IdentifyPath(name)
-	if integrity.Missing(err) {
+	if integrity.Replaced(err) {
 		return false, nil
 	}
 
@@ -628,7 +628,7 @@ func (w *Watcher) maintainCoverage(native fsnotify.Event) {
 		case errors.Is(err, unix.ENAMETOOLONG):
 			// A name too long to stat may be a directory: addTree records it as left unwatched.
 			created = true
-		case !integrity.Missing(err):
+		case !integrity.Replaced(err):
 			// ESTALE, EIO or EACCES is not "the name is gone". Without a loss the directory stays unwatched.
 			w.reportCoverageError(err)
 		}
