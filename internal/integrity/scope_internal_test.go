@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/inode64/fsledger/internal/exclude"
+	"github.com/inode64/fsledger/internal/fault"
 )
 
 func TestScopedScanGuardsConfiguredRootsOnly(t *testing.T) {
@@ -55,15 +56,45 @@ func TestScopedScanGuardsConfiguredRootsOnly(t *testing.T) {
 	}
 }
 
-func TestScopedScanRejectsEscapesAndSymlinkParents(t *testing.T) {
+// A requested directory whose parent was replaced since its event is gone, as Observe reports it: a symlink
+// there is not followed. A configured root lost that way still stops the scan.
+func TestScopedScanSkipsDirectoryBelowReplacedParent(t *testing.T) {
+	t.Parallel()
+
+	for kind, replace := range parentReplacements() {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+
+			_, parent := replacedParent(t, replace)
+			root, child := filepath.Dir(parent), filepath.Join(parent, "directory")
+
+			matcher, err := exclude.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			scanner := NewScanner(1, 2)
+			visit := func(record Record) error { return fault.New("visited " + string(record.Path)) }
+
+			err = scanner.ScanPaths(
+				t.Context(), []string{root}, []string{child}, matcher, "sha256", false, true, visit, nil,
+			)
+			if err != nil {
+				t.Fatal("directory gone with its parent failed the scan:", err)
+			}
+
+			err = scanner.ScanPaths(t.Context(), []string{child}, nil, matcher, "sha256", false, true, visit, nil)
+			if !errors.Is(err, ErrUnavailable) {
+				t.Fatal("configured root below a replaced parent accepted:", err)
+			}
+		})
+	}
+}
+
+func TestScopedScanRejectsEscapes(t *testing.T) {
 	t.Parallel()
 
 	root, outside := t.TempDir(), t.TempDir()
-
-	err := os.Symlink(outside, filepath.Join(root, "link"))
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	matcher, err := exclude.New()
 	if err != nil {
@@ -72,7 +103,7 @@ func TestScopedScanRejectsEscapesAndSymlinkParents(t *testing.T) {
 
 	scanner := NewScanner(1, 2)
 
-	for _, path := range []string{outside, root + "other", root + "/../escape", filepath.Join(root, "link", "child")} {
+	for _, path := range []string{outside, root + "other", root + "/../escape"} {
 		visited := false
 
 		err = scanner.ScanPaths(

@@ -173,7 +173,7 @@ func consume(results <-chan observation, visit func(Record) error, cancel contex
 }
 
 // consumeObservation skips a path gone since the walk queued it, including below a parent replaced by a
-// file or a symlink: the walk itself rejects a requested path under such a parent.
+// file or a symlink.
 func consumeObservation(result observation, visit func(Record) error) (bool, error) {
 	if Missing(result.err) {
 		return false, nil
@@ -244,11 +244,11 @@ func (walk scanWalk) queue(ctx context.Context, path string) error {
 
 // walk checks entries by name only: walkPaths checked the root's ancestors and no excluded directory is entered.
 // Directories are queued before they are opened unless the walk leaves them out; a path that turns out
-// not to be a directory is then queued as an ordinary entry. A listed directory whose parent became a file
-// or a symlink since is gone with it, while a requested path below such a parent is rejected.
+// not to be a directory is then queued as an ordinary entry. A path whose parent became a file or a symlink
+// is gone with it; ScanPaths rejects a configured root lost that way.
 //
 //nolint:gocognit // Opening, listing and descending share the error handling of one directory.
-func (scanner *Scanner) walk(ctx context.Context, path string, listed bool, walk scanWalk) error {
+func (scanner *Scanner) walk(ctx context.Context, path string, walk scanWalk) error {
 	if walk.matcher.MatchEntry(path) {
 		return nil
 	}
@@ -261,7 +261,7 @@ func (scanner *Scanner) walk(ctx context.Context, path string, listed bool, walk
 	}
 
 	parent, name, err := OpenParent(path)
-	if errors.Is(err, os.ErrNotExist) || (listed && Missing(err)) {
+	if Missing(err) {
 		return nil
 	}
 
@@ -299,7 +299,7 @@ func (scanner *Scanner) walk(ctx context.Context, path string, listed bool, walk
 			break
 		}
 
-		err = scanner.walk(ctx, child, true, walk)
+		err = scanner.walk(ctx, child, walk)
 	}
 
 	return err
@@ -361,7 +361,7 @@ func (scanner *Scanner) walkPaths(ctx context.Context, paths []string, walk scan
 			continue
 		}
 
-		err := scanner.walk(ctx, root, false, walk)
+		err := scanner.walk(ctx, root, walk)
 		if err != nil {
 			return err
 		}

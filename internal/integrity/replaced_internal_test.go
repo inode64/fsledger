@@ -148,14 +148,18 @@ func consumeQueued(ctx context.Context, scanner *Scanner, parent string, jobs <-
 	return cancelled, err
 }
 
-func TestScanSkipsEntriesBelowParentReplacedAfterListing(t *testing.T) {
-	t.Parallel()
-
-	replacements := map[string]func(string) error{
+// parentReplacements put another kind of entry in the place of a directory renamed with the suffix .old.
+func parentReplacements() map[string]func(string) error {
+	return map[string]func(string) error{
 		"file":    func(path string) error { return os.WriteFile(path, []byte("file"), 0o600) },
 		"symlink": func(path string) error { return os.Symlink(path+".old", path) },
 	}
-	for kind, replace := range replacements {
+}
+
+func TestScanSkipsEntriesBelowParentReplacedAfterListing(t *testing.T) {
+	t.Parallel()
+
+	for kind, replace := range parentReplacements() {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 
@@ -180,14 +184,6 @@ func TestScanSkipsEntriesBelowParentReplacedAfterListing(t *testing.T) {
 			if err != nil || cancelled {
 				t.Fatal("entries below a replaced parent were not gone", err, cancelled)
 			}
-
-			// A requested path below a parent that is no longer a directory remains an error.
-			walk.jobs = make(chan string, 1)
-
-			err = scanner.walk(t.Context(), filepath.Join(parent, "directory"), false, walk)
-			if !errors.Is(err, unix.ENOTDIR) {
-				t.Fatal("requested path below a replaced parent accepted", err)
-			}
 		})
 	}
 }
@@ -197,7 +193,7 @@ func walkListed(ctx context.Context, scanner *Scanner, directory *os.File, path 
 	subdirectories, err := listChildren(ctx, directory, path, walk)
 	for _, child := range subdirectories {
 		if err == nil {
-			err = scanner.walk(ctx, child, true, walk)
+			err = scanner.walk(ctx, child, walk)
 		}
 	}
 
