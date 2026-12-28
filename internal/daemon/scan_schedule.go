@@ -261,5 +261,12 @@ func (w *worker) deferScheduledFailure() {
 // Keep the configuration dependency local to scheduling rather than duplicating
 // the scanner's policy or catalogue logic.
 func fullScanDue(hash config.Hash, last int64, now time.Time) bool {
-	return last == 0 || (hash.FullScanSchedule == "" && now.Sub(time.Unix(0, last)) >= hash.FullScanInterval)
+	if last == 0 || hash.FullScanSchedule != "" {
+		return last == 0
+	}
+
+	// Only a clock that was ahead dates a scan in the future: until then there would be no other.
+	elapsed := now.Sub(time.Unix(0, last))
+
+	return elapsed < 0 || elapsed >= hash.FullScanInterval
 }

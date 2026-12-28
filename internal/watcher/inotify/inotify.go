@@ -517,7 +517,10 @@ const rewalkInterval = 30 * time.Second
 // restoreLoop walks off the reader, which keeps draining events meanwhile: a walk blocking it during the
 // burst that caused the loss would overflow the queues again.
 func (w *Watcher) restoreLoop(ctx context.Context) {
-	var last time.Time
+	// One that keeps failing is repeated for good, so a long walk rests for this many times what it took.
+	const rest = 20
+
+	var next time.Time
 
 	ticker := time.NewTicker(rewalkInterval)
 	defer ticker.Stop()
@@ -533,7 +536,7 @@ func (w *Watcher) restoreLoop(ctx context.Context) {
 		case <-w.rewalk:
 		}
 
-		wait := time.NewTimer(time.Until(last.Add(rewalkInterval)))
+		wait := time.NewTimer(time.Until(next))
 
 		select {
 		case <-ctx.Done():
@@ -543,14 +546,17 @@ func (w *Watcher) restoreLoop(ctx context.Context) {
 		case <-wait.C:
 		}
 
+		began := time.Now()
+
 		w.restoreCoverage(ctx)
 
-		last = time.Now()
+		next = time.Now().Add(max(rewalkInterval, rest*time.Since(began)))
 	}
 }
 
 // restoreCoverage watches directories created during a loss, and the parent of the root again, which may be
-// another one by now. A failed walk, one stopped by Close, or a loss consumed meanwhile, keeps coverage lost.
+// another one by now. A failed walk, one stopped by Close, or a loss consumed meanwhile, keeps coverage lost. The
+// failed one is repeated: nothing reports that its cause ended.
 func (w *Watcher) restoreCoverage(ctx context.Context) {
 	epoch := w.lossEpoch.Load()
 
@@ -591,7 +597,13 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 		w.noteDeep(w.path, deep, marks)
 	}
 
-	if err == nil && w.lossEpoch.Load() == epoch {
+	if err != nil {
+		w.loseCoverage()
+
+		return
+	}
+
+	if w.lossEpoch.Load() == epoch {
 		w.coverageLost.Store(false)
 
 		// A loss consumed between the check and the store keeps coverage lost.
@@ -613,13 +625,7 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 func (w *Watcher) restoreParent() error {
 	w.unreported = w.unreported || !slices.Contains(w.native.WatchList(), filepath.Dir(w.path))
 
-	err := w.watchParent()
-	if integrity.Replaced(err) {
-		// No watch reports that directory's return, so the walk is repeated until it is there.
-		w.loseCoverage()
-	}
-
-	return err
+	return w.watchParent()
 }
 
 // forgetUnwatched drops from the bookkeeping the directories deleted during a loss, whose watches went with

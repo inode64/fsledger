@@ -47,6 +47,8 @@ Fixes:
   fanotify coverage (`cannot allocate memory`).
 - inotify watches a source again after a file took the place of a directory above it for a while. The repository
   stayed on scheduled scans until the daemon was restarted.
+- inotify watches a source again when the walk that follows a loss of events fails, for example with an input/output
+  error. That walk was not repeated, and the repository stayed on scheduled scans.
 - What changes in a directory created while inotify loses events is recorded as soon as the directory is watched, not at
   the next scheduled scan.
 - AI summaries work with the models that reason before answering, such as Claude Opus 5 and later. Their answer was
@@ -118,6 +120,7 @@ Fixes:
 - Git commits mention accumulated changes only when `commit.defer` had held some back. With `commit.defer` or AI
   summaries, every reconciliation claimed them, and the first commit lost its `Initial snapshot` title.
 - Reports and scans scheduled while the clock was ahead no longer wait for that date once it is corrected.
+- An error announced before a restart gets its `recovery` notice after it, and is not announced again while it lasts.
 - Alerts queued while the clock was more than a day ahead are sent once it is corrected, not on that date.
 - An AI summary whose last provider times out reports `timeout`.
 - A file with too many matches of a redaction rule is left out of the AI summary. It left the whole commit without one,

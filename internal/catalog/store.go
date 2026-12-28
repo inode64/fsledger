@@ -147,7 +147,9 @@ type Stats struct {
 type diskState struct {
 	// Mounts are the mount points recorded for the sources; see RememberMounts. One that is not valid UTF-8 is
 	// quoted, because JSON would replace its bytes; no other starts with a quote.
-	Mounts                 []string    `json:"mounts,omitempty"`
+	Mounts []string `json:"mounts,omitempty"`
+	// Announced are the reasons of the error notices that no recovery has answered yet; see Announce.
+	Announced              [][]byte    `json:"announced,omitempty"`
 	Reports                reportState `json:"reports"`
 	Stats                  Stats       `json:"stats"`
 	Generation             uint64      `json:"generation"`

@@ -312,3 +312,51 @@ func TestSkippedSourcesLeaveRoomForLaterErrors(t *testing.T) {
 		t.Fatal("wrong recovery:", reason)
 	}
 }
+
+// The usual way to end an error is a restart: the notice sent before it still has to be answered, and not repeated.
+func TestAnnouncedErrorOutlivesARestart(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	runner.catalog.Notifications.Use = []string{opsNotifier}
+	runner.catalog.Notifications.BatchWindow = 0
+
+	const reason = "reconciliation failed: read /srv/\xff: input/output error"
+
+	restart := func() {
+		t.Helper()
+
+		runner = newWorker(runner.cfg, runner.name, runner.logger, runner.scanner, runner.catalog, nil,
+			runner.repo, runner.mirror, runner.matcher, runner.published, runner.probePIDFD)
+		runner.recoveryQuiet = 0
+	}
+
+	runner.warn(reason)
+	runner.announceError(t.Context())
+	_ = announced(t, runner, config.NotificationError)
+
+	restart()
+	runner.warn(reason)
+	runner.announceError(t.Context())
+
+	deliveries, err := runner.catalog.Due(t.Context())
+	if err != nil || len(deliveries) != 0 {
+		t.Fatalf("a restart announced the same error again: %+v, %v", deliveries, err)
+	}
+
+	restart()
+
+	err = runner.announceRecovery(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := announced(t, runner, config.NotificationRecovery).Reason; got != reason {
+		t.Fatalf("the recovery names %q", got)
+	}
+
+	restart()
+
+	if runner.announcedError || len(runner.errorReasons) != 0 {
+		t.Fatal("a recovered error is still announced:", runner.errorReasons)
+	}
+}

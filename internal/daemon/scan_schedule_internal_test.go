@@ -113,6 +113,11 @@ func TestHashCronDoesNotRehashAtEveryOrdinaryScan(t *testing.T) {
 	if !fullScanDue(policy, now.Add(-2*time.Hour).UnixNano(), now) {
 		t.Fatal("interval hash policy stopped checking age")
 	}
+
+	// Recorded while the clock was ahead. Restarts begin the interval again, and could put the scan off for good.
+	if !fullScanDue(policy, now.Add(48*time.Hour).UnixNano(), now) {
+		t.Fatal("full hashing waits for the date of a clock that was ahead")
+	}
 }
 
 func TestPollingRunsExistingWholeRepositoryScanner(t *testing.T) {

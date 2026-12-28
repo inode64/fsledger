@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/inode64/fsledger/internal/config"
@@ -365,7 +364,7 @@ func (w *worker) settleRecovery(ctx context.Context, now time.Time) error {
 
 	recovered := w.recoverableReasons()
 	if len(recovered) > 0 {
-		err := w.catalog.Announce(ctx, config.NotificationRecovery, strings.Join(recovered, "; "))
+		err := w.catalog.Announce(ctx, config.NotificationRecovery, recovered...)
 		if err != nil {
 			return err
 		}

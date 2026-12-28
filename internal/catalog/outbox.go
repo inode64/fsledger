@@ -6,11 +6,14 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/cockroachdb/pebble/v2"
 
+	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
 )
 
@@ -317,9 +320,10 @@ func (store *Store) debounced(delivery Delivery, now time.Time) (time.Time, bool
 	return window.due, true
 }
 
-// Announce queues an operational event in a durable transaction. The reason names the warnings behind an
-// error, or what a recovery recovered from; without it the message carries no evidence at all.
-func (store *Store) Announce(ctx context.Context, event, reason string) error {
+// Announce queues an operational event in a durable transaction. The reasons name the warnings behind an
+// error, or what a recovery recovered from; without them the message carries no evidence at all. Those of an error
+// are kept until its recovery, even when neither is subscribed to: the owner asks for them after a restart.
+func (store *Store) Announce(ctx context.Context, event string, reasons ...string) error {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
@@ -328,18 +332,42 @@ func (store *Store) Announce(ctx context.Context, event, reason string) error {
 		return fault.Wrap("announce", err)
 	}
 
-	if !store.notifies(event) {
-		return nil
-	}
-
 	return store.commitBatch(func(transaction *transaction) error {
-		message := store.notificationMessage(event, changeID(), reason, nil)
+		state := &transaction.state
+		state.Announced = slices.DeleteFunc(slices.Clone(state.Announced), func(announced []byte) bool {
+			return slices.Contains(reasons, string(announced))
+		})
+
+		if event == config.NotificationError {
+			for _, reason := range reasons {
+				state.Announced = append(state.Announced, []byte(reason))
+			}
+		}
+
+		if !store.notifies(event) {
+			return nil
+		}
+
+		message := store.notificationMessage(event, changeID(), strings.Join(reasons, "; "), nil)
 		for _, route := range store.notificationRoutes() {
 			transaction.enqueueTo(message, route)
 		}
 
 		return nil
 	})
+}
+
+// AnnouncedErrors returns the reasons of the error notices that no recovery has answered yet.
+func (store *Store) AnnouncedErrors() []string {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+
+	reasons := make([]string, 0, len(store.state.Announced))
+	for _, reason := range store.state.Announced {
+		reasons = append(reasons, string(reason))
+	}
+
+	return reasons
 }
 
 // Due selects up to 1024 due messages, fewer when they are large, then completes any partly delivered digest

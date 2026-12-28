@@ -378,6 +378,10 @@ func newWorker(
 	// Before anything pins a root, as after a restart.
 	runner.restoreMounts()
 
+	// The error notice sent before a restart is still to be answered, and not to be repeated.
+	runner.errorReasons = store.AnnouncedErrors()
+	runner.announcedError = len(runner.errorReasons) > 0
+
 	return runner
 }
 

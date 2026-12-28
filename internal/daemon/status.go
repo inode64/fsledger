@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/inode64/fsledger/internal/config"
@@ -211,7 +210,7 @@ func (w *worker) announceError(ctx context.Context) {
 		return
 	}
 
-	err := w.catalog.Announce(ctx, config.NotificationError, strings.Join(w.errorReasons, "; "))
+	err := w.catalog.Announce(ctx, config.NotificationError, w.errorReasons...)
 	if err != nil {
 		w.logger.Warn("cannot queue repository error", "error", err)
 

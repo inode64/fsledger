@@ -354,6 +354,37 @@ func TestRestoreWalkStopsWithItsContext(t *testing.T) {
 	}
 }
 
+// Without another loss nothing asked for a walk again after one that failed, and the source stayed on scheduled scans.
+func TestFailedWalkIsRepeated(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every directory")
+	}
+
+	root := t.TempDir()
+	unreadable := filepath.Join(root, "unreadable")
+
+	err := os.Mkdir(unreadable, 0o000)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector := newWatcher(t, root)
+	detector.coverageLost.Store(true)
+	detector.restoreCoverage(t.Context())
+
+	if !detector.coverageLost.Load() {
+		t.Fatal("a failed walk restored coverage")
+	}
+
+	select {
+	case <-detector.rewalk:
+	default:
+		t.Fatal("a failed walk was the last one")
+	}
+}
+
 // fsnotify reports a watch it fails to remove after a move while holding the lock its Add and Remove take: the
 // error must be read while the reader waits for that lock, or neither ever proceeds.
 func TestErrorsDrainWhileTheReaderWaits(t *testing.T) {
