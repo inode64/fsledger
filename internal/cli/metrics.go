@@ -148,7 +148,7 @@ func statusMetrics() []metric {
 		gauge("fsledger_warnings", "Warnings that fsledger status shows.",
 			counted(func(state *daemon.Status) int { return len(state.Warnings) })),
 		gauge("fsledger_last_reconciliation_timestamp_seconds",
-			"End of the last complete reconciliation of the running daemon.",
+			"End of the last reconciliation of the running daemon.",
 			dated(func(state *daemon.Status) time.Time { return state.LastReconciliation })),
 		gauge("fsledger_last_full_scan_timestamp_seconds", "End of the last complete scan that hashed every file.",
 			func(state *daemon.Status) (float64, bool) {
