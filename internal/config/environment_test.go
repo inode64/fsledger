@@ -63,6 +63,7 @@ func TestPublishingConfigurationValidation(t *testing.T) {
 		"branch: '../other'", "branch: 'a:other'", "branch: '-force'", "branch: 'HEAD'",
 		"branch: 'a.lock'", "branch: 'a//b'", "branch: '.hidden'", "push_timeout: 0s", "push_interval: 0s",
 		"remote: 'ext::helper'", "remote: 'https://user:password@git.example/repo'",
+		"remote: 'ssh://:22/repo'", "remote: 'https://:443/repo'",
 	} {
 		_, err := config.Parse(strings.NewReader("storage: {git: {" + value + "}}"))
 		if err == nil {

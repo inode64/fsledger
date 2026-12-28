@@ -1,4 +1,4 @@
-.TH FSLEDGER.YAML 5 "2026-12-24" "fsledger" "File Formats"
+.TH FSLEDGER.YAML 5 "2026-12-28" "fsledger" "File Formats"
 .SH NAME
 fsledger.yaml \- fsledger configuration
 .SH DESCRIPTION
@@ -21,15 +21,16 @@ Positive Go duration limiting each bulk Git command, including hooks and
 foreground automatic maintenance. Default: 10m. May be overridden per
 repository.
 rev-parse queries retain a 30-second limit, and the archive that restore reads
-has none, since writing the files sets its pace. Timeout cancels the Git process
-group;
+has none, since writing the files sets its pace. One process reads all the blobs
+of an AI summary or of a phase of an incoming synchronization, so the limit
+applies to each blob. Timeout cancels the Git process group;
 the direct process is also killed. Hooks that deliberately detach into another
 session are outside that group. Waiting for inherited pipes is bounded by a
 one-second WaitDelay; this does not guarantee termination of detached
 descendants.
-Git lock files left by a cancelled command are removed then, and whenever the
-daemon, verify or outbox clear opens the repository; no other Git process may
-write to the mirror.
+Git lock files and unfinished objects left by a cancelled command, or by one
+that something else killed, are removed then, and whenever the daemon or verify
+opens the repository; no other Git process may write to the mirror.
 Partial failures require unknown-actor reconciliation before further commits.
 .TP
 .B runtime
@@ -104,9 +105,11 @@ requires 1-31 letters, digits, dots, underscores or hyphens.
 Quiet interval before committing a group, default 2s; must be positive.
 .TP
 .B commit.max_delay
-Maximum group delay, default 30s; must be at least debounce. A scheduled
-reconciliation or full scan waits for pending groups to commit on their own,
-at most max_delay; event loss, flush and retries still commit them at once.
+Maximum group delay, default 30s; must be at least debounce. Scheduled
+reconciliations and full scans, retries of unstable paths and scans requested by
+a watcher wait for pending groups to commit on their own, at most max_delay.
+A flush commits them at once. After an event loss or a failure, the
+reconciliation that follows records their paths without actors.
 .TP
 .B commit.grouping.by_process
 Group by observed PID and verified start time, default true.
@@ -322,13 +325,17 @@ once the original notifier is restored.
 .B notifier files
 Email: type: email, dsn: smtp://user:password@host:587?tls=starttls or
 smtps://user:password@host:465, from and to (list). TLS is mandatory.
+Credentials are optional and need a server that offers PLAIN authentication.
 The optional DSN parameter tls_server_name sets the verified certificate name
 when connecting through an IP address or a VPN alias. Certificate validation
-remains enabled. Delivery errors distinguish missing STARTTLS, certificate
-verification failures, hostname mismatches, a rejected recipient, which stops
-the message for all of them, and timeouts without exposing
+remains enabled. Delivery errors distinguish missing STARTTLS or PLAIN,
+certificate verification failures, hostname mismatches, a rejected recipient,
+which stops the message for all of them, and timeouts. Any other refusal is reported with
+the code of the answer, such as 535 for wrong credentials. No error contains
 credentials or raw server responses. Configure TLS on the SMTP relay; a server
 without STARTTLS is rejected and its notifications remain queued for retry.
+Once connected, the server has two minutes to accept a message, which it may
+scan first.
 Every email body, from any template or report, ends with a signature after a
 "-- " delimiter line: "FSledger | " and the build version, the project slogan
 and the project URL. Slack messages carry no signature.
@@ -349,6 +356,7 @@ quote mount points, source globs or path errors. The time
 function formats Unix nanoseconds as UTC in RFC 3339; localtime formats them as
 YYYY-MM-DD HH:MM:SS ZONE in the server time zone, which the default templates
 and reports use; duration renders a time span in days, hours or minutes.
+A line break that a path or a reason brings into the subject is escaped too.
 Subject and body share a 16 MiB output limit. Email uses each field directly;
 Slack sends the subject followed by the body and splits long output into parts
 of at most 12,000 characters, which end at a line boundary unless a line is
@@ -458,8 +466,9 @@ Git stores final contents and the executable bit, not full filesystem metadata
 or every intermediate write. Source symlinks are preserved without following
 them. Secrets may persist in Git history even after later exclusion.
 Names Git refuses even on Linux, such as git~1, .git. or a symlink named
-\&.gitmodules, and paths of 4096 bytes or more stay in the catalog but are not
-copied to the mirror.
+\&.gitmodules, names too long for the mirror's filesystem, usually over 255
+bytes, and paths of 4096 bytes or more stay in the catalog but are not copied to
+the mirror.
 .SH SEE ALSO
 .BR fsledger (1),
 .BR fsledgerd (8)
@@ -540,7 +549,8 @@ conflicted
 operation is not retried against the same target commit: review sources and
 publish
 a new resolution. The conflicted operation is discarded once the branch equals
-the local history or falls behind it. Disabling bidirectional and restarting
+the local history, falls behind it, diverges from it or is deleted; a divergence
+is then the reported conflict. Disabling bidirectional and restarting
 cancels a pending
 import
 without reverting applied files.
@@ -549,7 +559,8 @@ fsledger status exposes remote_commit, last_fetched, last_fetch_error,
 inbound_pending, inbound_applied, sync_blocked and sync_conflict.
 The log has a warning when a conflict or a divergence stops the synchronization,
 or when fetches begin to fail, and another line when that ends. Later failures of
-the same streak are only in last_fetch_error.
+the same streak are only in last_fetch_error. What postpones an import is logged
+once for each reason and stays in sync_blocked.
 
 .SH DEDUPLICATION
 A dedupe repository keeps a DB catalog only to make identical regular files
@@ -712,7 +723,8 @@ Both lists must be nonempty to enable summaries; an empty selection leaves them
 disabled. There is no global inheritance. Multiple profiles
 are ordered alternatives. Their redaction rules are combined and applied to
 complete path names and old and new blobs before creating a partial diff; a
-name they cannot mask is omitted. Git bytes are unchanged.
+file whose name or text they cannot mask is omitted, as with more than 1024
+matches of one rule. Git bytes are unchanged.
 .PP
 Only regular UTF-8 text blobs without NUL bytes are eligible, with at most 64
 KiB

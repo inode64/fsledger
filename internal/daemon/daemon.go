@@ -51,7 +51,9 @@ const (
 
 type worker struct {
 	// scheduledSince is when a scheduled reconciliation began waiting for pending groups; zero otherwise.
-	scheduledSince   time.Time
+	scheduledSince time.Time
+	// flushRequested is the time of the flush request that forceCommit serves; see completeFlushRequest.
+	flushRequested   time.Time
 	gitStatusNext    time.Time
 	retryAt          time.Time
 	publishNext      time.Time
@@ -86,6 +88,8 @@ type worker struct {
 	advisories       []string
 	roots            []string
 	dedupeMemo       dedupe.Memo
+	// rootAdvisories are the advisories that name a watched root; see startWatchers.
+	rootAdvisories []string
 	// mounts are the recorded mount points holding or inside the roots; see recordMounts.
 	mounts []string
 	// watchedMounts is the mount table the watchers started with; see rebindMounted.
@@ -401,6 +405,13 @@ func (w *worker) run(ctx context.Context, initial bool) error {
 	if !w.cfg.Watch.Reconcile.OnStart && !w.incomingActive() {
 		w.status.Scan.Result = "waiting"
 		w.saveStatus(ctx)
+
+		return w.loop(ctx)
+	}
+
+	// As in the loop, a stop requested while the watchers started begins no new work: the next start does it.
+	if ctx.Err() != nil {
+		w.interrupted = true
 
 		return w.loop(ctx)
 	}

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // UnstablePathsError identifies observations deferred after bounded stability retries.
@@ -17,13 +19,13 @@ func (paths UnstablePathsError) Error() string {
 func (UnstablePathsError) Unwrap() error { return ErrUnstable }
 
 // RetryUnstable repeats attempt a bounded number of times while path keeps changing under it, then reports the
-// path as unstable instead of waiting for it.
+// path as unstable instead of waiting for it. An interrupted system call, see Statx, counts as a change.
 func RetryUnstable(path string, attempt func() error) error {
 	const attempts = 3
 
 	for range attempts {
 		err := attempt()
-		if !errors.Is(err, ErrUnstable) {
+		if !errors.Is(err, ErrUnstable) && !errors.Is(err, unix.EINTR) {
 			return err
 		}
 	}

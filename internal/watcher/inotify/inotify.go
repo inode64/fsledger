@@ -66,6 +66,8 @@ type Watcher struct {
 	deepDirectories atomic.Bool
 	// parentReplaced, which only the walks after a loss use, reports that one of them had to watch another parent.
 	parentReplaced bool
+	// parent is the watched directory that holds the root; after Start only restoreLoop uses it.
+	parent watcher.DirectoryIdentity
 }
 
 // New allocates an inotify instance; Start installs coverage.
@@ -193,9 +195,52 @@ func (w *Watcher) loseCoverage() {
 	}
 }
 
-// watchParent follows the directory holding the root, the only one that reports the root created or removed.
+// watchParent follows the directory holding the root, the only one that reports the root created or removed. It is
+// identified first: checkParent then notices one replaced before its watch.
 func (w *Watcher) watchParent() error {
-	return fault.Wrap("watch root parent", w.native.Add(filepath.Dir(w.path)))
+	parent := filepath.Dir(w.path)
+
+	identity, err := watcher.IdentifyPath(parent)
+	if err == nil {
+		err = w.native.Add(parent)
+	}
+
+	w.parent = identity
+
+	return fault.Wrap("watch root parent", err)
+}
+
+// checkParent looks for another directory, or none, where the one holding the root was. The parent reports its own
+// move, but nothing reports the move of a directory above it, which takes every watch along.
+func (w *Watcher) checkParent() {
+	// A walk is pending already, and it watches whatever parent it finds.
+	if w.coverageLost.Load() {
+		return
+	}
+
+	parent := filepath.Dir(w.path)
+
+	held, err := w.holds(parent, w.parent)
+	if held || err != nil {
+		return
+	}
+
+	// restoreParent knows another parent by its missing watch: fsnotify only drops that of a parent that moved.
+	err = w.native.Remove(parent)
+	if !staleWatch(err) {
+		w.reportCoverageError(err)
+	}
+
+	w.replaceParent()
+}
+
+// replaceParent asks for the watches of the directory now at the parent's path, which nothing reports: the current
+// ones follow the directory that held the root.
+func (w *Watcher) replaceParent() {
+	w.loseCoverage()
+	w.queue.Send(event.Raw{
+		Path: w.path, Backend: w.Name(), Time: time.Now(), Operation: event.Create, Reason: ParentReason,
+	})
 }
 
 // watchTree follows the mount table before reading it and walking the root: a mount meanwhile is still reported.
@@ -465,7 +510,7 @@ func (w *Watcher) readErrors() {
 	}
 }
 
-// rewalkInterval spaces the walks that follow losses, which usually come in bursts.
+// rewalkInterval spaces the walks that follow losses, which usually come in bursts, and the checks of the parent.
 const rewalkInterval = 30 * time.Second
 
 // restoreLoop walks off the reader, which keeps draining events meanwhile: a walk blocking it during the
@@ -473,10 +518,17 @@ const rewalkInterval = 30 * time.Second
 func (w *Watcher) restoreLoop(ctx context.Context) {
 	var last time.Time
 
+	ticker := time.NewTicker(rewalkInterval)
+	defer ticker.Stop()
+
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-ticker.C:
+			w.checkParent()
+
+			continue
 		case <-w.rewalk:
 		}
 
@@ -591,12 +643,8 @@ func (w *Watcher) handle(native fsnotify.Event) {
 	// fsnotify appends names to the watch path after a slash: the "/" watch over a root such as /etc reports "//etc".
 	native.Name = filepath.Clean(native.Name)
 
-	// The watches follow the directory that held the root, not the one now at its path, which nothing reports.
 	if native.Name == filepath.Dir(w.path) && (native.Has(fsnotify.Remove) || native.Has(fsnotify.Rename)) {
-		w.loseCoverage()
-		w.queue.Send(event.Raw{
-			Path: w.path, Backend: w.Name(), Time: time.Now(), Operation: event.Create, Reason: ParentReason,
-		})
+		w.replaceParent()
 
 		return
 	}

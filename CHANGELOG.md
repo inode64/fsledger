@@ -32,37 +32,90 @@ Changes in behavior:
 
 Fixes:
 
-- Replacing the directory that holds a source, or mounting again the filesystem that holds it, no longer leaves the
-  new source unwatched. A directory that takes long to return is looked for every 30 seconds.
+- Replacing the directory that holds a source, or one further above it, or mounting again the filesystem that holds it,
+  no longer leaves the new source unwatched. A directory that takes long to return is looked for every 30 seconds.
 - A directory moved and deleted at once is no longer reported as lost inotify coverage (`invalid argument`).
 - A file or directory whose parent becomes a file or a symbolic link before it is read no longer raises an error
   alert (`open source parent: … not a directory`, `too many levels of symbolic links`) and a complete reconciliation
-  without actors. Neither does it count as lost inotify coverage.
+  without actors. Neither does it count as lost inotify or fanotify coverage.
+- A directory moved out of another one that is deleted at once, as many updates do, is no longer reported as lost
+  fanotify coverage, and the change keeps its user and process.
+- Audit identifies the writer of a change also when its rules exclude the process title, when SELinux, AppArmor or IMA
+  add a record to the event, when the file was opened with `openat2` and when the directory of a deleted file has been
+  replaced.
+- On ext4, a directory whose inode number is being given to a new file is no longer reported, at times, as lost
+  fanotify coverage (`cannot allocate memory`).
 - inotify watches a source again after a file took the place of a directory above it for a while. The repository
   stayed on scheduled scans until the daemon was restarted.
 - AI summaries work with the models that reason before answering, such as Claude Opus 5 and later. Their answer was
   discarded and the commit kept its usual message.
 - Events still queued when a scheduled reconciliation or an incoming change begins keep their user and process.
+- Removing a nested directory tree no longer commits every pending change at once, before `commit.debounce`, nor starts
+  one complete reconciliation after another while the removal lasts.
 - A path written by several processes stays without an actor even if other events follow, and no longer prevents
   Audit from identifying the writer of unrelated paths.
 - The Git mirror keeps its copy of a file that disappears for a moment while it is being copied.
+- Copying a source to the Git mirror no longer advances its access time.
+- A directory whose name is not valid UTF-8 no longer stops the commits of its repository, nor does a source that Git
+  refuses for its own name, such as `git~1`, or a name too long for the filesystem of the mirror. The last two are left
+  out of the mirror.
+- A file named `.git` followed by U+FFFE or U+FFFF is left out of the mirror, like the other aliases of `.git`. A remote
+  that checks the objects refused every push.
+- A filesystem hidden by a later mount no longer counts as mounted: its files were recorded as deleted.
+- A FUSE filesystem that answers an interrupted request with `EINTR` no longer makes the scan fail.
+- The error of a file or directory that cannot be read says which one it is.
 - An exclusion whose alternatives are absolute, such as `{/srv/a,/srv/b}/cache`, takes effect. It was accepted but never
   matched, so review what such a pattern was meant to keep out of the Git history.
 - One unreadable directory below a source pattern no longer drops the sources that the pattern matches elsewhere.
-- Queued alerts keep names that are not valid UTF-8: `Paths`, in templates, replaced their invalid bytes.
+- Queued alerts keep names that are not valid UTF-8: `Paths`, in templates, and the reasons of errors and recoveries
+  replaced their invalid bytes.
 - An incoming synchronization interrupted by a reboot is resumed instead of being reported as a conflict.
+- Disabling `storage.git.bidirectional` ends a conflict of the synchronization. `sync_conflict` kept it for good, and
+  the log warned about it at every start.
+- After the local version of a conflicting incoming change is committed, `sync_conflict` and the log no longer alternate
+  between that conflict and the resulting divergence at every reconciliation and fetch.
 - Stopping the daemon no longer reports a failed fetch or push, nor fails because a source has just been deleted.
-- `fsledger restore` reports a damaged repository as such, not as a missing path, and finds the history of a mirrored
-  file named `HEAD`.
-- An email refused because of one recipient names that cause.
+- A stop requested while the daemon still starts to watch its sources no longer begins a complete reconciliation first.
+- `fsledger restore` reports a damaged repository as such, not as a missing path or an empty history, finds the history
+  of a mirrored file named `HEAD`, and escapes the control characters of the names that it prints.
+- A Git command ended by `storage.git.timeout`, by a stop or by the kernel no longer leaves unfinished objects and packs
+  in the mirror, one more with every retry. One killed from outside, for example when memory runs out, no longer blocks
+  the repository until the daemon is restarted.
+- A commit that Git had recorded when its time limit ended is published. It waited for the next change.
+- A mirror that loses its `.git` directory is reported. If its parent directories belonged to another repository, the
+  commits went there.
+- An email that cannot be delivered says why: the recipient or the step that the mail server refused, with its code, a
+  timeout, or a server that does not offer PLAIN authentication.
+- A mail server that takes more than 15 seconds to accept a message, for example because it scans it, no longer gets it
+  again and again. It now has two minutes, which a stop of the daemon also waits for.
+- A line break in a file name no longer stops an alert whose template shows the path or the reason in its subject.
+- A configuration file that uses `${HOST}` no longer fails to load because of where its comments are, and its errors
+  name the right line.
+- `fsledger check` says why and on which line a template does not parse, names an empty file as such, and refuses a Git
+  remote without a host name, such as `ssh://:22/repo`, to which every push failed.
 - A source that is still skipped, for example for lack of permission, is no longer announced as recovered, and its
   warning stays in `fsledger status`.
+- An incoming change that waits for a deferred or unstable path is logged once for each reason, not at every fetch.
+- Making one of several skipped sources readable no longer sends another error alert, which named that source too.
+- With 16 or more skipped sources, the status and the alerts of a later error give its reason, and its recovery is
+  announced.
+- The warning about a filesystem without the attributes that `integrity` compares goes when its source does.
+- A `fsledger flush` repeated while the first one is still being served is served too.
+- The error about a repository in use names `fsledger dedupe` too, which also locks it.
+- A file that never stops changing no longer keeps an error of its repository open. The recovery was never sent, and
+  later errors raised no alert until the daemon was restarted.
 - `fsledger dedupe` no longer stops because one file keeps changing: it lists such files in `unstable_paths`.
 - `fsledger verify` also lists them and shows the changes that it recorded in the other files. It ended as failed and
   showed nothing, and the next run no longer found those changes.
 - Duplicates on different subvolumes of a btrfs filesystem low on space count as `low_space`.
 - Schedules keep every existing local time on the days when a clock change skips midnight or lasts half an hour.
+- Changes found by a scheduled scan or a `flush` no longer give `overflow or retry` as their reason in commits, alerts
+  and reports.
+- Git commits mention accumulated changes only when `commit.defer` had held some back. With `commit.defer` or AI
+  summaries, every reconciliation claimed them, and the first commit lost its `Initial snapshot` title.
+- Reports scheduled while the clock was ahead no longer wait for that date once it is corrected.
 - An AI summary whose last provider times out reports `timeout`.
+- A file with too many matches of a redaction rule is left out of the AI summary. It left the whole commit without one.
 - Several mounts on one directory are watched once.
 - Fetch intervals and backoff count from the end of the previous attempt, and only the exact remote branch is
   fetched.
@@ -70,6 +123,13 @@ Fixes:
 - A long Slack message is split between lines. Cutting it every 12,000 characters could leave a path in two messages.
 - A message that a program other than the kernel sends to the Audit socket no longer ends the attribution by Audit
   until the daemon is restarted.
+- With OpenRC, `rc-service fsledger restart` checks the configuration before it stops the daemon. An invalid one left
+  the service stopped.
+- The `.deb` of a build made after a tag, such as `v1.1.0-5-g1a2b3c4`, sorts after that release instead of before it.
+- Hundreds of files that carry large extended attributes, up to 1 MiB each, no longer take gigabytes of memory when
+  they are created, changed or deleted.
+- A restart no longer forgets a filesystem mounted below a source on a directory whose name is not valid UTF-8. If it
+  was not mounted again by then, its files were reported and recorded as deleted.
 
 ## [1.1.0] - 2026-12-10
 

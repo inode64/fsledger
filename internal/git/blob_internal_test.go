@@ -7,9 +7,13 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestBatchFraming(t *testing.T) {
@@ -127,5 +131,75 @@ func TestBatchCancellation(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled batch: %v", err)
+	}
+}
+
+// The caller sets the pace of a session: an incoming synchronization writes and syncs a source file between reads.
+func TestBatchLimitsEachReadAndNotTheWorkBetweenThem(t *testing.T) {
+	t.Parallel()
+
+	repo, identifier := batchFixture(t)
+	repo.Timeout = time.Second
+
+	err := repo.WithBlobs(func(reader *Repository) error {
+		_, _, readErr := reader.boundedBlob(t.Context(), identifier, 5)
+		if readErr != nil {
+			return readErr
+		}
+
+		time.Sleep(repo.Timeout + 100*time.Millisecond)
+
+		_, _, readErr = reader.boundedBlob(t.Context(), identifier, 5)
+
+		return readErr
+	})
+	if err != nil {
+		t.Fatalf("slow caller: %v", err)
+	}
+}
+
+// A named pipe in place of a loose object leaves Git waiting, as a stalled filesystem would.
+func TestBatchStopsAHungRead(t *testing.T) {
+	t.Parallel()
+
+	repo, _ := batchFixture(t)
+	repo.Timeout = 200 * time.Millisecond
+	identifier := strings.Repeat("a", 40)
+	directory := filepath.Join(repo.Path, ".git", "objects", identifier[:2])
+
+	err := errors.Join(os.MkdirAll(directory, 0o700), unix.Mkfifo(filepath.Join(directory, identifier[2:]), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, err = repo.boundedBlob(t.Context(), identifier, 5)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("hung read: %v", err)
+	}
+}
+
+func TestBatchStopsAProcessThatDoesNotExit(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var batch blobSession
+
+	err := batch.start(process{
+		expired: ctx.Err,
+		release: func() error { return nil },
+		cancel:  cancel,
+		cmd:     exec.CommandContext(ctx, "sleep", "30"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	started := time.Now()
+
+	err = batch.finish(100 * time.Millisecond)
+	if err == nil || time.Since(started) > 10*time.Second {
+		t.Fatalf("finished after %v: %v", time.Since(started), err)
 	}
 }

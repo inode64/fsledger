@@ -21,7 +21,14 @@ import (
 const syscallLinkAt = "linkat"
 
 func coalesce(messages []*auparse.AuditMessage, scopes map[string]func(string) bool) ([]observation, error) {
-	err := complete(messages)
+	err := validateTransaction(messages)
+	if err != nil {
+		return nil, err
+	}
+
+	messages = slices.DeleteFunc(messages, func(message *auparse.AuditMessage) bool { return !usable(message) })
+
+	err = complete(messages)
 	if err != nil {
 		return nil, err
 	}
@@ -59,6 +66,20 @@ func coalesce(messages []*auparse.AuditMessage, scopes map[string]func(string) b
 	}
 
 	return observations, nil
+}
+
+// usable selects the records that tell who changed what. Others that a syscall may leave, such as those of SELinux,
+// AppArmor or IMA, name its process again, and the library warns about every repeated field. It also refuses the title
+// of a process that cleared its arguments.
+func usable(message *auparse.AuditMessage) bool {
+	_, err := message.Data()
+	if err != nil && message.RecordType == auparse.AUDIT_PROCTITLE {
+		return false
+	}
+
+	return slices.Contains([]auparse.AuditMessageType{
+		auparse.AUDIT_SYSCALL, auparse.AUDIT_OPENAT2, auparse.AUDIT_CWD, auparse.AUDIT_PATH, auparse.AUDIT_PROCTITLE,
+	}, message.RecordType)
 }
 
 func inScope(scopes map[string]func(string) bool, value observation) bool {
@@ -115,20 +136,16 @@ func recordedPaths(value *aucoalesce.Event, actor event.Actor, operationCode str
 	return result
 }
 
+// complete requires every name the syscall used. The records after the names prove nothing more: rules may exclude
+// the process title, and the library keeps the end of the event to itself.
 func complete(messages []*auparse.AuditMessage) error {
-	err := validateTransaction(messages)
-	if err != nil {
-		return err
-	}
-
 	var syscalls, expected int
 
-	finished := false
 	items := make(map[string]bool)
 
 	for _, message := range messages {
 		data, err := message.Data()
-		if err != nil && message.RecordType != auparse.AUDIT_EOE {
+		if err != nil {
 			return fault.Wrap("parse Audit fields", err)
 		}
 		//nolint:exhaustive // Only the records that establish complete filesystem syscalls participate in attribution.
@@ -146,12 +163,10 @@ func complete(messages []*auparse.AuditMessage) error {
 			}
 
 			items[data["item"]] = true
-		case auparse.AUDIT_PROCTITLE, auparse.AUDIT_EOE:
-			finished = true
 		}
 	}
 
-	if !finished || syscalls != 1 || expected < 1 || expected != len(items) {
+	if syscalls != 1 || expected < 1 || expected != len(items) {
 		return fault.New("incomplete Audit syscall")
 	}
 
@@ -212,16 +227,19 @@ func auditOperation(data map[string]string) string {
 		"removexattr", "fremovexattr", "lremovexattr":
 		return event.Attrib
 	case "open":
-		return writableOpen(data["a1"])
+		return writableOpen("0x" + data["a1"])
 	case "openat":
-		return writableOpen(data["a2"])
+		return writableOpen("0x" + data["a2"])
+	case "openat2":
+		// Its arguments only point to the flags: a record of their own has them, with the prefix of octal numbers.
+		return writableOpen(data["oflag"])
 	default:
 		return ""
 	}
 }
 
 func writableOpen(value string) string {
-	flags, err := strconv.ParseUint(value, 16, 64)
+	flags, err := strconv.ParseUint(value, 0, 64)
 	if err != nil || flags&(unix.O_WRONLY|unix.O_RDWR|unix.O_CREAT|unix.O_TRUNC) == 0 {
 		return ""
 	}
@@ -252,7 +270,8 @@ func cwdRelative(data map[string]string) bool {
 		return auditCWD(data["a0"]) && auditCWD(data["a2"])
 	case "symlinkat":
 		return auditCWD(data["a1"])
-	case "openat", "unlinkat", "mkdirat", "mknodat", "fchmodat", "fchmodat2", "fchownat", "futimesat", "utimensat":
+	case "openat", "openat2", "unlinkat", "mkdirat", "mknodat", "fchmodat", "fchmodat2", "fchownat", "futimesat",
+		"utimensat":
 		return auditCWD(data["a0"])
 	default:
 		return true

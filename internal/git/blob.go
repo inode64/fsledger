@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/inode64/fsledger/internal/fault"
 )
@@ -19,7 +20,7 @@ func (r *Repository) WithBlobs(work func(*Repository) error) (err error) {
 	var batch blobSession
 
 	repo.blobs = &batch
-	defer func() { err = errors.Join(err, batch.finish()) }()
+	defer func() { err = errors.Join(err, batch.finish(repo.bulkTimeout())) }()
 
 	return work(&repo)
 }
@@ -58,7 +59,7 @@ func (b *blobSession) start(child process) error {
 	return nil
 }
 
-func (b *blobSession) finish() error {
+func (b *blobSession) finish(limit time.Duration) error {
 	if b.input == nil {
 		return b.failed
 	}
@@ -68,6 +69,9 @@ func (b *blobSession) finish() error {
 		// A broken frame may have unread payload. Do not wait for Git to finish writing it.
 		b.process.cancel()
 	}
+
+	// Only reads are bounded until here: a Git that does not exit must not hold the caller either.
+	defer time.AfterFunc(limit, b.process.cancel).Stop()
 
 	return errors.Join(err, b.process.wait())
 }
@@ -111,7 +115,13 @@ func (r *Repository) boundedBlob(ctx context.Context, identifier string, limit i
 		}
 	}
 
+	expiry := time.AfterFunc(r.bulkTimeout(), batch.process.cancel)
+
 	data, eligible, err := readBlob(batch.input, batch.output, identifier, limit)
+	if !expiry.Stop() {
+		err = errors.Join(err, context.DeadlineExceeded)
+	}
+
 	batch.failed = err
 
 	return data, eligible, err

@@ -9,8 +9,10 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/sstable"
@@ -143,7 +145,8 @@ type Stats struct {
 }
 
 type diskState struct {
-	// Mounts are the mount points recorded for the sources; see RememberMounts.
+	// Mounts are the mount points recorded for the sources; see RememberMounts. One that is not valid UTF-8 is
+	// quoted, because JSON would replace its bytes; no other starts with a quote.
 	Mounts                 []string    `json:"mounts,omitempty"`
 	Reports                reportState `json:"reports"`
 	Stats                  Stats       `json:"stats"`
@@ -258,7 +261,14 @@ func (store *Store) RememberMounts(ctx context.Context, mounts []string) error {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
-	if slices.Equal(store.state.Mounts, mounts) {
+	recorded := slices.Clone(mounts)
+	for index, point := range recorded {
+		if !utf8.ValidString(point) {
+			recorded[index] = strconv.Quote(point)
+		}
+	}
+
+	if slices.Equal(store.state.Mounts, recorded) {
 		return nil
 	}
 
@@ -268,7 +278,7 @@ func (store *Store) RememberMounts(ctx context.Context, mounts []string) error {
 	}
 
 	return store.commitBatch(func(transaction *transaction) error {
-		transaction.state.Mounts = slices.Clone(mounts)
+		transaction.state.Mounts = recorded
 
 		return nil
 	})
@@ -279,7 +289,15 @@ func (store *Store) Mounts() []string {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
-	return slices.Clone(store.state.Mounts)
+	mounts := slices.Clone(store.state.Mounts)
+	for index, point := range mounts {
+		unquoted, err := strconv.Unquote(point)
+		if err == nil {
+			mounts[index] = unquoted
+		}
+	}
+
+	return mounts
 }
 
 // BindCopiedHashes is called by the owner before inventory operations begin.
@@ -354,8 +372,8 @@ func get(source reader, lookup []byte) ([]byte, error) {
 	return copied, fault.Wrap("release catalog value", closer.Close())
 }
 
-func readRecord(source reader, prefix string, path []byte) (integrity.Record, []byte, error) {
-	data, err := get(source, key(prefix, path))
+func readRecord(source reader, path []byte) (integrity.Record, []byte, error) {
+	data, err := get(source, key(currentPrefix, path))
 	if err != nil || data == nil {
 		return integrity.Record{}, data, err
 	}

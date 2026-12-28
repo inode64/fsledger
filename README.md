@@ -888,7 +888,8 @@ mislead an assistant. A client that uses a cloud service sends it the answers.
   bit; the catalog records attributes such as ownership, permissions, ACLs,
   or xattrs. Git does not preserve empty directories or all those metadata fields in its tree.
   Names Git refuses even on Linux, such as `git~1`, `.git.` or a symlink named `.gitmodules`,
-  and paths of 4096 bytes or more stay in the catalog but are not copied to the mirror.
+  names too long for the mirror's filesystem, usually over 255 bytes, and paths of 4096 bytes
+  or more stay in the catalog but are not copied to the mirror.
 - **Keep sources outside managed state.** Do not edit mirrors while the daemon is running.
   Storage and runtime directories must be private and are automatically excluded from
   that instance's sources. Independent instances need shared exclusions. `.git` components

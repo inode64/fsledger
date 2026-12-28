@@ -163,6 +163,39 @@ func TestInitRejectsCorruptHEAD(t *testing.T) {
 	}
 }
 
+// The storage may lie below another worktree, where Git would go on without the metadata of the mirror.
+func TestMirrorWithoutMetadataNeverUsesARepositoryAbove(t *testing.T) {
+	t.Parallel()
+
+	above := newRepository(t)
+	writeRepositoryFile(t, above, testFile, "above")
+	commitPaths(t, above, testFile)
+
+	mirror := &gitrepo.Repository{Path: filepath.Join(above.Path, "mirror"), Host: testHost, Timeout: 0}
+
+	_, err := mirror.Init(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.RemoveAll(filepath.Join(mirror.Path, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	history, err := mirror.HasHistory(t.Context())
+	if err == nil {
+		t.Errorf("answered for another repository: history=%v", history)
+	}
+
+	writeRepositoryFile(t, mirror, testFile, "private")
+
+	err = mirror.Stage(t.Context(), nil)
+	if err == nil {
+		t.Errorf("staged in another repository: %q", repositoryOutput(t, above, "diff", "--cached", "--name-only"))
+	}
+}
+
 // Git reads trailers only from the last paragraph, after the appended change list.
 func TestChangeIDTrailerStaysLast(t *testing.T) {
 	t.Parallel()

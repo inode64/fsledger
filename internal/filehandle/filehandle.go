@@ -54,9 +54,16 @@ func (r *Resolver) Path(handle Handle) (string, error) {
 		unix.NewFileHandle(handle.Type, handle.Bytes),
 		unix.O_PATH|unix.O_CLOEXEC,
 	)
+	if errors.Is(err, unix.ENOMEM) {
+		// ext4 answers this while it gives the number of the deleted inode to a new one. The kernel does not
+		// fail so small an allocation for lack of memory.
+		return "", ErrDeleted
+	}
+
 	if err != nil {
 		return "", fault.Wrap("open filesystem handle", err)
 	}
+
 	defer resource.FD(fd)
 
 	return DescriptorPath(fd)

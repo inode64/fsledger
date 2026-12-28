@@ -27,6 +27,13 @@ func (w *worker) startWatchers(ctx context.Context) {
 
 	w.watchedMounts = mounts
 
+	// Those of the previous roots: startBoundary adds the ones that still apply.
+	for _, message := range w.rootAdvisories {
+		w.withdraw(message)
+	}
+
+	w.rootAdvisories = nil
+
 	for _, root := range w.roots {
 		w.startRoot(ctx, root, mounts)
 	}
@@ -70,6 +77,7 @@ func (w *worker) startBoundary(
 	for _, message := range integrity.AttributeAdvisories(w.cfg.Integrity, path, mount.Type) {
 		w.logger.Warn("attribute comparison unsupported", "reason", message)
 		w.advise(message)
+		w.rootAdvisories = append(w.rootAdvisories, message)
 	}
 
 	companion := w.tryFanotify(ctx, path, matcher)

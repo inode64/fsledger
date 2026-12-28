@@ -310,17 +310,12 @@ func maskedPatch(
 		return "", false, true, nil
 	}
 
-	oldText, err := masker.Apply(before)
-	if err != nil {
-		return "", false, false, err
-	}
+	oldText, oldErr := masker.Apply(before)
+	newText, newErr := masker.Apply(after)
+	maskable := oldErr == nil && newErr == nil
 
-	newText, err := masker.Apply(after)
-	if err != nil {
-		return "", false, false, err
-	}
-
-	if strings.Count(oldText, "\n") > maxLines || strings.Count(newText, "\n") > maxLines {
+	// Past the limits of redaction or of size, the file is omitted and the others are still summarized.
+	if !maskable || strings.Count(oldText, "\n") > maxLines || strings.Count(newText, "\n") > maxLines {
 		return "", false, false, nil
 	}
 

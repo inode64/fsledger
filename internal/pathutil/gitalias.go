@@ -136,7 +136,8 @@ func hfsAlias(name, needle string) bool {
 func nextHFSRune(name string) (rune, string) {
 	for name != "" {
 		char, size := utf8.DecodeRuneInString(name)
-		if char == utf8.RuneError && size <= 1 {
+		// Git also takes these two noncharacters, which Go decodes, for malformed UTF-8.
+		if char == utf8.RuneError && size <= 1 || char == '\ufffe' || char == '\uffff' {
 			return 0, ""
 		}
 

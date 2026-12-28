@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -191,6 +192,27 @@ func TestDueReturnsUpToDigestReadLimit(t *testing.T) {
 	deliveries, err := store.Due(t.Context())
 	if err != nil || len(deliveries) != 1024 {
 		t.Fatalf("deliveries=%d error=%v", len(deliveries), err)
+	}
+}
+
+// A message holds at least one path whatever its size, and the attributes of a single path can take more than
+// 1 MiB: a page of such messages is bounded by its bytes.
+func TestDueBoundsPageBytes(t *testing.T) {
+	t.Parallel()
+
+	store := testStore(t)
+	store.Notifications.Use = []string{fixtureDestinationFirst}
+
+	for range 12 {
+		err := store.Announce(t.Context(), config.NotificationError, strings.Repeat("r", 2<<20))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	deliveries, err := store.Due(t.Context())
+	if err != nil || len(deliveries) != 8 {
+		t.Fatalf("a page holds %d messages of 2 MiB: %v", len(deliveries), err)
 	}
 }
 

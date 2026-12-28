@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
@@ -41,7 +42,10 @@ func RequestFlush(cfg *config.Config, name string) error {
 			return fault.New("flush request must be a regular file")
 		}
 
-		return nil
+		// The daemon may be serving it already. Another time makes it another request.
+		now := time.Now()
+
+		return fault.Wrap("repeat flush request", root.Chtimes(name+flushRequestSuffix, now, now))
 	}
 
 	if err != nil {
@@ -69,7 +73,7 @@ func (w *worker) checkFlushRequest() error {
 		return fault.New("flush request must be a regular file")
 	}
 
-	w.forceCommit = true
+	w.forceCommit, w.flushRequested = true, info.ModTime()
 	w.dirty = true
 	// A flush is also the administrator's way to adopt new sources without waiting.
 	w.refreshSources()
@@ -84,7 +88,14 @@ func (w *worker) completeFlushRequest() error {
 		return nil
 	}
 
-	err := os.Remove(filepath.Join(w.cfg.Runtime, w.name+flushRequestSuffix))
+	request := filepath.Join(w.cfg.Runtime, w.name+flushRequestSuffix)
+
+	// One repeated since then may ask for a change that the walk had already passed: it stays for the next check.
+	info, err := os.Lstat(request)
+	if err == nil && info.ModTime().Equal(w.flushRequested) {
+		err = os.Remove(request)
+	}
+
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fault.Wrap("remove flush request", err)
 	}

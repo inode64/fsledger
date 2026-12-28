@@ -174,9 +174,9 @@ func (store *Store) readStagedChanges(ctx context.Context, lower []byte) ([]stag
 	options := &pebble.IterOptions{}
 	options.LowerBound, options.UpperBound = lower, upper(notificationStagePrefix)
 
-	entries := make([]stagedChangeEntry, 0, transactionBatchSize)
+	entries, size := make([]stagedChangeEntry, 0, transactionBatchSize), 0
 	err := store.iterateRange(ctx, notificationStagePrefix, options, func(path, data []byte) error {
-		if len(entries) == transactionBatchSize {
+		if len(entries) == transactionBatchSize || size >= transactionBatchBytes {
 			return errStop
 		}
 
@@ -186,6 +186,7 @@ func (store *Store) readStagedChanges(ctx context.Context, lower []byte) ([]stag
 		}
 
 		entries = append(entries, stagedChangeEntry{lookup: key(notificationStagePrefix, path), change: staged})
+		size += len(data)
 
 		return nil
 	})

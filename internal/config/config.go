@@ -156,28 +156,15 @@ func decodeDocument(reader io.Reader, target any, limit int) (int, error) {
 		return 0, fault.New("configuration exceeds 4 MiB")
 	}
 
-	size := len(data)
-
-	data, expandErr := expandHost(data)
-	if expandErr != nil {
-		return 0, expandErr
-	}
-
-	if len(data) > limit {
-		return 0, fault.New("expanded configuration exceeds remaining 4 MiB budget")
-	}
-
-	size = max(size, len(data))
-
-	resetErr := resetScanSchedules(data, target)
-	if resetErr != nil {
-		return 0, resetErr
-	}
-
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
-	decoder.KnownFields(true)
 
-	err := decoder.Decode(target)
+	var document yaml.Node
+
+	err := decoder.Decode(&document)
+	if errors.Is(err, io.EOF) {
+		return 0, fault.New("configuration is empty")
+	}
+
 	if err != nil {
 		return 0, fmt.Errorf("decode configuration: %w", err)
 	}
@@ -187,6 +174,26 @@ func decodeDocument(reader io.Reader, target any, limit int) (int, error) {
 	err = decoder.Decode(&extra)
 	if !errors.Is(err, io.EOF) {
 		return 0, fault.New("configuration must contain one YAML document")
+	}
+
+	added, err := expandHost(&document)
+	if err != nil {
+		return 0, err
+	}
+
+	size := len(data) + max(added, 0)
+	if size > limit {
+		return 0, fault.New("expanded configuration exceeds remaining 4 MiB budget")
+	}
+
+	err = resetScanSchedules(&document, target)
+	if err != nil {
+		return 0, err
+	}
+
+	err = document.Load(target, yaml.WithV3Defaults(), yaml.WithKnownFields())
+	if err != nil {
+		return 0, fmt.Errorf("decode configuration: %w", err)
 	}
 
 	return size, nil

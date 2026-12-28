@@ -263,9 +263,11 @@ func (w *worker) checkLosses() {
 	markLimit := false
 
 	for _, detector := range w.watchers {
+		// Nothing was lost: the scan waits for pending groups, those still queued included, like a scheduled one.
 		if requester, ok := detector.(interface{ ReconciliationPending() bool }); ok &&
 			requester.ReconciliationPending() {
-			w.dirty = true
+			w.acceptQueued()
+			w.scheduleReconciliation(time.Now())
 		}
 
 		if detector.Dirty() {

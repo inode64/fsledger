@@ -207,6 +207,23 @@ func TestApplyRestoresTreeUnderPrefix(t *testing.T) {
 	}
 }
 
+// The names come from the sources, where another user may have chosen them.
+func TestApplyReportsEachEntryOnOneLine(t *testing.T) {
+	t.Parallel()
+
+	destination := t.TempDir()
+	name := "a\nrestored b\x1b[2J"
+
+	result := apply(t, restore.Off, destination, file(prefix+"/"+name, configBody))
+	if got, want := result.output.String(), "restored "+destination+`/a\nrestored b\x1b[2J`+"\n"; got != want {
+		t.Fatalf("report %q, want %q", got, want)
+	}
+
+	if readFile(t, filepath.Join(destination, name)) != configBody {
+		t.Fatal("the escaped name reached the filesystem")
+	}
+}
+
 func TestApplyOffKeepsExistingFiles(t *testing.T) {
 	t.Parallel()
 

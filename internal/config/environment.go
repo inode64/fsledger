@@ -1,9 +1,6 @@
 package config
 
 import (
-	"bytes"
-	"errors"
-	"io"
 	"os"
 	"regexp"
 	"slices"
@@ -15,54 +12,29 @@ import (
 
 var hostVariable = regexp.MustCompile(`\$\{HOST\}|\$HOST\b`)
 
-// Expand parsed strings, so environment contents cannot introduce YAML fields.
-func expandHost(data []byte) ([]byte, error) {
-	if !hostVariable.Match(data) {
-		return data, nil
-	}
-
-	decoder := yaml.NewDecoder(bytes.NewReader(data))
-
-	var document yaml.Node
-
-	err := decoder.Decode(&document)
-	if err != nil {
-		return nil, fault.Wrap("decode HOST document", err)
-	}
-
-	var extra any
-
-	err = decoder.Decode(&extra)
-	if !errors.Is(err, io.EOF) {
-		return nil, fault.New("configuration must contain one YAML document")
-	}
-
+// expandHost replaces HOST in the parsed document: the contents of the environment cannot introduce YAML fields, and
+// later errors still name the lines of the file. It returns how many bytes the replacements added.
+func expandHost(document *yaml.Node) (int, error) {
 	// Comments may mention HOST without requesting it; only scalars count.
-	if !referencesHost(&document) {
-		return data, nil
+	if !referencesHost(document) {
+		return 0, nil
 	}
 
 	host, present := os.LookupEnv("HOST")
 	if !present {
-		host, err = os.Hostname()
+		name, err := os.Hostname()
 		if err != nil {
-			return nil, fault.Wrap("resolve HOST", err)
+			return 0, fault.Wrap("resolve HOST", err)
 		}
+
+		host = name
 	}
 
 	if host == "" {
-		return nil, fault.New("HOST must not be empty")
+		return 0, fault.New("HOST must not be empty")
 	}
 
-	expandHostNode(&document, host)
-
-	result, err := yaml.Marshal(&document)
-	if err != nil {
-		return nil, fault.Wrap("expand HOST document", err)
-	}
-
-	// decodeDocument bounds the expanded size against the remaining budget.
-	return result, nil
+	return expandHostNode(document, host), nil
 }
 
 func referencesHost(node *yaml.Node) bool {
@@ -73,14 +45,20 @@ func referencesHost(node *yaml.Node) bool {
 	return slices.ContainsFunc(node.Content, referencesHost)
 }
 
-func expandHostNode(node *yaml.Node, host string) {
+func expandHostNode(node *yaml.Node, host string) int {
+	added := 0
+
 	if hostScalar(node) {
-		node.Value = hostVariable.ReplaceAllStringFunc(node.Value, func(string) string { return host })
+		expanded := hostVariable.ReplaceAllLiteralString(node.Value, host)
+		added = len(expanded) - len(node.Value)
+		node.Value = expanded
 	}
 
 	for _, child := range node.Content {
-		expandHostNode(child, host)
+		added += expandHostNode(child, host)
 	}
+
+	return added
 }
 
 // String scalars, keys included, are the only nodes HOST expansion rewrites.

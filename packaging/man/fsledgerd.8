@@ -1,4 +1,4 @@
-.TH FSLEDGERD 8 "2026-10-22" "fsledger" "System Administration"
+.TH FSLEDGERD 8 "2026-12-28" "fsledger" "System Administration"
 .SH NAME
 fsledgerd \- foreground filesystem history daemon
 .SH SYNOPSIS
@@ -83,7 +83,8 @@ rc-service fsledger stop
 /etc/conf.d/fsledger selects the configuration with fsledger_config.
 The service uses supervise-daemon, waits for local mounts and orders after
 available network mounts. It validates the configuration before starting;
-absent sources are skipped. It allows
+absent sources are skipped. A restart validates it before stopping too, so with
+an invalid one the running daemon stays. It allows
 300 seconds after SIGTERM before sending SIGKILL; the daemon uses a 270-second
 grace from SIGTERM, including the operation already running. Blocked filesystem
 I/O may exceed that deadline.

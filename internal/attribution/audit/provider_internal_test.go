@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +98,94 @@ func TestRecordedActorAfterProcessExit(t *testing.T) {
 
 	if actor.StartTime != 0 {
 		t.Fatal("invented process start time")
+	}
+}
+
+// The title only describes the writer: an administrator may exclude its record, and a process may clear its own.
+func TestRecordedActorWithoutProcessTitle(t *testing.T) {
+	t.Parallel()
+
+	for name, title := range map[string]string{"excluded record": "", "cleared title": `proctitle="(null)"`} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			provider := processor(t)
+			path := auditFixture(t)
+			observedAt := time.Now().Add(-2 * matchWindow)
+
+			lines := fixture(t, observedAt, 11, 1001, path)
+			header, _, _ := strings.Cut(lines[len(lines)-1], "proctitle=")
+			lines = lines[:len(lines)-1]
+
+			if title != "" {
+				lines = append(lines, header+title)
+			}
+
+			pushLines(t, provider, append(lines, strings.Replace(header, "PROCTITLE", "EOE", 1)))
+
+			actor := provider.Resolve(
+				t.Context(),
+				event.Raw{Path: path, Time: observedAt, Operation: event.Write, Backend: event.Inotify},
+				"fsledger",
+			)
+			if !actor.Known || actor.UID != 1001 {
+				t.Fatalf("the writer is unknown without its title: %+v", actor)
+			}
+		})
+	}
+}
+
+// The kernel reports the flags of openat2 in a record of its own, since its arguments only point to them.
+func TestRecordedActorOfExtendedOpen(t *testing.T) {
+	t.Parallel()
+	provider := processor(t)
+	path := auditFixture(t)
+	observedAt := time.Now().Add(-2 * matchWindow)
+
+	lines := fixture(t, observedAt, 12, 1001, path)
+	lines[0] = strings.Replace(lines[0], "syscall=257", "syscall=437", 1)
+	lines[0] = strings.Replace(lines[0], "a2=241 a3=1a4", "a2=7ffd1c40 a3=18", 1)
+	header, _, _ := strings.Cut(lines[1], "cwd=")
+	header = strings.Replace(header, "CWD", "OPENAT2", 1)
+	pushLines(t, provider, slices.Insert(lines, 1, header+"oflag=01001 mode=0644 resolve=0x8"))
+
+	actor := provider.Resolve(
+		t.Context(),
+		event.Raw{Path: path, Time: observedAt, Operation: event.Write, Backend: event.Inotify},
+		"fsledger",
+	)
+	if !actor.Known || actor.UID != 1001 {
+		t.Fatalf("the writer that used openat2 is unknown: %+v", actor)
+	}
+}
+
+// A policy that only logs does so inside the event of the syscall it lets through, and names its process again.
+func TestRecordedActorOfLoggedSyscall(t *testing.T) {
+	t.Parallel()
+
+	for name, record := range map[string]string{
+		"SELinux":  `type=AVC msg: avc:  denied  { write } for  pid=7 comm="sed" tclass=file permissive=1`,
+		"AppArmor": `type=AVC msg: apparmor="ALLOWED" operation="open" pid=7 comm="sed" denied_mask="w"`,
+		"IMA":      `type=INTEGRITY_RULE msg: file="/x" hash="sha256:0" ppid=9 pid=7 auid=7 uid=7 comm="sed" exe="/sed"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			provider := processor(t)
+			path := auditFixture(t)
+			observedAt := time.Now().Add(-2 * matchWindow)
+
+			lines := fixture(t, observedAt, 11, 1001, path)
+			header, _, _ := strings.Cut(strings.TrimPrefix(lines[1], "type=CWD "), " cwd=")
+			pushLines(t, provider, append([]string{strings.Replace(record, "msg:", header, 1)}, lines...))
+
+			actor := provider.Resolve(
+				t.Context(),
+				event.Raw{Path: path, Time: observedAt, Operation: event.Write, Backend: event.Inotify},
+				"fsledger",
+			)
+			if !actor.Known || actor.UID != 1001 {
+				t.Fatalf("the writer is unknown once its syscall is logged: %+v", actor)
+			}
+		})
 	}
 }
 

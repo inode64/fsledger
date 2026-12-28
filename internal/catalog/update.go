@@ -16,9 +16,11 @@ import (
 
 const (
 	transactionBatchSize = 256
-	changeAdded          = "added"
-	changeDeleted        = "deleted"
-	changeModified       = "modified"
+	// transactionBatchBytes bounds the same batches where an entry carries up to 1 MiB of attributes.
+	transactionBatchBytes = 4 << 20
+	changeAdded           = "added"
+	changeDeleted         = "deleted"
+	changeModified        = "modified"
 )
 
 // Result identifies one observation operation, not an archived version.
@@ -34,6 +36,16 @@ type mutation struct {
 	excluded    bool
 	deleted     bool
 	refreshHash bool
+}
+
+// weight adds up the parts of an update that can be large: the stored version and the attributes of the new one.
+func (update mutation) weight() int {
+	size := len(update.previous.data)
+	for _, attribute := range slices.Concat(update.record.Xattrs, update.record.ACL) {
+		size += len(attribute.Name) + len(attribute.Value)
+	}
+
+	return size
 }
 
 // storedRecord is valid only within the serialized inventory operation that read it.
@@ -228,7 +240,7 @@ func (store *Store) prepare(
 		return record, nil, nil
 	}
 
-	previous, data, err := readRecord(store.database, currentPrefix, record.Path)
+	previous, data, err := readRecord(store.database, record.Path)
 	if err != nil {
 		return record, nil, err
 	}
@@ -372,19 +384,32 @@ type batcher struct {
 	result     *Result
 	actor      string
 	pending    []mutation
+	bytes      int
 	generation uint64
 }
 
 func (store *Store) newBatcher(generation uint64, result *Result, actor string) *batcher {
 	return &batcher{
 		store: store, result: result, actor: actor, generation: generation,
-		pending: make([]mutation, 0, transactionBatchSize),
+		pending: make([]mutation, 0, transactionBatchSize), bytes: 0,
 	}
 }
 
 func (batch *batcher) add(ctx context.Context, update mutation) error {
+	// The transaction holds the stored version as well, so it has to count before the batch is applied.
+	if update.previous == nil {
+		record, data, err := readRecord(batch.store.database, update.record.Path)
+		if err != nil {
+			return err
+		}
+
+		update.previous = &storedRecord{record: record, data: data}
+	}
+
 	batch.pending = append(batch.pending, update)
-	if len(batch.pending) < transactionBatchSize {
+
+	batch.bytes += update.weight()
+	if len(batch.pending) < transactionBatchSize && batch.bytes < transactionBatchBytes {
 		return nil
 	}
 
@@ -399,7 +424,7 @@ func (batch *batcher) flush(ctx context.Context) error {
 
 	changed, err := batch.store.apply(ctx, batch.pending, batch.generation, batch.result.ID, batch.actor)
 	batch.result.Changed += changed
-	batch.pending = batch.pending[:0]
+	batch.pending, batch.bytes = batch.pending[:0], 0
 
 	return err
 }

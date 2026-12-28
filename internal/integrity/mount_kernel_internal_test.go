@@ -115,6 +115,27 @@ func TestKernelCheckMountsReachesTheMountedPoint(t *testing.T) {
 	}
 }
 
+// A filesystem mounted over a directory above a recorded point hides the one mounted there, which the kernel
+// still lists: a walk finds an empty directory, which must not read as a deleted tree.
+func TestKernelCheckMountsRefusesAHiddenFilesystem(t *testing.T) {
+	t.Parallel()
+
+	parent := filepath.Join(t.TempDir(), "parent")
+	point := filepath.Join(parent, "data")
+	mountAt(t, "fsledger-test", point, "tmpfs", 0)
+	mountAt(t, "fsledger-test", parent, "tmpfs", 0)
+
+	err := os.Mkdir(point, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = CheckMounts([]string{point})
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatal("the directory hiding the mounted point was accepted", err)
+	}
+}
+
 // A filesystem unmounted while a scan walks it and mounted again before the scan ends left part of its tree
 // unseen: the scan must fail, or the catalog prunes those entries as deleted. Without the unique mount ID the
 // kernel may give the remounted filesystem the ID it had, so both cases are checked.

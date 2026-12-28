@@ -71,7 +71,47 @@ func Parse(reader io.Reader) ([]Mount, error) {
 		)
 	}
 
-	return result, nil
+	return reachable(result), nil
+}
+
+// reachable leaves out the mounts that no path leads to any more, although the kernel lists them: one whose
+// parent mount later got another at a directory above its mount point, and whatever is mounted on it.
+func reachable(table []Mount) []Mount {
+	mounts := make(map[int]Mount, len(table))
+	points := make(map[int]map[string]struct{})
+
+	for _, mount := range table {
+		mounts[mount.ID] = mount
+
+		// The top of the mount tree is its own parent and hides nothing.
+		if mount.Parent == mount.ID {
+			continue
+		}
+
+		if points[mount.Parent] == nil {
+			points[mount.Parent] = make(map[string]struct{})
+		}
+
+		points[mount.Parent][mount.Point] = struct{}{}
+	}
+
+	return slices.DeleteFunc(table, func(mount Mount) bool {
+		// Bounded by the table: entries read while it changes could name each other as parents.
+		for range table {
+			if pathutil.HasAncestor(points[mount.Parent], mount.Point) {
+				return true
+			}
+
+			parent, listed := mounts[mount.Parent]
+			if !listed || parent.ID == mount.ID {
+				return false
+			}
+
+			mount = parent
+		}
+
+		return false
+	})
 }
 
 // superOption returns the value of a superblock option, "" without it.

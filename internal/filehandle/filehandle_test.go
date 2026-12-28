@@ -5,7 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -83,5 +85,56 @@ func TestDeletedSuffixInRealNameIsNotDeletion(t *testing.T) {
 	_, err = resolver.Path(handle)
 	if !errors.Is(err, filehandle.ErrDeleted) && !errors.Is(err, unix.ESTALE) {
 		t.Fatalf("deleted directory resolved: %v", err)
+	}
+}
+
+// While ext4 gives the number of a deleted inode to a new one, it answers ENOMEM for the old handle.
+func TestReusedInodeIsNotAFailure(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+
+	resolver, err := filehandle.Open(root)
+	if err != nil {
+		t.Skip("handle resolution requires CAP_DAC_READ_SEARCH:", err)
+	}
+
+	t.Cleanup(func() { resource.Close(resolver) })
+
+	directory := filepath.Join(root, "directory")
+
+	err = os.Mkdir(directory, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handle := handleOf(t, directory)
+
+	err = os.Remove(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(100 * time.Millisecond)
+
+	var reuse sync.WaitGroup
+	defer reuse.Wait()
+
+	reuse.Go(func() {
+		for time.Now().Before(deadline) {
+			reuseErr := errors.Join(os.Mkdir(directory, 0o700), os.Remove(directory))
+			if reuseErr != nil {
+				t.Error(reuseErr)
+
+				return
+			}
+		}
+	})
+
+	for time.Now().Before(deadline) {
+		_, err = resolver.Path(handle)
+		if !errors.Is(err, filehandle.ErrDeleted) && !errors.Is(err, unix.ESTALE) {
+			t.Fatalf("handle of a deleted directory: %v", err)
+		}
 	}
 }

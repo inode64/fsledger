@@ -32,8 +32,9 @@ arm64-v8.1) label=arm64-$level debarch=arm64$level cpu=armv8.1 ;;
 	;;
 esac
 
-# Debian versions must start with a digit, and ~ sorts a pre-release such as v1.0.0-rc1 before v1.0.0.
-debversion=$(printf '%s' "${version#v}" | tr '-' '~')
+# Debian versions must start with a digit, and ~ sorts a pre-release such as v1.0.0-rc1 before v1.0.0. What git
+# describe adds to the tag, as in v1.0.0-5-g1a2b3c4, names a later build, which + sorts after it.
+debversion=$(printf '%s' "${version#v}" | sed -E 's/-([0-9]+)-(g[0-9a-f]+)/+\1.\2/; s/-dirty$/+dirty/; s/-/~/g')
 case $debversion in
 [0-9]*) ;;
 *)

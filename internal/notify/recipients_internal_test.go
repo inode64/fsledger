@@ -25,11 +25,13 @@ const (
 	greylistedAddress = "greylisted@example.invalid"
 	droppedAddress    = "dropped@example.invalid"
 	strangerAddress   = "stranger@example.invalid"
+	relayAccepts      = "250 ok"
 )
 
 // addressRelay is a mail server that refuses, postpones or hangs up on the addresses above.
 type addressRelay struct {
 	dsn      string
+	offers   string
 	trust    *tls.Config
 	commands []string
 	mutex    sync.Mutex
@@ -51,7 +53,7 @@ func newAddressRelay(t *testing.T) *addressRelay {
 
 	listener := tls.NewListener(plain, server)
 	relay := &addressRelay{
-		dsn: "smtps://" + plain.Addr().String(),
+		dsn: "smtps://" + plain.Addr().String(), offers: "AUTH PLAIN",
 		//nolint:exhaustruct_v5 // Only trust roots and the TLS minimum differ from secure library defaults.
 		trust:    &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 		commands: nil, mutex: sync.Mutex{},
@@ -96,9 +98,13 @@ func (relay *addressRelay) serve(connection net.Conn) {
 		relay.commands = append(relay.commands, strings.Fields(command)[0])
 		relay.mutex.Unlock()
 
-		reply := "250 ok"
+		reply := relayAccepts
 
 		switch {
+		case strings.HasPrefix(command, "EHLO"):
+			reply = "250-fixture\r\n250 " + relay.offers
+		case strings.HasPrefix(command, "AUTH"):
+			reply = "535 5.7.8 bad credentials"
 		case strings.Contains(command, unknownAddress), strings.Contains(command, strangerAddress):
 			reply = "550 5.1.1 refused"
 		case strings.Contains(command, greylistedAddress):
@@ -202,5 +208,37 @@ func TestOnlyPermanentRefusalsCountAsRejected(t *testing.T) {
 				t.Fatalf("stats=%+v error=%v; want rejected=%d", stats, err, rejected)
 			}
 		})
+	}
+}
+
+// Wrong credentials are the usual mistake in a new notifier. The error tells them from a lost connection.
+func TestRefusedCredentialsAreReportedWithTheirCode(t *testing.T) {
+	t.Parallel()
+
+	relay := newAddressRelay(t)
+	notifier := relay.notifier(knownAddress, knownAddress)
+	notifier.DSN = strings.Replace(relay.dsn, "://", "://user:private-password@", 1)
+
+	_, err := relay.sender().RefusedRecipients(t.Context(), notifier)
+	if err == nil || !strings.Contains(err.Error(), "535") || strings.Contains(err.Error(), "private-password") {
+		t.Fatalf("error %q does not name the answer", err)
+	}
+}
+
+// Some servers offer only LOGIN or XOAUTH2. No credentials work there, so the error must not look like a lost
+// connection.
+func TestMissingPlainAuthenticationIsReported(t *testing.T) {
+	t.Parallel()
+
+	for _, offers := range []string{"AUTH LOGIN XOAUTH2", "SIZE 1048576"} {
+		relay := newAddressRelay(t)
+		relay.offers = offers
+		notifier := relay.notifier(knownAddress, knownAddress)
+		notifier.DSN = strings.Replace(relay.dsn, "://", "://user:private-password@", 1)
+
+		_, err := relay.sender().RefusedRecipients(t.Context(), notifier)
+		if err == nil || !strings.Contains(err.Error(), "PLAIN") {
+			t.Errorf("%s: error %q does not name the missing authentication", offers, err)
+		}
 	}
 }

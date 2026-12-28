@@ -3,12 +3,16 @@ package git_test
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	gitrepo "github.com/inode64/fsledger/internal/git"
+	"github.com/inode64/fsledger/internal/resource"
 )
 
 const indexLock = "index.lock"
@@ -18,7 +22,12 @@ func plantLock(t *testing.T, repository *gitrepo.Repository, name string) string
 
 	path := filepath.Join(repository.Path, ".git", name)
 
-	err := os.WriteFile(path, nil, 0o600)
+	err := os.MkdirAll(filepath.Dir(path), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile(path, nil, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +35,7 @@ func plantLock(t *testing.T, repository *gitrepo.Repository, name string) string
 	return path
 }
 
-func TestInitRemovesOrphanedLocks(t *testing.T) {
+func TestInitRemovesOrphanedFiles(t *testing.T) {
 	t.Parallel()
 	repository := newRepository(t)
 	writeRepositoryFile(t, repository, testFile, "initial")
@@ -38,6 +47,10 @@ func TestInitRemovesOrphanedLocks(t *testing.T) {
 		"HEAD.lock",
 		filepath.Join("refs", "heads", "main.lock"),
 		filepath.Join("objects", "maintenance.lock"),
+		filepath.Join("objects", "tmp_obj_aB3dE6"),
+		filepath.Join("objects", "ab", "tmp_obj_aB3dE6"),
+		filepath.Join("objects", "pack", "tmp_pack_aB3dE6"),
+		filepath.Join("objects", "info", "commit-graphs", "tmp_graph_aB3dE6"),
 	}
 
 	locks := make([]string, 0, len(names))
@@ -58,7 +71,41 @@ func TestInitRemovesOrphanedLocks(t *testing.T) {
 	for _, lock := range locks {
 		_, err = os.Lstat(lock)
 		if !errors.Is(err, os.ErrNotExist) {
-			t.Fatal("orphaned lock survived Init", lock, err)
+			t.Fatal("orphaned file survived Init", lock, err)
+		}
+	}
+}
+
+// Git reads the packs that a killed git repack left as .tmp-*, and deletes the loose objects that they hold.
+func TestInitKeepsFinishedObjects(t *testing.T) {
+	t.Parallel()
+	repository := newRepository(t)
+	// The automatic maintenance of the last commit would join the packs.
+	repositoryOutput(t, repository, "config", "maintenance.auto", "false")
+	writeRepositoryFile(t, repository, testFile, "packed")
+	commitPaths(t, repository, testFile)
+	repositoryOutput(t, repository, "repack", "-d", "-q")
+
+	writeRepositoryFile(t, repository, testFile, "repacked")
+	commitPaths(t, repository, testFile)
+
+	unnamed := filepath.Join(repository.Path, ".git", "objects", "pack", ".tmp-4242-pack")
+	repositoryOutput(t, repository, "pack-objects", "--all", "--unpacked", "-q", unnamed)
+	repositoryOutput(t, repository, "prune-packed", "-q")
+
+	writeRepositoryFile(t, repository, testFile, "loose")
+	commitPaths(t, repository, testFile)
+
+	restarted := &gitrepo.Repository{Path: repository.Path, Host: testHost, Timeout: 0}
+
+	_, err := restarted.Init(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for revision, want := range map[string]string{"HEAD~2": "packed", "HEAD~1": "repacked", "HEAD": "loose"} {
+		if got := repositoryOutput(t, restarted, "show", revision+":"+testFile); got != want {
+			t.Fatalf("%s holds %q, want %q", revision, got, want)
 		}
 	}
 }
@@ -129,5 +176,66 @@ func TestUnclaimedRepositoryKeepsLocks(t *testing.T) {
 	_, err = os.Lstat(lock)
 	if err != nil {
 		t.Fatal("cancelled reader removed a lock the owner may hold", err)
+	}
+}
+
+// The kernel ends Git alone when memory runs out: a hook outlives it, and nobody cancelled anything.
+func TestCommandKilledFromOutsideReleasesItsLocks(t *testing.T) {
+	t.Parallel()
+	repository := newRepository(t)
+	writeRepositoryFile(t, repository, testFile, "initial")
+	commitPaths(t, repository, testFile)
+	writeRepositoryFile(t, repository, testFile, "pending")
+
+	metadata, err := os.OpenRoot(filepath.Join(repository.Path, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resource.Close(metadata)
+
+	err = unix.Mkfifo(filepath.Join(metadata.Name(), "alive"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Reading ends once no process holds the other end of the pipe.
+	alive, err := metadata.OpenFile("alive", os.O_RDONLY|unix.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resource.Close(alive)
+
+	hook := filepath.Join("hooks", "reference-transaction")
+	script := "#!/bin/sh\n[ \"$1\" = prepared ] || exit 0\nexec 3> .git/alive\nkill -KILL $PPID\nsleep 30\n"
+
+	err = metadata.WriteFile(hook, []byte(script), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = repository.CommitPaths(t.Context(), "killed", []string{testFile})
+	if err == nil {
+		t.Fatal("the hook did not kill Git")
+	}
+
+	err = alive.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = io.ReadAll(alive)
+	if err != nil {
+		t.Fatal("the hook of a killed Git survived", err)
+	}
+
+	err = metadata.Remove(hook)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	commitPaths(t, repository, testFile)
+
+	if got := repositoryOutput(t, repository, "show", "HEAD:file"); got != "pending" {
+		t.Fatal("the commit after a killed one did not record the change", got)
 	}
 }

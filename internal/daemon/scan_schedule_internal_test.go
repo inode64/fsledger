@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -267,5 +268,28 @@ func TestCompletedReconciliationSatisfiesWaitingScheduledOne(t *testing.T) {
 
 	if runner.dirty {
 		t.Fatal("a scheduled reconciliation repeated the walk that had just completed")
+	}
+}
+
+// Commits, alerts and reports show the reason: a scheduled scan had no overflow and repeats nothing.
+func TestReconciliationReasonTellsRoutineScansFromLosses(t *testing.T) {
+	t.Parallel()
+
+	runner := makeWorker(t)
+
+	for _, test := range []struct {
+		request func()
+		reason  string
+	}{
+		{reason: "scheduled or requested", request: func() { runner.scheduleReconciliation(time.Now()) }},
+		{reason: "overflow or retry", request: func() { runner.loseAttribution("kernel loss") }},
+	} {
+		writeSource(t, runner, "file", test.reason)
+		test.request()
+		runner.flush(t.Context(), time.Now())
+
+		if got := gitOutput(t, runner, "log", "-1", "--format=%B"); !strings.Contains(got, "Reason: "+test.reason) {
+			t.Errorf("commit without the reason %q:\n%s", test.reason, got)
+		}
 	}
 }

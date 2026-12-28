@@ -210,7 +210,8 @@ func (w *Watcher) markTree(path string, verified map[string]bool) error {
 	}
 
 	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
+	// A name below a parent that became a file or a looping symlink is gone too: the parent has its own event.
+	if integrity.Replaced(err) {
 		return nil
 	}
 

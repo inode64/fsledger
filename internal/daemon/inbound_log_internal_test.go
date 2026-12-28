@@ -74,3 +74,52 @@ func TestFetchFailureIsLoggedOncePerStreak(t *testing.T) {
 		}
 	}
 }
+
+// A deferred version has no maximum delay and a path may stay unstable for months: like the other states, what
+// postpones an import is logged when it begins, not at each fetch.
+func TestPostponedImportIsLoggedOnce(t *testing.T) {
+	t.Parallel()
+	runner, _, editor := incomingWorker(t)
+	target := incomingEdit(t, runner, editor, "a", "remote bytes")
+	runner.unstable = map[string]struct{}{pendingPath: {}}
+
+	logs := syncLogged(t, runner, 0, 3)
+	if strings.Count(logs, "level=WARN") != 1 || !strings.Contains(logs, "synchronization postponed") {
+		t.Fatalf("postponed import not logged once:\n%s", logs)
+	}
+
+	runner.unstable = nil
+
+	logs = syncLogged(t, runner, 3, 1)
+	if strings.Contains(logs, "level=WARN") || runner.status.InboundApplied != target ||
+		runner.status.SyncBlocked != "" {
+		t.Fatalf("import not resumed: %+v\n%s", runner.status, logs)
+	}
+}
+
+// Committing the local version of a conflicted import makes the histories diverge. Both messages describe that one
+// stop: the status and the log must not go from one to the other at each reconciliation and fetch.
+func TestConflictThatDivergedIsReportedOnce(t *testing.T) {
+	t.Parallel()
+	runner, _, _ := conflictedIncoming(t)
+
+	warnings := 0
+
+	for hour := range 3 {
+		warnings += strings.Count(syncLogged(t, runner, hour, 1), "level=WARN")
+		diverged := runner.status.SyncConflict
+
+		err := runner.reconcile(t.Context(), "scheduled")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if runner.status.SyncConflict != diverged {
+			t.Fatalf("reconciliation replaced conflict %q with %q", diverged, runner.status.SyncConflict)
+		}
+	}
+
+	if warnings != 1 {
+		t.Fatalf("conflict logged %d times", warnings)
+	}
+}

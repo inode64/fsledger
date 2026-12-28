@@ -1,6 +1,9 @@
 package audit
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/elastic/go-libaudit/v2/aucoalesce"
@@ -40,6 +43,35 @@ func TestRelativeDirfdPathsAreNotGuessedFromCWD(t *testing.T) {
 	value.Paths[0][pathName] = "/absolute/gone"
 	if got := recordedPaths(value, event.Actor{}, event.Remove); len(got) != 1 || got[0].path != "/absolute/gone" {
 		t.Fatal(got)
+	}
+}
+
+// A deleted file stays deleted when its directory was replaced too, as in `rm -r conf.d; touch conf.d`.
+func TestDeletionMatchesBelowReplacedDirectory(t *testing.T) {
+	t.Parallel()
+
+	directory := filepath.Join(t.TempDir(), "conf.d")
+
+	var deletion observation
+
+	deletion.path, deletion.operation, deletion.inode = filepath.Join(directory, "file"), event.Remove, 123
+
+	for _, test := range []struct {
+		replace func() error
+		name    string
+	}{
+		{func() error { return nil }, "nothing"},
+		{func() error { return os.WriteFile(directory, nil, 0o600) }, "a file"},
+		{func() error { return errors.Join(os.Remove(directory), os.Symlink(directory, directory)) }, "a looping symlink"},
+	} {
+		err := test.replace()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !objectMatches(deletion) {
+			t.Errorf("a deletion below a directory replaced by %s lost its actor", test.name)
+		}
 	}
 }
 

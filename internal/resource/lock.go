@@ -30,7 +30,9 @@ func LockDirectory(path string) (*DirectoryLock, error) {
 	if err != nil {
 		Close(file)
 
-		return nil, fault.New("repository is in use by another fsledger process: the daemon, verify or outbox clear")
+		return nil, fault.New(
+			"repository is in use by another fsledger process: the daemon, verify, dedupe or outbox clear",
+		)
 	}
 
 	return &DirectoryLock{file: file}, nil

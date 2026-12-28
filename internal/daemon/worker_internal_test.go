@@ -268,6 +268,42 @@ func TestFailedCommitRecoversWithoutMisattribution(t *testing.T) {
 	}
 }
 
+// Git runs the hook, and its automatic maintenance, after recording the commit: the limit can stop it there.
+func TestCommitStoppedAfterBeingRecordedIsPublished(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	writeSource(t, runner, "a", "initial")
+
+	err := runner.reconcile(t.Context(), "Initial snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hook := filepath.Join(runner.repo.Path, ".git", "hooks", "post-commit")
+
+	//nolint:gosec // This test uses only its private temporary directory and the current test process.
+	err = os.WriteFile(hook, []byte("#!/bin/sh\nsleep 30\n"), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runner.repo.Timeout = time.Second
+
+	changed := writeSource(t, runner, "a", "changed")
+	runner.accept(event.Raw{Path: changed, Backend: event.Fanotify, Actor: event.Actor{}})
+	// The failed commit is reconciled at once, and nothing remains to be committed.
+	runner.flush(t.Context(), time.Now().Add(time.Second))
+
+	head := strings.TrimSpace(gitOutput(t, runner, "rev-parse", "HEAD"))
+	if count := strings.TrimSpace(gitOutput(t, runner, "rev-list", "--count", "HEAD")); count != "2" {
+		t.Fatalf("the stopped commit was not recorded: %s commits", count)
+	}
+
+	if runner.dirty || runner.status.LastCommit != head {
+		t.Fatalf("commit to publish: %s, HEAD: %s, dirty: %v", runner.status.LastCommit, head, runner.dirty)
+	}
+}
+
 func TestWatcherReconciliationFlushDoesNotAnnounceFailure(t *testing.T) {
 	t.Parallel()
 	runner := makeWorker(t)
@@ -612,5 +648,29 @@ func TestGitStatusRunsAgainOnlyAfterMirrorChanges(t *testing.T) {
 
 	if runner.status.GitStatus == previous {
 		t.Fatal("git status not refreshed after a mirror change")
+	}
+}
+
+// Starting the watchers of a large tree takes long. A stop requested meanwhile begins no new work, as in the loop: the
+// next start reconciles the same trees.
+func TestStopDuringStartupBeginsNoReconciliation(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	writeSource(t, runner, "file", "pending")
+
+	var logs strings.Builder
+
+	runner.logger = slog.New(slog.NewTextHandler(&logs, nil))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	err := runner.run(ctx, true)
+	if err != nil || runner.status.Running {
+		t.Fatal("worker did not stop cleanly", err)
+	}
+
+	if started := strings.Count(logs.String(), "reconciliation started"); started != 0 {
+		t.Fatalf("%d reconciliations started after the stop request", started)
 	}
 }

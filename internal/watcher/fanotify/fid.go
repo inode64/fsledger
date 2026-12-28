@@ -92,8 +92,14 @@ func parseHandle(record []byte) (pathInfo, error) {
 	return value, nil
 }
 
+// fidPaths names the event's path and a rename's old one. A directory deleted since the event no longer resolves:
+// when it held only one name of a rename, the other one comes with the error.
 func (w *Watcher) fidPaths(info []pathInfo) (string, string, error) {
-	var path, old string
+	var (
+		path, old string
+		deleted   error
+	)
+
 	// Named directory records survive deletion of the target; prefer them over FID.
 	for _, value := range info {
 		if value.name == "" {
@@ -101,24 +107,25 @@ func (w *Watcher) fidPaths(info []pathInfo) (string, string, error) {
 		}
 
 		parent, err := w.handles.Path(value.handle)
-		if err != nil {
-			return "", "", err
-		}
 
-		resolved := filepath.Join(parent, value.name)
-		if value.kind == unix.FAN_EVENT_INFO_TYPE_OLD_DFID_NAME {
-			old = resolved
-		} else {
-			path = resolved
+		switch {
+		case transientFIDError(err):
+			deleted = err
+		case err != nil:
+			return "", "", err
+		case value.kind == unix.FAN_EVENT_INFO_TYPE_OLD_DFID_NAME:
+			old = filepath.Join(parent, value.name)
+		default:
+			path = filepath.Join(parent, value.name)
 		}
 	}
 
-	if path != "" || old != "" {
-		if path == "" {
-			return old, "", nil
-		}
+	if path == "" {
+		path, old = old, ""
+	}
 
-		return path, old, nil
+	if path != "" || deleted != nil {
+		return path, old, deleted
 	}
 
 	for _, value := range info {
@@ -141,7 +148,7 @@ func (w *Watcher) handleFID(data []byte, pid int, pidfd *os.File, reaped bool, m
 	}
 
 	path, old, err := w.fidPaths(info)
-	if err != nil {
+	if path == "" {
 		resource.OptionalFile(pidfd)
 
 		if transientFIDError(err) {
@@ -151,6 +158,12 @@ func (w *Watcher) handleFID(data []byte, pid int, pidfd *os.File, reaped bool, m
 		}
 
 		return err
+	}
+
+	if err != nil {
+		// Reconciliation covers the name that was in the deleted directory, whose own event drops the marks
+		// remembered below it.
+		w.transientPath()
 	}
 
 	w.updateDirectoryCoverage(path, old, mask, hasOldRecord(info))
@@ -182,24 +195,12 @@ func transientFIDError(err error) bool {
 }
 
 func (w *Watcher) unresolvedFID(mask uint64) {
-	if mask&unix.FAN_ONDIR == 0 {
-		w.transientPath()
-
-		return
-	}
-
-	if mask&(unix.FAN_RENAME|unix.FAN_MOVED_FROM) != 0 {
-		w.loss("fanotify could not resolve moved directory coverage")
-
-		return
-	}
-
-	// A deleted directory's mark dies with its inode. Without a path, forgetMarks cannot drop the
-	// remembered identity, and a recreated directory that reuses the inode (no birth time) would then
-	// look covered while the kernel has no mark: mark the tree again. A deletion left nothing unwatched
-	// behind, though, and the parent is usually gone too after a recursive removal, so a reconciliation
-	// covers it without reporting a loss on every rm -r.
-	if mask&unix.FAN_DELETE != 0 {
+	// A deleted directory's mark dies with its inode, and a moved one leaves its name. Without a path, forgetMarks
+	// cannot drop the remembered identity, and a recreated directory that reuses the inode (no birth time) would
+	// then look covered while the kernel has no mark: mark the tree again. Nothing is left unwatched behind,
+	// though: a parent that no longer resolves was deleted, once everything in it was deleted or moved on, each
+	// with its own event. So a reconciliation covers it without reporting a loss on every rm -r.
+	if mask&unix.FAN_ONDIR != 0 && mask&(unix.FAN_DELETE|unix.FAN_RENAME|unix.FAN_MOVED_FROM) != 0 {
 		w.invalidateCoverage()
 	}
 

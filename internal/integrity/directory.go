@@ -16,11 +16,22 @@ const DirectoryFlags = unix.O_PATH | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O
 // ReadDirectoryFlags opens the same component to list or sync it, which an O_PATH descriptor refuses.
 const ReadDirectoryFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
 
+// OpenDirectory opens a directory in parent with DirectoryFlags or ReadDirectoryFlags, and repeats an
+// interrupted open, see Statx.
+func OpenDirectory(parent int, name string, flags int) (int, error) {
+	for {
+		fd, err := unix.Openat(parent, name, flags, 0)
+		if !errors.Is(err, unix.EINTR) {
+			return fd, fault.Wrap("openat", err)
+		}
+	}
+}
+
 // Descend opens parts below the directory fd without following symlinks and consumes fd, even on failure.
 // A nonzero mode creates each missing directory with it and makes the creation durable.
 func Descend(fd int, parts []string, mode uint32) (int, error) {
 	for _, part := range parts {
-		next, err := unix.Openat(fd, part, DirectoryFlags, 0)
+		next, err := OpenDirectory(fd, part, DirectoryFlags)
 		if errors.Is(err, os.ErrNotExist) && mode != 0 {
 			err = unix.Mkdirat(fd, part, mode)
 			if err == nil {
@@ -28,7 +39,7 @@ func Descend(fd int, parts []string, mode uint32) (int, error) {
 			}
 
 			if err == nil || errors.Is(err, os.ErrExist) {
-				next, err = unix.Openat(fd, part, DirectoryFlags, 0)
+				next, err = OpenDirectory(fd, part, DirectoryFlags)
 			}
 		}
 

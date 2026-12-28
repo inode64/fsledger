@@ -63,16 +63,20 @@ func (w *worker) syncRemote(ctx context.Context, now time.Time) {
 	defer stop()
 
 	err = w.syncFetched(operation, remote, now)
-	if err != nil {
-		w.status.SyncBlocked = err.Error()
-		if errors.Is(err, inbound.ErrConflict) {
-			w.setSyncConflict(err.Error())
+	if err == nil {
+		return
+	}
 
-			return
-		}
+	reason := err.Error()
 
+	if errors.Is(err, inbound.ErrConflict) {
+		w.setSyncConflict(reason)
+	} else if reason != w.status.SyncBlocked {
+		// A deferred or unstable path may postpone every fetch for days.
 		w.logger.Warn("incoming synchronization postponed", "error", err)
 	}
+
+	w.status.SyncBlocked = reason
 }
 
 // setFetchError records the failure of a fetch, or a successful one with an empty failure. A remote may be
@@ -122,8 +126,11 @@ func (w *worker) fetchRemote(ctx context.Context) (string, error) {
 
 func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) error {
 	if remote == "" {
-		w.status.SyncBlocked = ""
-		w.setSyncConflict("")
+		err := w.discardIncoming(ctx, "")
+		if err != nil {
+			return err
+		}
+
 		// The branch may have been deleted after an earlier successful publication.
 		w.status.LastPublishedCommit = ""
 		w.publish(ctx, now)
@@ -137,15 +144,7 @@ func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) 
 	}
 
 	if local == remote {
-		err = w.discardIncoming(ctx)
-		if err != nil {
-			return err
-		}
-
-		w.status.SyncBlocked = ""
-		w.setSyncConflict("")
-
-		return nil
+		return w.discardIncoming(ctx, "")
 	}
 
 	localAhead, err := w.repo.IsAncestor(ctx, remote, local)
@@ -154,13 +153,11 @@ func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) 
 	}
 
 	if localAhead {
-		err = w.discardIncoming(ctx)
+		err = w.discardIncoming(ctx, "")
 		if err != nil {
 			return err
 		}
 
-		w.status.SyncBlocked = ""
-		w.setSyncConflict("")
 		w.status.LastPublishedCommit = ""
 		w.publish(ctx, now)
 
@@ -173,28 +170,27 @@ func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) 
 	}
 
 	if !remoteAhead {
-		w.status.SyncBlocked = ""
-		w.setSyncConflict("local and remote histories have diverged; automatic merge is disabled")
-
-		return nil
+		return w.discardIncoming(ctx, "local and remote histories have diverged; automatic merge is disabled")
 	}
 
 	return w.beginIncoming(ctx, local, remote)
 }
 
-// discardIncoming drops a conflicted plan once the branch no longer leads local history: its target was
-// resolved by hand, and keeping it would restore the conflict at each reconciliation and after restarts.
-func (w *worker) discardIncoming(ctx context.Context) error {
-	if w.incoming == nil || w.incoming.Conflict == "" {
-		return nil
+// discardIncoming drops a conflicted plan once the branch no longer leads local history, and records the conflict
+// that remains, if any. Its target was resolved by hand or has diverged: keeping it would restore the old conflict
+// at each reconciliation and after restarts.
+func (w *worker) discardIncoming(ctx context.Context, remaining string) error {
+	if w.incoming != nil && w.incoming.Conflict != "" {
+		err := w.catalog.SaveIncoming(ctx, nil)
+		if err != nil {
+			return err
+		}
+
+		w.incoming = nil
 	}
 
-	err := w.catalog.SaveIncoming(ctx, nil)
-	if err != nil {
-		return err
-	}
-
-	w.incoming = nil
+	w.status.SyncBlocked = ""
+	w.setSyncConflict(remaining)
 
 	return nil
 }
@@ -341,10 +337,17 @@ func (w *worker) incomingPolicy() (string, error) {
 }
 
 func (w *worker) resumeIncoming(ctx context.Context) error {
-	if !w.incomingActive() {
-		if w.incoming != nil {
-			w.setSyncConflict(w.incoming.Conflict)
+	if w.incoming == nil {
+		return nil
+	}
+
+	if w.incoming.Conflict != "" {
+		// Once synchronization is disabled, nobody has to resolve the conflict and no fetch would drop its plan.
+		if !w.cfg.Storage.Git.Bidirectional {
+			return w.discardIncoming(ctx, "")
 		}
+
+		w.setSyncConflict(w.incoming.Conflict)
 
 		return nil
 	}

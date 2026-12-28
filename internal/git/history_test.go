@@ -22,11 +22,21 @@ func TestHasHistoryDistinguishesUnbornHeadFromFailure(t *testing.T) {
 	}
 
 	writeRepositoryFile(t, repository, "etc/motd", "v1")
-	commitDated(t, repository, time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC), "first")
+	head := commitDated(t, repository, time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC), "first")
 
 	history, err = repository.HasHistory(t.Context())
 	if err != nil || !history {
 		t.Fatalf("committed HEAD: history=%v error=%v", history, err)
+	}
+
+	err = os.Remove(filepath.Join(repository.Path, ".git", "objects", head[:2], head[2:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	history, err = repository.HasHistory(t.Context())
+	if err == nil || history {
+		t.Fatalf("lost commit treated as an unborn HEAD: history=%v error=%v", history, err)
 	}
 
 	err = os.WriteFile(filepath.Join(repository.Path, ".git", "HEAD"), []byte("not-a-reference\n"), 0o600)

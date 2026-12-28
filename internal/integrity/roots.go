@@ -228,7 +228,7 @@ func identify(path string) (rootIdentity, error) {
 
 	var stat unix.Stat_t
 
-	err = unix.Fstatat(parent, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
+	err = lstatAt(parent, name, &stat)
 	if err != nil {
 		return rootIdentity{}, fault.Wrap("stat source root", err)
 	}
@@ -342,7 +342,8 @@ func (guard *RootGuard) checkRoots(roots []string, remount bool) error {
 	return nil
 }
 
-// Statx repeats an interrupted statx, which a network filesystem can return.
+// Statx repeats an interrupted statx. The Go runtime signals its own threads to preempt goroutines, and a network
+// or FUSE filesystem may answer the request that a signal interrupts with EINTR.
 func Statx(directory int, name string, flags, mask int, stat *unix.Statx_t) error {
 	for {
 		err := unix.Statx(directory, name, flags, mask, stat)

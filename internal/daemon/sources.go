@@ -46,9 +46,10 @@ func (w *worker) recordSources(sources config.Sources) {
 		w.logger.Debug("configured sources absent", "paths", sources.Missing)
 	}
 
-	if !slices.Equal(w.status.SkippedSources, sources.Skipped) {
-		for _, reason := range sources.Skipped {
-			w.warn(skippedReason(reason))
+	for _, source := range sources.Skipped {
+		// One that is still skipped was announced then, and its warning stays until it can be read.
+		if !slices.Contains(w.status.SkippedSources, source) {
+			w.warn(skippedReason(source))
 		}
 	}
 
@@ -63,6 +64,10 @@ func (w *worker) recoverable(reason string) bool {
 	return !slices.ContainsFunc(w.status.SkippedSources, func(source string) bool {
 		return skippedReason(source) == reason
 	})
+}
+
+func (w *worker) recoverableReasons() []string {
+	return slices.DeleteFunc(slices.Clone(w.errorReasons), func(reason string) bool { return !w.recoverable(reason) })
 }
 
 // refreshSources re-reads what the configured paths select. It reports a pending change, which

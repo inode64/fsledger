@@ -13,11 +13,17 @@ func (w *worker) flushReconciliation(ctx context.Context, now time.Time) {
 		return
 	}
 
+	// Read first: new mounts and sources below give up the attribution too.
+	reason := "scheduled or requested"
+	if w.contaminated {
+		reason = "overflow or retry"
+	}
+
 	// A filesystem mounted at a source since the last attempt restarts its watchers before the walk.
 	err := w.recordMounts(ctx)
 	if err == nil {
 		w.applySources(ctx)
-		err = w.reconcile(ctx, reconciliationMessage("overflow or retry"))
+		err = w.reconcile(ctx, reconciliationMessage(reason))
 	}
 
 	if err != nil {

@@ -152,6 +152,36 @@ func TestDeliveryKeepsPathBytes(t *testing.T) {
 	}
 }
 
+// The reason of an error can quote such a name, and every attempt stores its delivery again.
+func TestDeliveryKeepsReasonBytes(t *testing.T) {
+	t.Parallel()
+
+	const reason = "source skipped: /srv/name\xff: permission denied"
+
+	store := testStore(t)
+
+	err := store.Announce(t.Context(), config.NotificationError, reason)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		due, dueErr := store.Due(t.Context())
+		if dueErr != nil || len(due) == 0 {
+			t.Fatal(due, dueErr)
+		}
+
+		if due[0].Message.Reason != reason {
+			t.Fatalf("reason changed in the queue: %q", due[0].Message.Reason)
+		}
+
+		err = store.ProgressMany(t.Context(), []int64{due[0].ID}, Progress{Fingerprint: "part", Sent: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Every delivery carries its own evidence: no change history is kept once it is delivered.
 func TestDeliveriesCarryEvidenceWithoutHistory(t *testing.T) {
 	t.Parallel()

@@ -124,3 +124,16 @@ func TestUnmaskablePathNameIsOmitted(t *testing.T) {
 		t.Fatal("unmaskable path name was not omitted", text, status, requests.Load())
 	}
 }
+
+// As with a name, the limits of redaction cost the summary of that file and not of the whole commit.
+func TestUnmaskableTextIsOmitted(t *testing.T) {
+	t.Parallel()
+
+	repo, staged := stagedTexts(t, "VALUE=one\n", strings.Repeat(pathSecret+" ", 1025))
+	versions := map[string]string{"/token-list": staged["/config"]}
+
+	text, status := pathRedactionSession(t, "https://unused.invalid").Summarize(t.Context(), repo, versions)
+	if !strings.Contains(text, "1 archivos autorizados omitidos") {
+		t.Fatalf("text %q, status %q", text, status)
+	}
+}

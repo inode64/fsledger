@@ -219,17 +219,17 @@ func (s *Sync) apply(ctx context.Context, path string, mode copyMode) error {
 	}
 
 	// See gitRefused; removing also drops a copy made before.
-	if gitRefusedPath(path) {
+	if gitRefused(path) {
 		return s.remove(path)
 	}
 
 	directory, err := sourceDirectory(path)
-	if integrity.Missing(err) {
+	if unplaced(err) {
 		return s.remove(path)
 	}
 
 	if err != nil {
-		return fmt.Errorf("stat source: %w", err)
+		return fmt.Errorf("mirror %s: %w", path, err)
 	}
 
 	if directory {
@@ -242,11 +242,17 @@ func (s *Sync) apply(ctx context.Context, path string, mode copyMode) error {
 	}
 
 	err = s.copyStable(ctx, path, relative, mode)
-	if integrity.Missing(err) {
+	if unplaced(err) {
 		return s.remove(path)
 	}
 
 	return err
+}
+
+// unplaced reports a copy with no place in the mirror: its source is gone, or the mirror's filesystem refuses a name,
+// or a symlink target, for a length that the source's filesystem accepts.
+func unplaced(err error) bool {
+	return integrity.Missing(err) || errors.Is(err, unix.ENAMETOOLONG)
 }
 
 // sourceDirectory never resolves a symlinked parent: os.Lstat would find the name
@@ -301,11 +307,16 @@ func (s *Sync) remove(path string) error {
 	s.cache.DeleteSubtree(path)
 
 	present, err := s.realParents(relative)
-	if err != nil || !present {
-		return err
+	if err == nil && present {
+		err = s.removeEntry(relative)
 	}
 
-	return s.removeEntry(relative)
+	// There is no copy under a name that the mirror's filesystem refuses.
+	if errors.Is(err, unix.ENAMETOOLONG) {
+		return nil
+	}
+
+	return err
 }
 
 // removeEntry deletes a mirror entry and forgets any directory the running walk knew below it.
@@ -375,7 +386,7 @@ func (s *Sync) copy(ctx context.Context, path, relative string, mode copyMode) e
 
 	err = unix.Fstatat(parent, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
 	if err != nil {
-		return fmt.Errorf("source stat: %w", err)
+		return fmt.Errorf("stat source %s: %w", path, err)
 	}
 
 	switch stat.Mode & unix.S_IFMT {
@@ -407,7 +418,7 @@ func (s *Sync) copyLink(parent int, name, path, relative string) error {
 	}
 
 	if readErr != nil {
-		return fault.Wrap("mirror operation", readErr)
+		return fmt.Errorf("read source symlink %s: %w", path, readErr)
 	}
 
 	if n == len(buffer) {
@@ -476,20 +487,9 @@ func (s *Sync) copyRegular(
 		}
 	}
 
-	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	// The caller saw a regular file: a symlink (ELOOP under O_NOFOLLOW) or a socket (ENXIO) replaced it since.
-	if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENXIO) {
-		return fmt.Errorf("%w: source replaced before opening: %s", integrity.ErrUnstable, path)
-	}
-
-	// Another process holds a lease on the file. This refused open already asked it to give the lease up,
-	// so a later copy can read the file.
-	if errors.Is(err, unix.EWOULDBLOCK) {
-		return fmt.Errorf("%w: source is leased to another process: %s", integrity.ErrUnstable, path)
-	}
-
+	fd, _, err := integrity.OpenRegular(parent, name)
 	if err != nil {
-		return fmt.Errorf("open source %s: %w", path, err)
+		return fmt.Errorf("copy %s: %w", path, err)
 	}
 
 	source := os.NewFile(uintptr(fd), path)
@@ -655,7 +655,7 @@ func (s *Sync) walkEntry(ctx context.Context, walk *sourceWalk, path string, dir
 		return fault.Wrap("walk cancelled", err)
 	}
 
-	if s.walkExcluded(path, walk.source) {
+	if s.walkExcluded(path, walk.source) || gitRefused(path) {
 		return nil
 	}
 
@@ -676,12 +676,7 @@ func (s *Sync) walkEntry(ctx context.Context, walk *sourceWalk, path string, dir
 	}
 
 	for _, entry := range entries {
-		child := filepath.Join(path, entry.Name())
-		if gitRefused(child, entry) {
-			continue
-		}
-
-		err = s.walkEntry(ctx, walk, child, entry.IsDir())
+		err = s.walkEntry(ctx, walk, filepath.Join(path, entry.Name()), entry.IsDir())
 		if err != nil {
 			return err
 		}
@@ -702,7 +697,7 @@ func readSourceDirectory(path string) ([]os.DirEntry, error) {
 		return nil, fmt.Errorf("open source parent %s: %w", path, err)
 	}
 
-	fd, err := unix.Openat(parent, name, integrity.ReadDirectoryFlags, 0)
+	fd, err := integrity.OpenDirectory(parent, name, integrity.ReadDirectoryFlags)
 	resource.FD(parent)
 
 	if integrity.Replaced(err) {
@@ -735,7 +730,9 @@ func (s *Sync) prune(ctx context.Context, roots []string, seen map[string]bool, 
 
 	var stale []string
 
-	err := fs.WalkDir(s.root.FS(), ".", func(path string, entry fs.DirEntry, walkErr error) error {
+	err := fs.WalkDir(mirrorFS{FS: s.root.FS(), root: s.root}, ".", func(
+		path string, entry fs.DirEntry, walkErr error,
+	) error {
 		cancelErr := ctx.Err()
 		if cancelErr != nil {
 			return fault.Wrap("prune cancelled", cancelErr)
@@ -767,6 +764,27 @@ func (s *Sync) prune(ctx context.Context, roots []string, seen map[string]bool, 
 	}
 
 	return s.removeStale(ctx, stale)
+}
+
+// mirrorFS lists mirror directories through the root itself: the file system of an os.Root refuses a name that is
+// not valid UTF-8, which any source may contain.
+type mirrorFS struct {
+	fs.FS
+
+	root *os.Root
+}
+
+// ReadDir lets fs.WalkDir enter a directory whatever its name.
+func (mirror mirrorFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	directory, err := mirror.root.Open(name)
+	if err != nil {
+		return nil, fault.Wrap("open mirror directory", err)
+	}
+	defer resource.Close(directory)
+
+	entries, err := directory.ReadDir(-1)
+
+	return entries, fault.Wrap("read mirror directory", err)
 }
 
 func skipDirectory(entry fs.DirEntry) error {
@@ -926,7 +944,7 @@ func (s *Sync) copySeen(ctx context.Context, path string, mode copyMode, seen ma
 	seen[relative] = true
 
 	err = s.copyStable(ctx, path, relative, mode)
-	if integrity.Missing(err) {
+	if unplaced(err) {
 		delete(seen, relative)
 
 		return nil
@@ -944,17 +962,12 @@ func (s *Sync) walkExcluded(path, source string) bool {
 	return s.exclude.MatchEntry(path)
 }
 
-// gitRefused reports entries Git rejects on every platform: one in the worktree fails the whole
-// git add. Left unseen, a copy made before is pruned; the catalog still records the source.
-func gitRefused(path string, entry fs.DirEntry) bool {
-	return gitRefusedPath(path) || entry.Type()&fs.ModeSymlink != 0 && pathutil.HasGitModulesAlias(path)
-}
-
-// gitRefusedPath reports paths Git cannot store whatever they name: an alias of .git, or one too long.
+// gitRefused reports paths Git cannot store whatever they name: an alias of .git, or one too long. One in the
+// worktree fails the whole git add. Left unseen, a copy made before is pruned; the catalog still records the source.
 // Git names a worktree entry by its path below the worktree, which is the source path without its leading
 // slash, and adds a slash to open a directory: the kernel lets it stat a source path of PATH_MAX bytes and
 // list a directory one byte shorter. Paths that reach PATH_MAX are left out, as the watchers do.
-func gitRefusedPath(path string) bool {
+func gitRefused(path string) bool {
 	return pathutil.HasGitAlias(path) || len(path) >= unix.PathMax
 }
 

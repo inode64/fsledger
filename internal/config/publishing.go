@@ -54,7 +54,7 @@ func validateRemote(remote string) error {
 	}
 
 	endpoint, err := url.Parse(remote)
-	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "ssh" && endpoint.Scheme != httpsScheme) ||
+	if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "ssh" && endpoint.Scheme != httpsScheme) ||
 		endpoint.RawQuery != "" || endpoint.Fragment != "" {
 		return fault.New("Git remote must be a remote name, absolute path, SSH URL or HTTPS URL")
 	}

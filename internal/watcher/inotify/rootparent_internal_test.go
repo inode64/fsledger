@@ -138,6 +138,64 @@ func TestReplacedParentIsWatchedAgain(t *testing.T) {
 	waitEvent(t, detector, root, "")
 }
 
+// The move of a directory above the parent takes every watch along, and none reports it: only looking at the parent
+// tells that another one stands there, or none. The watcher is not started: its own checks use the same state.
+func TestReplacedAncestorIsWatchedAgain(t *testing.T) {
+	t.Parallel()
+
+	ancestor := filepath.Join(t.TempDir(), "app")
+	root := filepath.Join(ancestor, "current", "config")
+	moved, replacement := ancestor+".old", ancestor+".new"
+
+	err := errors.Join(os.MkdirAll(root, 0o700), os.MkdirAll(filepath.Join(replacement, "current", "config"), 0o700))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector := newWatcher(t, root)
+	detector.restoreCoverage(t.Context())
+	detector.checkParent()
+
+	if detector.PollingRequired() || len(detector.Events()) != 0 {
+		t.Fatal("the same parent was taken for another one")
+	}
+
+	err = errors.Join(os.Rename(ancestor, moved), os.Rename(replacement, ancestor))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector.checkParent()
+	waitReason(t, detector, root, ParentReason)
+	detector.restoreCoverage(t.Context())
+
+	if detector.PollingRequired() || !detector.ReconciliationPending() || detector.Dirty() {
+		t.Fatal("coverage stayed lost after the walk, or what changed before it was not reconciled")
+	}
+
+	created := filepath.Join(root, "created")
+	writeFile(t, filepath.Join(moved, "current", "config", "moved"))
+	writeFile(t, created)
+
+	if native := <-detector.native.Events; native.Name != created {
+		t.Fatal("the watches still follow the directory moved away:", native)
+	}
+
+	err = os.Rename(ancestor, replacement)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector.checkParent()
+	waitReason(t, detector, root, ParentReason)
+	detector.restoreCoverage(t.Context())
+	detector.checkParent()
+
+	if !detector.PollingRequired() || len(detector.Events()) != 0 {
+		t.Fatal("a missing parent was taken for a covered one, or reported again")
+	}
+}
+
 // Nothing reports the return of a deleted parent, so every walk that misses it must ask for another one. The
 // watcher is not started: its own walks would take the request.
 func TestMissingParentIsWaitedFor(t *testing.T) {

@@ -5,10 +5,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/inode64/fsledger/internal/event"
+	"github.com/inode64/fsledger/internal/filter"
 )
 
-// A flush request is a plain file the daemon finds by name: asking twice is the same request, and a link planted
-// in its place is refused, by the CLI and by the daemon, instead of being followed.
+// A flush request is a plain file the daemon finds by name: asking twice before it does is the same request, and a link
+// planted in its place is refused, by the CLI and by the daemon, instead of being followed.
 func TestFlushRequestIsIdempotentAndRefusesLinks(t *testing.T) {
 	t.Parallel()
 
@@ -57,5 +61,55 @@ func TestFlushRequestIsIdempotentAndRefusesLinks(t *testing.T) {
 	err = RequestFlush(runner.cfg, "missing")
 	if err == nil {
 		t.Fatal("a flush of an unknown repository was queued")
+	}
+}
+
+// A request repeated while the first one runs may ask for a change that the walk had already passed: it is another one.
+func TestFlushRequestedDuringAFlushIsNotLost(t *testing.T) {
+	t.Parallel()
+
+	runner, noise, _ := deferFixture(t, []filter.Rule{{Paths: []string{noisePattern}, Users: nil, CommandRegex: nil}})
+
+	flush := func() {
+		t.Helper()
+
+		err := RequestFlush(runner.cfg, runner.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	flush()
+
+	err := runner.checkFlushRequest()
+	if err != nil || !runner.forceCommit {
+		t.Fatal("request not taken", err)
+	}
+
+	err = runner.reconcile(t.Context(), "flush")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The reconciliation has walked the tree but not ended the request yet.
+	writeSource(t, runner, "noise", "changed behind the walk")
+	flush()
+
+	err = runner.completeFlushRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	commitEvent(t, runner, noise, event.Actor{})
+
+	err = runner.checkFlushRequest()
+	if err != nil || !runner.forceCommit {
+		t.Fatalf("repeated request lost with %d deferred paths: %v", len(runner.deferred), err)
+	}
+
+	runner.flush(t.Context(), time.Now())
+
+	if len(runner.deferred) != 0 || runner.forceCommit {
+		t.Fatal("repeated request did not finish")
 	}
 }

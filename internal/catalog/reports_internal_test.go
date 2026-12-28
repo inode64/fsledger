@@ -21,6 +21,34 @@ func reportSettings() config.Reports {
 	}
 }
 
+// The daemon does not wait for the time to be synchronized: what it scheduled with a clock that was ahead must not
+// silence the reports until that date.
+func TestReportsResumeAfterTheClockIsSetBack(t *testing.T) {
+	t.Parallel()
+
+	store := testStore(t)
+	now := configureReportClock(t, store)
+	started := *now
+
+	for _, clock := range []time.Time{started.AddDate(1, 0, 0), started} {
+		*now = clock
+
+		draft, err := store.NextReport(t.Context())
+		if err != nil || draft != nil {
+			t.Fatalf("a report without changes: %+v %v", draft, err)
+		}
+	}
+
+	observeRecords(t, store, "observed", workloadRecord(0))
+
+	*now = started.Add(time.Minute)
+
+	period := nextReport(t, store).Message.Report
+	if period.From > period.Until {
+		t.Fatalf("a period from %s to %s", time.Unix(0, period.From).UTC(), time.Unix(0, period.Until).UTC())
+	}
+}
+
 func TestReportIgnoreDisabledAlertsAndDeferredMetadata(t *testing.T) {
 	t.Parallel()
 	store := testStore(t)

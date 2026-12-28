@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"time"
+	"unicode/utf8"
 
 	"github.com/inode64/fsledger/internal/fault"
 )
@@ -134,12 +135,33 @@ func (store *Store) readDelivery(identifier int64) (Delivery, bool, error) {
 	return delivery, err == nil, err
 }
 
+// storedDelivery adds the bytes of a reason that is not valid UTF-8, which JSON would replace.
+type storedDelivery struct {
+	*Delivery
+
+	RawReason []byte `json:"raw_reason,omitempty"`
+}
+
 func decodeDelivery(data []byte) (Delivery, error) {
 	var delivery Delivery
 
-	err := decode(data, &delivery, "decode delivery")
+	stored := storedDelivery{Delivery: &delivery, RawReason: nil}
+
+	err := decode(data, &stored, "decode delivery")
+	if len(stored.RawReason) != 0 {
+		delivery.Message.Reason = string(stored.RawReason)
+	}
 
 	return delivery, err
+}
+
+func (transaction *transaction) putDelivery(delivery Delivery) {
+	stored := storedDelivery{Delivery: &delivery, RawReason: nil}
+	if !utf8.ValidString(delivery.Message.Reason) {
+		stored.RawReason = []byte(delivery.Message.Reason)
+	}
+
+	transaction.put(numberKey(outboxPrefix, delivery.ID), stored)
 }
 
 // keyNumber decodes the number numberKey appended after a prefix.
@@ -198,7 +220,7 @@ func (transaction *transaction) enqueueDelivery(message Message, destination, ve
 		ID: transaction.state.NextDelivery, NextAttempt: due.UnixNano(), LastError: "", Attempts: 0,
 		Exhausted: false, Rejected: false,
 	}
-	transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
+	transaction.putDelivery(delivery)
 	transaction.set(deliveryDue(delivery), nil)
 	transaction.state.Stats.PendingNotifications++
 }
@@ -315,15 +337,20 @@ func (store *Store) Announce(ctx context.Context, event, reason string) error {
 	})
 }
 
-// Due selects up to 1024 due messages, then completes any partly delivered digest crossing that boundary.
+// Due selects up to 1024 due messages, fewer when they are large, then completes any partly delivered digest
+// crossing that boundary.
 func (store *Store) Due(ctx context.Context) ([]Delivery, error) {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
-	const limit = 1024
+	const (
+		limit = 1024
+		// About a page of full messages of several paths: one with a single path can take far more than those.
+		limitBytes = limit * notificationBatchBytes
+	)
 
 	now := store.now()
-	deliveries := make([]Delivery, 0)
+	deliveries, size := make([]Delivery, 0), 0
 
 	var postponed []postponement
 
@@ -332,8 +359,9 @@ func (store *Store) Due(ctx context.Context) ([]Delivery, error) {
 			return fault.New("invalid delivery schedule key")
 		}
 
-		// Postponed deliveries are decoded and rewritten too: they count toward the same bound.
-		if binary.BigEndian.Uint64(suffix[:8]) > uint64(now.UnixNano()) || len(deliveries)+len(postponed) == limit {
+		// Postponed deliveries are decoded and rewritten too: they count toward the same bounds.
+		if binary.BigEndian.Uint64(suffix[:8]) > uint64(now.UnixNano()) ||
+			len(deliveries)+len(postponed) == limit || size >= limitBytes {
 			return errStop
 		}
 
@@ -341,6 +369,8 @@ func (store *Store) Due(ctx context.Context) ([]Delivery, error) {
 		if err != nil {
 			return err
 		}
+
+		size += len(data)
 
 		delivery, err := decodeDelivery(data)
 		if err != nil {
@@ -388,7 +418,7 @@ func (store *Store) postpone(postponed []postponement) error {
 			delivery := item.delivery
 			transaction.remove(deliveryDue(delivery))
 			delivery.NextAttempt = item.due.UnixNano()
-			transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
+			transaction.putDelivery(delivery)
 			transaction.set(deliveryDue(delivery), nil)
 		}
 
@@ -474,7 +504,7 @@ func (store *Store) RetryExhausted(ctx context.Context) (int, error) {
 
 		for _, delivery := range deliveries {
 			delivery.Exhausted, delivery.Attempts, delivery.NextAttempt = false, 0, now.UnixNano()
-			transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
+			transaction.putDelivery(delivery)
 			transaction.set(deliveryDue(delivery), nil)
 		}
 
@@ -513,7 +543,7 @@ func (store *Store) ProgressMany(ctx context.Context, identifiers []int64, progr
 			}
 
 			delivery.Progress = progress
-			transaction.put(numberKey(outboxPrefix, identifier), delivery)
+			transaction.putDelivery(delivery)
 		}
 
 		return nil
@@ -625,14 +655,14 @@ func (transaction *transaction) reschedule(delivery Delivery, due time.Time, out
 
 	if outcome.failed && delivery.Attempts >= MaxDeliveryAttempts {
 		delivery.Exhausted = true
-		transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
+		transaction.putDelivery(delivery)
 		transaction.state.Stats.ExhaustedNotifications++
 
 		return true
 	}
 
 	delivery.NextAttempt = due.UnixNano()
-	transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
+	transaction.putDelivery(delivery)
 	transaction.set(deliveryDue(delivery), nil)
 
 	return false

@@ -30,3 +30,8 @@ checkconfig() {
 start_pre() {
     checkconfig
 }
+
+# A restart stops the daemon first, so an invalid configuration would leave nothing watching the sources.
+stop_pre() {
+    [ "${RC_CMD}" != restart ] || checkconfig
+}

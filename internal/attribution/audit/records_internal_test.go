@@ -50,6 +50,8 @@ func TestAuditOperationClassifiesSyscalls(t *testing.T) {
 		{data: syscallData(openAt, "", "", flags(unix.O_CREAT|unix.O_TRUNC)), operation: event.Write},
 		{data: syscallData(openAt, "", "", flags(unix.O_CLOEXEC|unix.O_NOFOLLOW)), operation: ""},
 		{data: syscallData(openAt, "", "", "not hexadecimal"), operation: ""},
+		{data: map[string]string{syscallField: "openat2", "oflag": "02000000"}, operation: ""},
+		{data: map[string]string{syscallField: "openat2", "oflag": "0100101"}, operation: event.Write},
 		{data: syscallData("read"), operation: ""},
 	} {
 		if got := auditOperation(test.data); got != test.operation {
@@ -76,6 +78,7 @@ func TestCWDRelativeRequiresATFDCWD(t *testing.T) {
 		{data: syscallData("symlinkat", "", descriptor), relative: false},
 		{data: syscallData("fchmodat", descriptor), relative: false},
 		{data: syscallData("utimensat", wide), relative: true},
+		{data: syscallData("openat2", descriptor), relative: false},
 		{data: syscallData("unlink"), relative: true},
 	} {
 		if got := cwdRelative(test.data); got != test.relative {

@@ -129,14 +129,14 @@ func TestTemplateDocumentsAreStrict(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {
-		name, document string
+		name, document, cause string
 	}{
-		{"plain text", "plain {{.Repository}}"},
-		{"missing subject", "body: '{{.Repository}}'"},
-		{"missing body", "subject: '{{.Repository}}'"},
-		{"unknown field", "subject: ok\nbody: ok\nhtml: no"},
-		{"invalid subject", "subject: '{{'\nbody: ok"},
-		{"invalid body", "subject: ok\nbody: '{{'"},
+		{"plain text", "plain {{.Repository}}", ""},
+		{"missing subject", "body: '{{.Repository}}'", "change"},
+		{"missing body", "subject: '{{.Repository}}'", "change"},
+		{"unknown field", "subject: ok\nbody: ok\nhtml: no", "html"},
+		{"invalid subject", "subject: '{{'\nbody: ok", "change:subject:1: unclosed action"},
+		{"invalid body", "subject: ok\nbody: |\n  {{if .Count}}\n  {{nope}}", `change:body:2: function "nope" not defined`},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -152,7 +152,7 @@ func TestTemplateDocumentsAreStrict(t *testing.T) {
 				t.Fatal("invalid template document accepted")
 			}
 
-			if testCase.name == "unknown field" && !strings.Contains(err.Error(), "html") {
+			if !strings.Contains(err.Error(), testCase.cause) {
 				t.Fatal("rejection hides its cause", err)
 			}
 		})
@@ -171,6 +171,7 @@ func TestCatalogRejections(t *testing.T) {
 		{"envelope", singleCatalog, "repositories: {}", "repositories"},
 		{"duplicate", "paths: {repositories: [repo.yaml, repo.yaml]}", "paths: [/etc]", "duplicate repository"},
 		{"documents", singleCatalog, "paths: [/etc]\n---\npaths: [/srv]", "one YAML document"},
+		{"commented out", singleCatalog, "# paths: [/etc]\n", "repo.yaml\": configuration is empty"},
 		{"no repos", "{}", "", "at least one repository"},
 		{"profile", singleCatalog, "paths: [/etc]\nexclude: [missing]", "unknown exclusion"},
 	} {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/inode64/fsledger/internal/event"
 	"github.com/inode64/fsledger/internal/grouping"
+	"github.com/inode64/fsledger/internal/watcher"
 )
 
 // A due unstable-path retry waits for pending groups as a scheduled reconciliation does: draining them
@@ -48,5 +49,44 @@ func TestUnstableRetryKeepsPendingGroupsDebounced(t *testing.T) {
 	if groups, _ := runner.manager.Pending(); groups != 0 || runner.status.Scan.Started.Before(now) ||
 		!strings.Contains(gitOutput(t, runner, "log", "--format=%B"), "4242") {
 		t.Fatal("the unstable retry never ran", groups, runner.status.Scan.Started)
+	}
+}
+
+// A scan that a watcher asks for is no loss: fanotify wants one whenever a nested tree is removed. Draining the pending
+// groups for it would cut commit.debounce, and with Audit its correlation delay, short.
+func TestWatcherRequestKeepsPendingGroupsDebounced(t *testing.T) {
+	t.Parallel()
+
+	runner := makeWorker(t)
+	runner.cfg.Commit.Debounce, runner.cfg.Commit.MaxDelay = time.Hour, 2*time.Hour
+	runner.manager = grouping.New(runner.cfg.Commit.Grouping, time.Hour, 2*time.Hour)
+
+	err := runner.reconcile(t.Context(), "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector := watcher.NewQueue(1)
+	runner.watchers = []watcher.Watcher{&queuedDetector{Queue: detector}}
+
+	queueWrite(t, runner, "file")
+
+	started := runner.status.Scan.Started
+	now := time.Now()
+
+	// A long removal asks for a scan again and again.
+	for tick := range 3 {
+		detector.RequestReconciliation()
+		runner.flush(t.Context(), now.Add(time.Duration(tick)*time.Second))
+	}
+
+	if groups, _ := runner.manager.Pending(); groups != 1 || !runner.status.Scan.Started.Equal(started) {
+		t.Fatalf("a watcher request drained the pending groups: %d left", groups)
+	}
+
+	runner.flush(t.Context(), now.Add(3*time.Hour))
+
+	if groups, _ := runner.manager.Pending(); groups != 0 || runner.status.Scan.Started.Equal(started) {
+		t.Fatal("the requested reconciliation never ran", groups)
 	}
 }

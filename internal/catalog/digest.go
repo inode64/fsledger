@@ -168,7 +168,7 @@ func (store *Store) exhaustDigest(deliveries []Delivery) error {
 
 			transaction.remove(deliveryDue(delivery))
 			delivery.Exhausted = true
-			transaction.put(numberKey(outboxPrefix, delivery.ID), delivery)
+			transaction.putDelivery(delivery)
 			transaction.state.Stats.ExhaustedNotifications++
 			exhausted++
 		}

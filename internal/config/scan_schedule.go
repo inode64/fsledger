@@ -12,7 +12,7 @@ import (
 // Reset only the inherited alternative selected in this document. The ordinary
 // KnownFields decoder still validates the entire document afterwards, including
 // unknown fields. YAML's own decoder handles aliases, merges and duplicate keys.
-func resetScanSchedules(data []byte, target any) error {
+func resetScanSchedules(document *yaml.Node, target any) error {
 	var (
 		watching *Reconcile
 		hashing  *Hash
@@ -36,7 +36,7 @@ func resetScanSchedules(data []byte, target any) error {
 		} `yaml:"integrity"`
 	}
 
-	err := yaml.Unmarshal(data, &fields)
+	err := document.Load(&fields, yaml.WithV3Defaults())
 	if err != nil {
 		return fault.Wrap("read scan schedule selection", err)
 	}

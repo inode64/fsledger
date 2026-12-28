@@ -11,6 +11,7 @@ import (
 
 	"github.com/inode64/fsledger/internal/event"
 	"github.com/inode64/fsledger/internal/watcher"
+	"github.com/inode64/fsledger/internal/watcher/fanotify"
 )
 
 func TestInaccessibleSourceIsRetainedNotDropped(t *testing.T) {
@@ -142,5 +143,33 @@ func TestAdoptedSourcesKeepDeliveringEventsAfterTheOperationEnds(t *testing.T) {
 	case <-runner.queue.Channel:
 	case <-time.After(5 * time.Second):
 		t.Fatal("watchers of adopted sources stopped with the operation that created them")
+	}
+}
+
+// An advisory that names a root goes with it. Those of the kernel, checked only once, stay.
+func TestRemovedSourceTakesItsAdvisoryAway(t *testing.T) {
+	t.Parallel()
+
+	runner := makeWorker(t)
+	runner.cfg.Watch.Backend = event.Polling
+	runner.cfg.Integrity.ACL = true
+	kernel := fanotify.PIDFDLifetime{Available: false, Checked: true, Reason: ""}
+	runner.recordPIDFDLifetime(kernel)
+
+	// No procfs keeps POSIX ACLs.
+	const unsupported = "/proc/bus"
+
+	kept := runner.roots[0]
+
+	for _, roots := range [][]string{{unsupported, kept}, {kept}} {
+		runner.nextRoots, runner.sourcesPending = roots, true
+		runner.applySources(t.Context())
+
+		named := slices.ContainsFunc(runner.status.Warnings, func(warning string) bool {
+			return strings.Contains(warning, unsupported)
+		})
+		if named != slices.Contains(roots, unsupported) || !slices.Contains(runner.status.Warnings, kernel.Warning()) {
+			t.Fatalf("advisories of %q: %q", roots, runner.status.Warnings)
+		}
 	}
 }

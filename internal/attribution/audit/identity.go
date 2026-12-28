@@ -1,13 +1,13 @@
 package audit
 
 import (
-	"errors"
 	"strconv"
 	"strings"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/inode64/fsledger/internal/event"
+	"github.com/inode64/fsledger/internal/integrity"
 )
 
 func fileIdentity(file map[string]string) (uint64, uint64) {
@@ -40,7 +40,7 @@ func objectMatches(value observation) bool {
 
 	err := unix.Lstat(value.path, &stat)
 	if value.operation == event.Remove {
-		return errors.Is(err, unix.ENOENT)
+		return integrity.Replaced(err)
 	}
 
 	return err == nil && stat.Ino == value.inode && stat.Dev == value.device

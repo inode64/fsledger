@@ -57,7 +57,7 @@ func (store *Store) nextReportStep(ctx context.Context) (*ReportDraft, error) {
 
 	now := store.now()
 	if store.state.Reports.Period.ID == "" && now.Before(time.Unix(0, store.state.Reports.Next)) {
-		return nil, nil
+		return nil, store.advanceReport(now)
 	}
 
 	transaction := store.begin()
@@ -73,6 +73,22 @@ func (store *Store) nextReportStep(ctx context.Context) (*ReportDraft, error) {
 	}
 
 	return store.nextDetailedReport(ctx, transaction, now)
+}
+
+// advanceReport schedules again a report that is later than the next occurrence, which only happens when the clock
+// was set back after scheduling it: until that date there would be no reports. The caller holds store.mutex.
+func (store *Store) advanceReport(now time.Time) error {
+	next := store.reportCalendar.Next(now).UnixNano()
+	if next >= store.state.Reports.Next {
+		return nil
+	}
+
+	return store.commitBatch(func(transaction *transaction) error {
+		state := &transaction.state.Reports
+		state.Next, state.Since = next, min(state.Since, now.UnixNano())
+
+		return nil
+	})
 }
 
 func (store *Store) nextDetailedReport(

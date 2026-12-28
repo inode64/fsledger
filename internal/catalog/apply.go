@@ -126,7 +126,7 @@ func compare(transaction *transaction, update mutation, policy config.Integrity)
 	if update.previous != nil {
 		result.previous, result.oldData = update.previous.record, update.previous.data
 	} else {
-		result.previous, result.oldData, err = readRecord(transaction.batch, currentPrefix, record.Path)
+		result.previous, result.oldData, err = readRecord(transaction.batch, record.Path)
 		if err != nil {
 			return result, err
 		}

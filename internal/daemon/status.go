@@ -77,8 +77,8 @@ func (w *worker) warn(message string) {
 	w.lastWarning = time.Now()
 
 	// Reasons travel with the error and recovery alerts and stay in the status until the repository recovers;
-	// repeats (one per lost directory) add nothing.
-	if !slices.Contains(w.errorReasons, message) && len(w.errorReasons) < warningLimit {
+	// repeats (one per lost directory) add nothing. Those that outlive the recovery leave room for later ones.
+	if !slices.Contains(w.errorReasons, message) && len(w.recoverableReasons()) < warningLimit {
 		w.errorReasons = append(w.errorReasons, message)
 	}
 

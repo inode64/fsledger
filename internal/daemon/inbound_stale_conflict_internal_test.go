@@ -75,6 +75,10 @@ func TestIncomingResolvedConflictIsCleared(t *testing.T) {
 			t.Helper()
 			incomingGit(t, runner.repo.Path, "push", "--force", remote, "HEAD:refs/heads/"+runner.cfg.Storage.Git.Branch)
 		}},
+		{name: "remote branch deleted", resolve: func(t *testing.T, runner *worker, remote, _ string) {
+			t.Helper()
+			incomingGit(t, remote, "update-ref", "-d", "refs/heads/"+runner.cfg.Storage.Git.Branch)
+		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -105,5 +109,25 @@ func TestIncomingResolvedConflictIsCleared(t *testing.T) {
 				t.Fatalf("publication did not resume: %s, %+v", got, runner.status)
 			}
 		})
+	}
+}
+
+// Without bidirectional synchronization there is nothing to resolve, and no fetch follows that would drop the plan.
+func TestDisabledSynchronizationForgetsItsConflict(t *testing.T) {
+	t.Parallel()
+	runner, _, _ := conflictedIncoming(t)
+	runner.cfg.Storage.Git.Bidirectional = false
+
+	err := runner.reconcile(t.Context(), "startup")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runner.syncRemote(t.Context(), time.Now().Add(time.Hour))
+
+	pending, err := runner.catalog.Incoming(t.Context())
+	if err != nil || pending != nil || runner.status.SyncConflict != "" {
+		t.Fatalf("disabled synchronization kept its conflict: plan %v, error %v, status %q",
+			pending != nil, err, runner.status.SyncConflict)
 	}
 }

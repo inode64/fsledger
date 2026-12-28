@@ -14,7 +14,7 @@ func (store *Store) Current(ctx context.Context, path []byte) (integrity.Record,
 		return integrity.Record{}, false, fault.Wrap("read current", operationErr4)
 	}
 
-	record, data, err := readRecord(store.database, currentPrefix, path)
+	record, data, err := readRecord(store.database, path)
 
 	return record, data != nil, err
 }

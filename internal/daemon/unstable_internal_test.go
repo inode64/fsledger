@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/event"
 	"github.com/inode64/fsledger/internal/integrity"
 	"github.com/inode64/fsledger/internal/mirror"
@@ -190,5 +191,45 @@ func TestUnstableRetriesBackOff(t *testing.T) {
 
 	if runner.unstableDelay != 2*time.Minute {
 		t.Fatal("scheduled reconciliation kept a fixed retry delay", runner.unstableDelay)
+	}
+}
+
+// A path may stay unstable for months. Its retries are its own: the error that a reconciliation healed for everything
+// else must end, or it would silence every later one.
+func TestUnstablePathDoesNotHoldBackTheRecovery(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	runner.catalog.Notifications.Use = []string{opsNotifier}
+	runner.catalog.Notifications.Events = []string{config.NotificationError, config.NotificationRecovery}
+	runner.catalog.Notifications.BatchWindow = 0
+
+	hot := writeSource(t, runner, "hot", "original")
+	mutations := 0
+
+	var mutationErr error
+
+	runner.catalog.BindCopiedHashes(func(integrity.Record, string) (string, int64, bool) {
+		mutations++
+		mutationErr = os.WriteFile(hot, make([]byte, mutations), 0o600)
+
+		return "", 0, false
+	})
+
+	for _, failure := range []string{"first failure", "later failure"} {
+		runner.warn(failure)
+		runner.announceError(t.Context())
+
+		if reason := announced(t, runner, config.NotificationError).Reason; reason != failure {
+			t.Fatal("wrong error:", reason)
+		}
+
+		err := runner.reconcile(t.Context(), "retry")
+		if err != nil || mutationErr != nil || len(runner.unstable) != 1 {
+			t.Fatal("the path did not stay unstable", err, mutationErr, runner.unstable)
+		}
+
+		if reason := announced(t, runner, config.NotificationRecovery).Reason; reason != failure {
+			t.Fatal("wrong recovery:", reason)
+		}
 	}
 }

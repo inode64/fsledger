@@ -13,14 +13,14 @@ import (
 )
 
 // The recorded mount points outlive the process: after a restart they are the only memory of a filesystem
-// that was mounted under a source.
+// that was mounted under a source. Their names are bytes, which need not be valid UTF-8.
 func TestRecordedMountsSurviveReopening(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), config.CatalogDirectory)
 	cfg := testStoreConfig(t)
 	store := openTestStore(t, path, cfg.Integrity, cfg.Notifications)
-	mounts := []string{"/srv/data", "/var/www"}
+	mounts := []string{"/srv/data", "/srv/name\xff", "/var/www"}
 
 	err := store.RememberMounts(t.Context(), mounts)
 	if err != nil {
@@ -30,7 +30,7 @@ func TestRecordedMountsSurviveReopening(t *testing.T) {
 	store = reopenTestStore(t, store, path, cfg.Integrity)
 
 	if !slices.Equal(store.Mounts(), mounts) {
-		t.Fatal("recorded mount points lost on reopening", store.Mounts())
+		t.Fatalf("recorded mount points %q read as %q on reopening", mounts, store.Mounts())
 	}
 }
 

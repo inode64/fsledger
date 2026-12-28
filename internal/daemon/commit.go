@@ -151,11 +151,15 @@ func (w *worker) recordCommit(ctx context.Context, hash string) {
 	if hash != "" {
 		w.status.LastCommit = hash
 		w.logger.Info("commit created", "commit", hash)
-	} else if w.status.LastCommit == "" {
-		head, headErr := w.repo.Head(ctx)
-		if headErr == nil {
-			w.status.LastCommit = head
-		}
+
+		return
+	}
+
+	// HEAD may be newer than the last success: Git records a commit before its hooks and maintenance,
+	// where the time limit can stop it, and the retry finds nothing left to commit.
+	head, headErr := w.repo.Head(ctx)
+	if headErr == nil {
+		w.status.LastCommit = head
 	}
 }
 
@@ -220,12 +224,10 @@ func (w *worker) reconcileRun(ctx context.Context, message string) error {
 }
 
 func (w *worker) completeInitialScan(ctx context.Context) error {
-	if len(w.scanningUnstable) != 0 {
-		return nil
-	}
-
+	// A path that never settles keeps its own retries and stays in the status: waiting for it would keep an error
+	// announced for good, and no later one would be.
 	err := w.announceRecovery(ctx)
-	if err != nil || !w.initial {
+	if err != nil || !w.initial || len(w.scanningUnstable) != 0 {
 		return err
 	}
 
@@ -341,7 +343,7 @@ func (w *worker) rememberChange(result catalog.Result) {
 	}
 }
 
-// announceRecovery runs after a complete reconciliation. The announcement itself waits for the quiet
+// announceRecovery runs after every reconciliation that succeeds. The announcement itself waits for the quiet
 // period: a relapse inside it belongs to the error already announced. Warnings kept from an earlier recovery
 // wait for theirs without an announced error.
 func (w *worker) announceRecovery(ctx context.Context) error {
@@ -361,9 +363,7 @@ func (w *worker) settleRecovery(ctx context.Context, now time.Time) error {
 		return nil
 	}
 
-	recovered := slices.DeleteFunc(slices.Clone(w.errorReasons), func(reason string) bool {
-		return !w.recoverable(reason)
-	})
+	recovered := w.recoverableReasons()
 	if len(recovered) > 0 {
 		err := w.catalog.Announce(ctx, config.NotificationRecovery, strings.Join(recovered, "; "))
 		if err != nil {

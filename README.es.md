@@ -914,7 +914,8 @@ para engañar a un asistente. Un cliente que usa un servicio en la nube le enví
   el catálogo registra atributos como propietario, permisos, ACL o
   xattrs. Git no conserva directorios vacíos ni todos esos metadatos en su árbol.
   Los nombres que Git rechaza incluso en Linux, como `git~1`, `.git.` o un enlace llamado
-  `.gitmodules`, y las rutas de 4096 bytes o más siguen en el catálogo pero no se copian al mirror.
+  `.gitmodules`, los demasiado largos para el sistema de archivos del mirror, normalmente de más
+  de 255 bytes, y las rutas de 4096 bytes o más siguen en el catálogo pero no se copian al mirror.
 - **Conserva las fuentes fuera del estado administrado.** No edites los mirrors mientras
   corre el daemon. Storage y runtime deben ser privados y se excluyen automáticamente
   de las fuentes de esa instancia. Las instancias independientes necesitan exclusiones compartidas.

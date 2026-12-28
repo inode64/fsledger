@@ -13,7 +13,7 @@ func TestHasGitAlias(t *testing.T) {
 	for _, path := range []string{
 		".git", "srv/.GIT/config", "git~1", "srv/GiT~1/file", ".git.", ".git ", ".git. .", ".git::$INDEX_ALLOCATION",
 		"git~1:stream", "Git~1. ", `name\.git`, `a\b\.GIT.`, `.git\name`, ".git\u200c", ".\u200cgit\ufeff",
-		"\ufeff.git", ".git\xff",
+		"\ufeff.git", ".git\xff", ".git\ufffe", ".git\uffffx",
 	} {
 		if !pathutil.HasGitAlias(path) {
 			t.Errorf("missed Git alias %q", path)
@@ -22,6 +22,7 @@ func TestHasGitAlias(t *testing.T) {
 
 	for _, path := range []string{
 		"git~2", "git~1x", "xgit~1", ".gitx", ".git.x", ".gi", ".git\u200c.", ".\xff", "gitmod~1", ".gitmodules",
+		".git\ufffd", ".git\U0001fffe",
 	} {
 		if pathutil.HasGitAlias(path) {
 			t.Errorf("reserved ordinary name %q", path)

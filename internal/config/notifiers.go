@@ -56,12 +56,12 @@ func ParseTemplate(name, subject, body string) (Template, error) {
 
 	parsedSubject, err := NotificationTemplate(name + ":subject").Parse(subject)
 	if err != nil {
-		return Template{}, fault.New("invalid template subject: " + name)
+		return Template{}, fault.Wrap("invalid template", err)
 	}
 
 	parsedBody, err := NotificationTemplate(name + ":body").Parse(body)
 	if err != nil {
-		return Template{}, fault.New("invalid template body: " + name)
+		return Template{}, fault.Wrap("invalid template", err)
 	}
 
 	return Template{Subject: parsedSubject, Body: parsedBody}, nil

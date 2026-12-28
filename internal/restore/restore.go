@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/inode64/fsledger/internal/fault"
+	"github.com/inode64/fsledger/internal/humanize"
 	"github.com/inode64/fsledger/internal/integrity"
 	"github.com/inode64/fsledger/internal/pathutil"
 	"github.com/inode64/fsledger/internal/resource"
@@ -560,7 +561,8 @@ func (s *run) report(summary *Summary, outcome action, relative, reason string) 
 		line = "failed " + filepath.Join(s.base, relative) + ": " + reason
 	}
 
-	_, err := fmt.Fprintln(s.options.Output, line)
+	// Printed raw, a name could add lines or send commands to the terminal of the operator.
+	_, err := fmt.Fprintln(s.options.Output, humanize.Printable(line))
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrOutput, err)
 	}

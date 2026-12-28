@@ -100,40 +100,68 @@ func TestRemountedDirectoryIsMarkedAgain(t *testing.T) {
 	}
 }
 
-// An unresolved directory deletion cannot name the mark to forget. Coverage has to be dropped, or a
+// An unresolved directory deletion or move cannot name the mark to forget. Coverage has to be dropped, or a
 // recreated directory that reuses the inode stays unmarked while Covers suppresses its events.
-func TestUnresolvedDirectoryDeletionDropsCoverage(t *testing.T) {
+func TestUnresolvedDirectoryDepartureDropsCoverage(t *testing.T) {
 	t.Parallel()
 
-	detector := new(Watcher)
-	detector.mode = ModeDFIDName
-	detector.path = t.TempDir()
-	detector.queue = watcher.NewQueue(4)
-	detector.refreshAll = make(chan struct{}, 1)
+	for name, departure := range map[string]uint64{
+		"deletion": unix.FAN_DELETE, "move": unix.FAN_MOVED_FROM, "rename": unix.FAN_RENAME,
+	} {
+		detector := new(Watcher)
+		detector.mode = ModeDFIDName
+		detector.path = t.TempDir()
+		detector.queue = watcher.NewQueue(4)
+		detector.refreshAll = make(chan struct{}, 1)
 
-	detector.unresolvedFID(unix.FAN_DELETE)
+		detector.unresolvedFID(departure)
 
-	if detector.coverageLost.Load() || len(detector.refreshAll) != 0 {
-		t.Fatal("an unresolved file deletion dropped directory marks")
+		if detector.coverageLost.Load() || len(detector.refreshAll) != 0 {
+			t.Fatal("an unresolved file", name, "dropped directory marks")
+		}
+
+		detector.unresolvedFID(unix.FAN_ONDIR | departure)
+
+		if !detector.coverageLost.Load() || len(detector.refreshAll) != 1 {
+			t.Fatal("an unresolved directory", name, "kept stale marks", detector.coverageLost.Load(),
+				len(detector.refreshAll))
+		}
+
+		if detector.Covers(filepath.Join(detector.path, "conf.d", "file")) {
+			t.Fatal("stale coverage still suppresses events under the departed directory after a", name)
+		}
+
+		// A recursive removal resolves none of its nested directories: each must not raise a loss alert.
+		if detector.Dirty() || !detector.ReconciliationPending() {
+			t.Fatal("an unresolved directory", name, "reported a loss instead of requesting reconciliation")
+		}
 	}
+}
 
-	detector.unresolvedFID(unix.FAN_ONDIR | unix.FAN_DELETE)
+// A directory whose parent became a file or a symlink to itself before its marks were installed is gone like any
+// other: the parent has its own event.
+func TestDirectoryBelowReplacedParentIsNotCoverageLoss(t *testing.T) {
+	t.Parallel()
 
-	if !detector.coverageLost.Load() || len(detector.refreshAll) != 1 {
-		t.Fatal(
-			"an unresolved directory deletion kept stale marks",
-			detector.coverageLost.Load(),
-			len(detector.refreshAll),
-		)
-	}
+	for _, test := range []struct {
+		replace func(parent string) error
+		name    string
+	}{
+		{func(parent string) error { return os.WriteFile(parent, nil, 0o600) }, "a file"},
+		{func(parent string) error { return os.Symlink(parent, parent) }, "a looping symlink"},
+	} {
+		root := t.TempDir()
+		parent := filepath.Join(root, "parent")
 
-	if detector.Covers(filepath.Join(detector.path, "conf.d", "file")) {
-		t.Fatal("stale coverage still suppresses events under the deleted directory")
-	}
+		err := test.replace(parent)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	// A recursive removal resolves none of its nested directories: each must not raise a loss alert.
-	if detector.Dirty() || !detector.ReconciliationPending() {
-		t.Fatal("an unresolved directory deletion reported a loss instead of requesting reconciliation")
+		err = rememberedTree(t, root).markTree(filepath.Join(parent, "directory"), nil)
+		if err != nil {
+			t.Errorf("a directory below %s was reported as lost coverage: %v", test.name, err)
+		}
 	}
 }
 

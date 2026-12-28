@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
 	mail "github.com/wneessen/go-mail"
 
@@ -18,6 +19,9 @@ const (
 	// emailSlogan repeats the README tagline; a test keeps the two in step.
 	emailSlogan = "Detect unexpected file changes, investigate incidents, and recover recorded versions on Linux."
 	projectURL  = "https://github.com/inode64/fsledger"
+	// acceptanceTimeout limits the sending of one message once connected. RFC 5321 (section 4.5.3.2.6) asks for ten
+	// minutes, but a stop waits for the message in progress and the service manager allows it five.
+	acceptanceTimeout = 2 * time.Minute
 )
 
 // emailFooter is the signature every email ends with, after the "-- " delimiter mail clients recognize.
@@ -48,12 +52,21 @@ func (sender *Sender) email(ctx context.Context, notifier config.Notifier, rende
 		message.SetMessageIDWithValue(rendered.messageID)
 	}
 
+	return sendEmail(ctx, client, message)
+}
+
+func sendEmail(ctx context.Context, client *mail.Client, message *mail.Msg) error {
 	smtpClient, err := client.DialToSMTPClientWithContext(ctx)
 	if err != nil {
 		return emailDeliveryError(err)
 	}
 
-	err = client.SendWithSMTPClient(smtpClient, message)
+	// A relay may scan the message before it answers DATA, and has the message by then: giving up on that answer as
+	// soon as on a connection would send the same message again on every retry.
+	err = mail.WithTimeout(acceptanceTimeout)(client)
+	if err == nil {
+		err = client.SendWithSMTPClient(smtpClient, message)
+	}
 
 	// The DATA reply settles delivery before QUIT; failing an accepted message
 	// here would resend it with a new Message-ID on every retry.

@@ -387,3 +387,30 @@ func TestInitialDeferralObligationSurvivesPartialSnapshot(t *testing.T) {
 		t.Fatal("complete snapshot did not retire its obligation")
 	}
 }
+
+// Only versions that were deferred have accumulated: the first snapshot, or a reconciliation without any, keeps its
+// own message.
+func TestReconciliationClaimsNoAccumulatedChanges(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	runner.initial = true
+	runner.cfg.Commit.Defer = []filter.Rule{{Paths: []string{noisePattern}, Users: nil, CommandRegex: nil}}
+
+	err := runner.loadDeferral(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, message := range []string{"Initial snapshot for test", reconciliationMessage("startup")} {
+		writeSource(t, runner, "normal", message)
+
+		err = runner.reconcile(t.Context(), message)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := gitOutput(t, runner, "log", "-1", "--format=%B"); !strings.HasPrefix(got, message) {
+			t.Errorf("commit message of %q:\n%s", message, got)
+		}
+	}
+}

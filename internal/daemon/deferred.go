@@ -79,7 +79,7 @@ func (w *worker) gateCommit(ctx context.Context, message string, paths []string)
 
 	accumulated := hasAccumulatedVersions(versions, w.deferred)
 
-	if accumulated || paths == nil {
+	if accumulated {
 		message = reconciliationMessage("accumulated changes; triggering observation follows") + "\n\n" + message
 	}
 

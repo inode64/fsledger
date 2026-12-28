@@ -70,8 +70,11 @@ func (scanner *Scanner) Observe(
 		var readErr error
 
 		record, readErr = workspace.read(ctx, path, algorithm, content, copied)
+		if readErr != nil {
+			return fault.Wrap("observe "+path, readErr)
+		}
 
-		return readErr
+		return nil
 	})
 
 	return record, err
@@ -266,10 +269,10 @@ func (scanner *Scanner) walk(ctx context.Context, path string, walk scanWalk) er
 	}
 
 	if err != nil {
-		return err
+		return fault.Wrap("walk "+path, err)
 	}
 
-	fd, err := unix.Openat(parent, name, ReadDirectoryFlags, 0)
+	fd, err := OpenDirectory(parent, name, ReadDirectoryFlags)
 	resource.FD(parent)
 
 	if errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.ELOOP) {
@@ -285,7 +288,7 @@ func (scanner *Scanner) walk(ctx context.Context, path string, walk scanWalk) er
 	}
 
 	if err != nil {
-		return fault.Wrap("open scan directory", err)
+		return fault.Wrap("open scan directory "+path, err)
 	}
 
 	directory := os.NewFile(uintptr(fd), path)

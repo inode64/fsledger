@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -232,5 +233,82 @@ func TestSkippedSourceRecoversOnlyOnceItIsRead(t *testing.T) {
 	recovered = announced(t, runner, config.NotificationRecovery).Reason
 	if recovered != reason || len(runner.status.Warnings) != 0 {
 		t.Fatal("wrong recovery:", recovered, runner.status.Warnings)
+	}
+}
+
+// Fixing one source says nothing new about those that are still skipped: they were announced when they were first
+// skipped, and another error alert would name the fixed one too.
+func TestFixedSourceDoesNotAnnounceTheOthersAgain(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	runner.catalog.Notifications.Use = []string{opsNotifier}
+	runner.catalog.Notifications.Events = []string{config.NotificationError, config.NotificationRecovery}
+	runner.catalog.Notifications.BatchWindow = 0
+
+	const fixed, kept = "/srv/fixed: permission denied", "/srv/kept: permission denied"
+
+	scan := func(skipped ...string) {
+		t.Helper()
+		runner.recordSources(config.Sources{Roots: runner.roots, Missing: nil, Skipped: skipped, Incomplete: true})
+		runner.announceError(t.Context())
+
+		err := runner.reconcile(t.Context(), "scheduled")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	scan(fixed, kept)
+
+	_ = announced(t, runner, config.NotificationError)
+
+	scan(kept)
+
+	if reason := announced(t, runner, config.NotificationRecovery).Reason; reason != skippedReason(fixed) {
+		t.Fatal("wrong recovery:", reason)
+	}
+}
+
+// The warnings of skipped sources outlive the recoveries. However many they are, a later error keeps its reason in the
+// status and in its alert, and its recovery is announced.
+func TestSkippedSourcesLeaveRoomForLaterErrors(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	runner.catalog.Notifications.Use = []string{opsNotifier}
+	runner.catalog.Notifications.Events = []string{config.NotificationError, config.NotificationRecovery}
+	runner.catalog.Notifications.BatchWindow = 0
+
+	skipped := make([]string, 0, warningLimit)
+	for index := range warningLimit {
+		skipped = append(skipped, "/srv/"+strconv.Itoa(index)+": permission denied")
+	}
+
+	const failure = "overflow"
+
+	runner.recordSources(config.Sources{Roots: runner.roots, Missing: nil, Skipped: skipped, Incomplete: true})
+	runner.announceError(t.Context())
+
+	_ = announced(t, runner, config.NotificationError)
+
+	err := runner.reconcile(t.Context(), "scheduled")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runner.warn(failure)
+	runner.announceError(t.Context())
+
+	reason := announced(t, runner, config.NotificationError).Reason
+	if !strings.Contains(reason, failure) || !slices.Contains(runner.status.Warnings, failure) {
+		t.Fatalf("error without its reason: alert %q, status %q", reason, runner.status.Warnings)
+	}
+
+	err = runner.reconcile(t.Context(), "retry")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if reason = announced(t, runner, config.NotificationRecovery).Reason; reason != failure {
+		t.Fatal("wrong recovery:", reason)
 	}
 }

@@ -307,7 +307,12 @@ func (sender *Sender) render(notifier config.Notifier, message catalog.Message) 
 		return renderedNotification{}, fault.New("notification template unavailable")
 	}
 
-	return renderTemplate(parsed, message)
+	rendered, err := renderTemplate(parsed, message)
+	// A file name or a reason may hold a line break: it must neither end the header nor keep the alert from being
+	// sent. CheckTemplates rejects a template that writes one itself.
+	rendered.subject = strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(rendered.subject)
+
+	return rendered, err
 }
 
 // renderTemplate keeps the text/template error, which names the failing part, line and action.
@@ -319,10 +324,6 @@ func renderTemplate(parsed config.Template, message catalog.Message) (renderedNo
 	err := parsed.Subject.Execute(&subject, message)
 	if err != nil {
 		return renderedNotification{}, fault.Wrap("render notification subject", err)
-	}
-
-	if strings.ContainsAny(subject.String(), "\r\n") {
-		return renderedNotification{}, fault.New("notification subject contains a line break")
 	}
 
 	body := limitedBuffer{Buffer: bytes.Buffer{}, remaining: subject.remaining}

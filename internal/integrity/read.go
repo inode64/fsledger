@@ -238,9 +238,19 @@ func LstatAnchored(path, operation string) (unix.Stat_t, error) {
 	}
 	defer resource.FD(parent)
 
-	err = unix.Fstatat(parent, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
+	err = lstatAt(parent, name, &stat)
 
 	return stat, fault.Wrap(operation, err)
+}
+
+// lstatAt describes name in the directory parent without following it, and repeats an interrupted stat, see Statx.
+func lstatAt(parent int, name string, stat *unix.Stat_t) error {
+	for {
+		err := unix.Fstatat(parent, name, stat, unix.AT_SYMLINK_NOFOLLOW)
+		if !errors.Is(err, unix.EINTR) {
+			return fault.Wrap("fstatat", err)
+		}
+	}
 }
 
 // accessTimesMaintained asks the mount of the observed entry whether access times are kept current.
@@ -303,10 +313,12 @@ func (workspace *readWorkspace) hashFile(
 	before *unix.Stat_t,
 	record *Record,
 ) error {
-	fd, err := openHashed(parent, name, record)
+	fd, noAtime, err := OpenRegular(parent, name)
 	if err != nil {
 		return err
 	}
+
+	record.NoAtime = noAtime
 
 	file := os.NewFile(uintptr(fd), name)
 	defer resource.Close(file)
@@ -350,29 +362,29 @@ func (workspace *readWorkspace) hashFile(
 	return nil
 }
 
-// openHashed opens a name the caller saw as a regular file without following it, and without
-// advancing its access time where the kernel permits.
-func openHashed(parent int, name string, record *Record) (int, error) {
+// OpenRegular opens a name the caller saw as a regular file without following it, and without advancing its
+// access time where the kernel permits, which it reports. The caller compares what it opened with what it saw.
+func OpenRegular(parent int, name string) (int, bool, error) {
 	flags := unix.O_RDONLY | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
 	fd, err := unix.Openat(parent, name, flags|unix.O_NOATIME, 0)
 
-	record.NoAtime = err == nil
+	noAtime := err == nil
 	if errors.Is(err, unix.EPERM) || errors.Is(err, unix.EINVAL) {
 		fd, err = unix.Openat(parent, name, flags, 0)
 	}
 
 	// A symlink (ELOOP under O_NOFOLLOW) or a socket (ENXIO) replaced the regular file since.
 	if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENXIO) {
-		return -1, fmt.Errorf("%w: source replaced before hashing", ErrUnstable)
+		return -1, false, fmt.Errorf("%w: source replaced before opening", ErrUnstable)
 	}
 
 	// Another process holds a lease on the file. This refused open already asked it to give the lease up,
-	// so a later observation can read the file.
+	// so a later attempt can read the file.
 	if errors.Is(err, unix.EWOULDBLOCK) {
-		return -1, fmt.Errorf("%w: source is leased to another process", ErrUnstable)
+		return -1, false, fmt.Errorf("%w: source is leased to another process", ErrUnstable)
 	}
 
-	return fd, fault.Wrap("open source for hashing", err)
+	return fd, noAtime, fault.Wrap("open source", err)
 }
 
 // OpenVersion opens the regular file that record describes, read-only and without following any symlink,
@@ -400,7 +412,7 @@ func OpenVersion(record Record) (*os.File, error) {
 		return nil, err
 	}
 
-	fd, err := openHashed(parent, name, &Record{})
+	fd, _, err := OpenRegular(parent, name)
 	if err != nil {
 		return nil, versionGone(path, err)
 	}

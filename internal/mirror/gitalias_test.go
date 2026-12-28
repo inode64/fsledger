@@ -16,7 +16,7 @@ import (
 	"github.com/inode64/fsledger/internal/resource"
 )
 
-func gitMirror(t *testing.T, source string) (*gitrepo.Repository, *mirror.Sync) {
+func gitMirror(t *testing.T, sources ...string) (*gitrepo.Repository, *mirror.Sync) {
 	t.Helper()
 
 	_, err := exec.LookPath("git")
@@ -31,7 +31,7 @@ func gitMirror(t *testing.T, source string) (*gitrepo.Repository, *mirror.Sync) 
 	matcher, err := exclude.New()
 	must(t, err)
 
-	syncer, err := mirror.Open(repository.Path, []string{source}, matcher, "sha256")
+	syncer, err := mirror.Open(repository.Path, sources, matcher, "sha256")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +133,31 @@ func TestGitRefusedNamesDoNotBlockEvents(t *testing.T) {
 	if mirrored(t, repository.Path, shortName) || mirrored(t, repository.Path, link) {
 		t.Fatal("an event kept the earlier copy of a refused name")
 	}
+}
+
+// A pattern such as /srv/* selects each match as a source of its own, whatever its name.
+func TestSourcesWithGitRefusedNamesDoNotBlockCommits(t *testing.T) {
+	t.Parallel()
+
+	base := t.TempDir()
+	directory := filepath.Join(base, "git~1")
+	file := filepath.Join(base, ".git.")
+	link := filepath.Join(base, ".gitmodules")
+	kept := filepath.Join(base, "kept")
+
+	writeFiles(t, filepath.Join(directory, "file"), file, kept)
+	must(t, os.Symlink("kept", link))
+
+	repository, syncer := gitMirror(t, file, link, directory, kept)
+
+	must(t, syncer.ReconcileContext(t.Context()))
+
+	hash, err := repository.Commit(t.Context(), "snapshot")
+	if err != nil || hash == "" {
+		t.Fatalf("refused sources blocked the commit: %q %v", hash, err)
+	}
+
+	checkCommitted(t, repository, hash, mirrorRelative(t, kept)...)
 }
 
 // Git tests every component of a symlink's path, so one below a directory it reads as .gitmodules is

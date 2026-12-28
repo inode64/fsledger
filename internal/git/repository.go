@@ -45,7 +45,7 @@ type Repository struct {
 }
 
 // Init initializes only an independent mirror; returns whether HEAD is absent. It claims the
-// repository and removes stale locks, so the caller must hold the repository directory lock.
+// repository and removes stale files, so the caller must hold the repository directory lock.
 func (r *Repository) Init(ctx context.Context) (bool, error) {
 	mkdirAllErr := os.MkdirAll(r.Path, 0o700)
 	if mkdirAllErr != nil {
@@ -132,10 +132,17 @@ func (r *Repository) Head(ctx context.Context) (string, error) {
 
 // HasHistory distinguishes an unborn HEAD from a Git failure; HEAD must peel to a commit.
 func (r *Repository) HasHistory(ctx context.Context) (bool, error) {
-	_, err := r.run(ctx, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	_, err := r.run(ctx, "rev-parse", "--verify", "--quiet", "HEAD")
 	if missingGitObject(err) {
 		return false, nil
 	}
+
+	if err != nil {
+		return false, err
+	}
+
+	// Asked in one step, Git answers for a branch whose commit is lost as it does for an unborn one.
+	_, err = r.run(ctx, "rev-parse", "--verify", "HEAD^{commit}")
 
 	return err == nil, err
 }
@@ -236,7 +243,7 @@ func (r *Repository) execute(ctx context.Context, input string, stdout io.Writer
 type process struct {
 	// expired reports the timeout cause once the command has been reaped.
 	expired func() error
-	// release removes the locks a cancelled command leaves in an exclusively owned repository.
+	// release removes the files a killed command leaves in an exclusively owned repository.
 	release func() error
 	cancel  context.CancelFunc
 	cmd     *exec.Cmd
@@ -266,6 +273,8 @@ func (r *Repository) command(ctx context.Context, args []string) process {
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL=/dev/null",
+		// A mirror that lost its metadata must fail, not use a repository that holds the storage directory.
+		"GIT_CEILING_DIRECTORIES="+filepath.Dir(r.Path),
 		"GIT_AUTHOR_NAME=fsledger",
 		"GIT_AUTHOR_EMAIL=fsledger@"+r.Host,
 		"GIT_COMMITTER_NAME=fsledger",
@@ -276,10 +285,10 @@ func (r *Repository) command(ctx context.Context, args []string) process {
 	// nil is /dev/null, without a pipe whose late EOF Wait would have to wait for.
 	command.Stderr = nil
 
-	// Restores read a mirror the daemon owns; only the owner may delete locks.
+	// Restores read a mirror the daemon owns; only the owner may delete its files.
 	release := func() error { return nil }
 	if r.exclusive {
-		release = r.removeStaleLocks
+		release = r.removeStaleFiles
 	}
 
 	return process{expired: ctx.Err, release: release, cancel: cancel, cmd: command}
@@ -303,9 +312,9 @@ func (p process) wait() error {
 	defer p.cancel()
 
 	err := errors.Join(p.cmd.Wait(), p.expired())
-	if p.expired() != nil {
-		// Cancellation killed the whole process group before Wait reaped it: no lock holder survives.
-		err = errors.Join(err, p.release())
+	// A negative exit code is a signal: the cancellation's, or the kernel's when memory runs out.
+	if p.expired() != nil || p.cmd.ProcessState.ExitCode() < 0 {
+		err = errors.Join(err, killGroup(p.cmd), p.release())
 	}
 
 	return fault.Wrap("Git command failed", err)
@@ -317,18 +326,25 @@ func (r *Repository) commandContext(ctx context.Context, args []string) (context
 		command = args[0]
 	}
 
-	switch {
-	case command == "archive":
-		// Its reader sets the pace: a restore writes and syncs every file while Git waits on the pipe.
+	switch command {
+	case "archive", "cat-file":
+		// Their reader sets the pace: a restore or an incoming synchronization writes and syncs every file
+		// while Git waits on the pipe. A blob session bounds each read instead.
 		return context.WithCancel(ctx)
-	case command == "rev-parse":
+	case "rev-parse":
 		return context.WithTimeout(ctx, queryTimeout)
-	case r.Timeout > 0:
-		return context.WithTimeout(ctx, r.Timeout)
 	default:
-		// The zero value stays usable: a Repository built without Timeout gets the default.
-		return context.WithTimeout(ctx, config.DefaultGitTimeout)
+		return context.WithTimeout(ctx, r.bulkTimeout())
 	}
+}
+
+// bulkTimeout keeps the zero value usable: a Repository built without Timeout gets the default.
+func (r *Repository) bulkTimeout() time.Duration {
+	if r.Timeout > 0 {
+		return r.Timeout
+	}
+
+	return config.DefaultGitTimeout
 }
 
 func (r *Repository) initializeEmpty(ctx context.Context) error {

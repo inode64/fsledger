@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,7 +66,7 @@ func CheckTemplates(cfg *config.Config) error {
 				continue
 			}
 
-			_, err := renderTemplate(parsed, sample.message)
+			err := checkTemplate(parsed, sample.message)
 			if err != nil {
 				return fault.Wrap(
 					fmt.Sprintf("notifier %s: template %s fails for %s", name, notifier.Template, sample.label),
@@ -76,6 +77,16 @@ func CheckTemplates(cfg *config.Config) error {
 	}
 
 	return nil
+}
+
+// checkTemplate rejects a subject with a line break: the samples have none, so the template wrote it.
+func checkTemplate(parsed config.Template, sample catalog.Message) error {
+	rendered, err := renderTemplate(parsed, sample)
+	if err == nil && strings.ContainsAny(rendered.subject, "\r\n") {
+		return fault.New("notification subject contains a line break")
+	}
+
+	return err
 }
 
 // routed reports whether some repository sends the event to the notifier as an immediate alert.
