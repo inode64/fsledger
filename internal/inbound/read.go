@@ -125,7 +125,7 @@ func rejectCapabilities(fd int, name string) error {
 }
 
 // matches compares the bytes on disk with a recorded version by hashing them as Git names a blob, which
-// spares reading the blob through two Git processes.
+// spares asking Git for the blob.
 func matches(actual observed, version Version) bool {
 	if actual.mode != version.Mode {
 		return false

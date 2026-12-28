@@ -50,6 +50,10 @@ changed entries until the next full deadline, measured from that scan. It does
 not update catalog.last_full_scan; after a daemon restart the full scan is due
 again.
 .PP
+An event names the path that a program used. A file written through one of its
+hard links is recorded at once under that name, and under its other watched
+names at the next reconciliation.
+.PP
 Explicit polling reuses the full repository scanner and inventory, without
 fanotify/inotify marks or passive Audit attribution. Interval or cron schedules
 can control ordinary traversal and full hashing independently. For polling,

@@ -255,8 +255,9 @@ pendiente. No necesitas un servidor de base de datos adicional.
 ## Requisitos
 
 - **Linux** para ejecutar el daemon y la CLI.
-- **Git 2.36 o posterior** para los repositorios de contenido; las versiones anteriores no
-  sincronizan los commits con el disco.
+- **Git 2.36 o posterior** para los repositorios de contenido: las versiones anteriores no
+  sincronizan los commits con el disco ni tienen `git cat-file --batch-command`, con el que los
+  resúmenes de IA y los cambios entrantes leen los contenidos.
 - **Go 1.27.5 o posterior y Make** para compilar desde el código fuente. Los binarios
   de producción se construyen sin CGO y no necesitan Go instalado para ejecutarse.
 - Permisos de lectura sobre las fuentes y de escritura sobre las rutas de estado.
@@ -312,9 +313,9 @@ sudo systemctl enable --now fsledger
 ```
 
 El paquete necesita Git 2.36 o posterior, disponible desde Ubuntu 24.04 y Debian 12.
-Instala los dos binarios, los manuales, la unidad de systemd y la configuración de ejemplo
-en `/etc/fsledger`, que las actualizaciones no sobrescriben una vez editada. No habilita
-ni arranca el servicio; una actualización solo lo reinicia si está en marcha.
+Instala los dos binarios, los manuales, el autocompletado de bash, las unidades de systemd y la
+configuración de ejemplo en `/etc/fsledger`, que las actualizaciones no sobrescriben una vez
+editada. No habilita ni arranca los servicios; una actualización solo reinicia los que están en marcha.
 `apt remove` conserva `/var/lib/fsledger` y `/var/log/fsledger`, que guardan el historial
 registrado, y `apt purge` borra además la configuración.
 
@@ -343,7 +344,8 @@ make build
 sudo make install
 ```
 
-La instalación añade los dos binarios, los manuales y los ejemplos de configuración.
+La instalación añade los dos binarios, los manuales, el autocompletado de bash y los ejemplos de
+configuración.
 No sobrescribe los archivos de configuración que ya existen ni arranca el servicio.
 Los destinos predeterminados son `/usr/bin/fsledger`, `/usr/sbin/fsledgerd` y
 `/etc/fsledger`. Puedes ajustarlos mediante `PREFIX`, `SYSCONFDIR` y las demás
@@ -502,7 +504,10 @@ perfiles de exclusión, notificadores y plantillas reutilizables.
 ### Vigilancia continua o programada
 
 `watch.backend: auto` selecciona detectores según las capacidades disponibles y mantiene
-reconciliaciones. Para recorrer un árbol en un horario concreto, usa un perfil DB con polling:
+reconciliaciones. Un evento nombra la ruta que usó el programa: un archivo escrito a través de uno
+de sus enlaces duros aparece al momento con ese nombre, y con los demás en la siguiente reconciliación.
+
+Para recorrer un árbol en un horario concreto, usa un perfil DB con polling:
 
 ```yaml
 type: db
@@ -642,8 +647,12 @@ storage:
     push_timeout: 30s
 ```
 
-Configura las credenciales en SSH o Git. fsledger publica solo la rama indicada,
-sin force push, y reintenta los fallos de red mientras sigue registrando cambios locales.
+Configura las credenciales en SSH o, con HTTPS, en un asistente de credenciales de Git.
+fsledger no lee `/etc/gitconfig` ni `~/.gitconfig`, así que configura el asistente en el
+propio mirror: `git -C /var/lib/fsledger/repos/system config credential.helper ASISTENTE`.
+
+fsledger publica solo la rama indicada, sin force push, y reintenta los fallos de red
+mientras sigue registrando cambios locales.
 Cada repositorio necesita su propia rama: dos repositorios no pueden publicar en la misma
 rama de una misma URL o ruta remota.
 

@@ -1,5 +1,5 @@
 // Package fanotify implements Linux notification groups directly with x/sys/unix.
-// Every mode attributes writes; the fid and dfid_name modes also report creations, deletions and renames.
+// Every mode attributes writes, fid adds attribute changes, and dfid_name creations, deletions and renames.
 package fanotify
 
 import (
@@ -33,7 +33,7 @@ const (
 	infoHeaderSize    = 4
 	eventBufferSize   = 64 * 1024
 	pollMilliseconds  = 100
-	// FAN_ATTRIB requires FID groups; metadata changes use the companion inotify/polling backend.
+	// FAN_ATTRIB requires FID groups: in fd mode, metadata changes come from the companion inotify/polling backend.
 	notificationMask = unix.FAN_CLOSE_WRITE | unix.FAN_MODIFY | unix.FAN_EVENT_ON_CHILD
 )
 

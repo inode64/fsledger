@@ -240,10 +240,8 @@ No additional database server is required.
 ## Requirements
 
 - **Linux** to run the daemon and CLI.
-- **Git 2.36 or later** for content repositories; older versions do not sync commits to disk.
-  AI summaries and incoming changes read immutable blobs with `git cat-file --batch-command`.
-  Preparation and application each have their own process.
-  The size check runs before each request for content.
+- **Git 2.36 or later** for content repositories: older versions do not sync commits to disk and lack
+  `git cat-file --batch-command`, with which AI summaries and incoming changes read contents.
 - **Go 1.27.5 or later and Make** to build from source. Production binaries are built
   without CGO and do not require Go to be installed at runtime.
 - Read permissions on the sources and write permissions on state directories.
@@ -299,11 +297,11 @@ sudo systemctl enable --now fsledger
 ```
 
 The package requires Git 2.36 or later, available from Ubuntu 24.04 and Debian 12. It
-installs both binaries, the manual pages, the systemd unit, and the example configuration
-in `/etc/fsledger`, which upgrades never overwrite once you edit it. It neither enables
-nor starts the service; an upgrade restarts it only if it is running. `apt remove` keeps
-`/var/lib/fsledger` and `/var/log/fsledger`, which hold the recorded history, and
-`apt purge` also deletes the configuration.
+installs both binaries, the manual pages, the bash completion, the systemd units, and the
+example configuration in `/etc/fsledger`, which upgrades never overwrite once you edit it. It
+neither enables nor starts the services; an upgrade restarts only those that are running.
+`apt remove` keeps `/var/lib/fsledger` and `/var/log/fsledger`, which hold the recorded
+history, and `apt purge` also deletes the configuration.
 
 #### Other distributions
 
@@ -329,7 +327,7 @@ make build
 sudo make install
 ```
 
-Installation adds both binaries, manual pages, and configuration examples.
+Installation adds both binaries, the manual pages, the bash completion, and configuration examples.
 It does not overwrite existing configuration files or start the service.
 The default destinations are `/usr/bin/fsledger`, `/usr/sbin/fsledgerd`, and
 `/etc/fsledger`. You can adjust them using `PREFIX`, `SYSCONFDIR`, and the other
@@ -487,7 +485,10 @@ exclusion profiles, notifiers, and templates.
 ### Continuous or scheduled monitoring
 
 `watch.backend: auto` selects detectors based on the available capabilities and maintains
-reconciliation. To scan a tree on a specific schedule, use a DB profile with polling:
+reconciliation. An event names the path that a program used: a file written through one of its
+hard links appears at once under that name, and under the others at the next reconciliation.
+
+To scan a tree on a specific schedule, use a DB profile with polling:
 
 ```yaml
 type: db
@@ -623,8 +624,12 @@ storage:
     push_timeout: 30s
 ```
 
-Configure credentials in SSH or Git. fsledger publishes only the specified branch,
-without force pushes, and retries network failures while continuing to record local changes.
+Configure credentials in SSH or, for HTTPS, in a Git credential helper. fsledger ignores
+`/etc/gitconfig` and `~/.gitconfig`, so set the helper in the mirror itself:
+`git -C /var/lib/fsledger/repos/system config credential.helper HELPER`.
+
+fsledger publishes only the specified branch, without force pushes, and retries network
+failures while continuing to record local changes.
 Each repository needs its own branch: two repositories cannot publish to the same branch
 of one remote URL or path.
 
