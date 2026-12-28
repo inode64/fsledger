@@ -65,7 +65,7 @@ func (w *Watcher) mark(path string) error {
 		return fault.Wrap("open directory to mark", err)
 	}
 
-	directory, err := unix.Openat(parent, name, integrity.DirectoryFlags, 0)
+	directory, err := integrity.OpenDirectory(parent, name, integrity.DirectoryFlags)
 	resource.FD(parent)
 
 	if err != nil {

@@ -58,7 +58,7 @@ func (walk *directoryWalk) at(parent int, name, path string) error {
 		return nil
 	}
 
-	fd, err := unix.Openat(parent, name, integrity.ReadDirectoryFlags, 0)
+	fd, err := integrity.OpenDirectory(parent, name, integrity.ReadDirectoryFlags)
 	if integrity.Replaced(err) {
 		return nil
 	}

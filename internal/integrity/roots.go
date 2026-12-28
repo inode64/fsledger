@@ -140,7 +140,7 @@ func ReachMount(point string) error {
 	}
 	defer resource.FD(parent)
 
-	directory, err := unix.Openat(parent, name, DirectoryFlags, 0)
+	directory, err := OpenDirectory(parent, name, DirectoryFlags)
 	if errors.Is(err, unix.ENOTDIR) {
 		return nil
 	}

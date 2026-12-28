@@ -219,7 +219,7 @@ func openAnchoredParent(root Root, path string, create bool) (int, string, error
 	}
 
 	// Pinned like every parent below it, so all of them are synced through SyncDirectory.
-	fd, err := unix.Openat(parent, name, integrity.DirectoryFlags, 0)
+	fd, err := integrity.OpenDirectory(parent, name, integrity.DirectoryFlags)
 	resource.FD(parent)
 
 	if err != nil {

@@ -57,7 +57,7 @@ func Descend(fd int, parts []string, mode uint32) (int, error) {
 
 // SyncDirectory makes changes to a pinned directory's entries durable through a readable copy of it.
 func SyncDirectory(fd int) error {
-	readable, err := unix.Openat(fd, ".", ReadDirectoryFlags, 0)
+	readable, err := OpenDirectory(fd, ".", ReadDirectoryFlags)
 	if err != nil {
 		return fault.Wrap("open directory for sync", err)
 	}

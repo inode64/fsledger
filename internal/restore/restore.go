@@ -257,7 +257,7 @@ func (s *run) parent(directory string) (int, error) {
 		return -1, nil
 	}
 
-	fd, err := unix.Openat(s.root, ".", integrity.DirectoryFlags, 0)
+	fd, err := integrity.OpenDirectory(s.root, ".", integrity.DirectoryFlags)
 	if err == nil {
 		fd, err = integrity.Descend(fd, components(directory), 0)
 	}
