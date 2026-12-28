@@ -125,7 +125,9 @@ Lists of files or directories containing named objects. A directory loads its
 immediate .yaml/.yml files in sorted order. Explicit files may have other
 suffixes.
 The filename minus .yaml/.yml supplies the name; do not repeat it inside the
-file.
+file. The names of repositories, notifiers and AI profiles, and server.name,
+start with a letter or digit and hold only letters, digits, dots, underscores
+and hyphens.
 Relative catalog paths resolve from the main configuration. Repeated files,
 duplicate names, missing files and invalid YAML are errors. Maximum 256 files
 and 4 MiB including templates. Files must be regular.
@@ -140,7 +142,8 @@ above 250 paths; a template that fails, such as an unknown field, an index out
 of range, Report outside reports or a subject with a line break, is rejected.
 .TP
 .B scan.workers
-Global concurrent filesystem work limit, default 2, shared across repositories.
+Global concurrent filesystem work limit, default 2, range 1 to 256, shared
+across repositories.
 Applies to observations, hashes and mirror copies; not an OS thread limit.
 Budgets are shared within each daemon process, not across separate services.
 .TP
@@ -160,7 +163,8 @@ how many are absent and status lists them as missing_sources. An entry may be a
 pattern: *, ? and [...] match within one component, including names starting
 with
 a dot. ** and {} are rejected, as is a pattern in the first directory; escape a
-literal metacharacter with a backslash. A symlinked parent directory is replaced
+literal metacharacter with a backslash. / is rejected as well: list its
+subdirectories. A symlinked parent directory is replaced
 by its target when the link belongs to root or to the daemon user, so
 /usr/src/linux/.config is mirrored below the real kernel directory; the final
 component is never followed. Matches that resolve into state directories, onto
@@ -206,7 +210,8 @@ may not select the same tree; a git and a db
 repository may, since one keeps content and the other verifies it. Conflicting
 matches are assigned to the first repository in name order and skipped in the
 others. Inside one
-repository a pattern may fall below another entry, and the wider one is watched.
+repository a pattern may fall below another entry, and the wider one is watched;
+one literal entry below another is an error.
 .TP
 .B type
 Repository file setting: git (default), db or dedupe. DB stores hashes and
@@ -324,7 +329,8 @@ once the original notifier is restored.
 .TP
 .B notifier files
 Email: type: email, dsn: smtp://user:password@host:587?tls=starttls or
-smtps://user:password@host:465, from and to (list). TLS is mandatory.
+smtps://user:password@host:465, from and to (list). Without a port, smtp uses
+587 and smtps 465. TLS is mandatory.
 Credentials are optional and need a server that offers PLAIN authentication.
 The optional DSN parameter tls_server_name sets the verified certificate name
 when connecting through an IP address or a VPN alias. Certificate validation
@@ -388,7 +394,8 @@ the version that exists, leaving out target and hash when it has none.
 Detail.DisplayFields renders those values for
 people: timestamps with localtime, size in IEC units, mode as ls-style
 permissions followed by the raw st_mode in hexadecimal (as stat -c %f prints
-it), symlink targets as text, xattrs and ACLs as getfattr does (name="text", or
+it), UID and GID followed by their local names when they have one, symlink
+targets as text, xattrs and ACLs as getfattr does (name="text", or
 name=0x followed by hexadecimal for binary values such as ACLs; a name that
 holds that syntax is quoted like a value) with their readability status, and the absent side of a creation or deletion as an em
 dash; control characters and invalid UTF-8 are escaped. They leave out
@@ -511,8 +518,9 @@ no automatic merge, force push, checkout of sources or import of unrelated
 history.
 Pending local/deferred/unstable changes postpone import; divergent histories
 need
-manual resolution in a separate clone. Network errors do not block local
-commits.
+manual resolution in a separate clone: fetch HEAD from the mirror, which holds
+the commits that could not be published, merge it into the branch and push.
+Network errors do not block local commits.
 .PP
 Enabling this flag grants remote branch writers the ability to modify selected
 sources with daemon privileges. Use a trusted remote and branch protection.
@@ -728,17 +736,22 @@ are ordered alternatives. Their redaction rules are combined and applied to
 complete path names and old and new blobs before creating a partial diff; a
 file whose name or text they cannot mask is omitted, as with more than 1024
 matches of one rule. Git bytes are unchanged.
+A selection accepts at most 64 rules in all its profiles. pattern is a Go regular
+expression with at most 16 groups that must not match empty text; replacement
+takes up to 128 bytes and may refer to the groups, as in ${1}.
 .PP
 Only regular UTF-8 text blobs without NUL bytes are eligible, with at most 64
 KiB
-per old or new blob. Each commit considers at most 32 selected paths and a
-bounded
+and 1024 lines per old or new blob. Each commit considers at most 32 selected
+paths and a bounded
 diff; binary files, symlinks and oversized blobs are omitted from AI input.
 The total time of a summary is the longest timeout of its profiles, and at least
 five seconds; an earlier profile that uses all of it leaves none for the next.
 The commit, its alert and the later changes of that repository wait for the
 summary, so raise timeout only for models that need it. The maximum lets a
 commit under way finish when the daemon stops.
+An answer of more than 2048 tokens, reasoning included, or 2048 bytes is
+discarded.
 Two simultaneous summaries per daemon are allowed, shared with report AI. Busy
 capacity skips generation without waiting.
 Failed providers have a one-minute cooldown within their session; later profiles

@@ -384,6 +384,10 @@ the sources. Deduplication has [its own unit](#deduplication).
 Download or check out the new source version, rebuild, and install the binaries
 with `sudo make install-bin install-man install-completion install-mcp`. This updates the binaries,
 the manual pages, the bash completion and the MCP description without adding example profiles.
+It does not update the systemd units or the OpenRC script. `sudo make install-systemd`, followed
+by `sudo systemctl daemon-reload`, or `sudo make install-openrc` does, but it also puts back the
+example profiles you deleted, which the daemon loads if their directory is in
+`paths.repositories`: delete them again before restarting.
 Validate the YAML with the new CLI and restart the service
 to use the new executable. Keep the previous version so you can revert an upgrade if needed.
 
@@ -860,11 +864,11 @@ tool changes the system, `write` and `admin` give the same as `backup`. Each too
 in `_meta`, under `io.github.inode64/access`. An unknown client, level or argument is refused, and
 `mcp.yaml` is read again for every call, so removing a client there revokes it at once.
 
-`history` lists the commits of a Git repository, the newest first, with the changed paths and the user
-and process that Linux reported, but never contents. `date` takes the forms of `restore --date` and
-selects the commits up to that moment. The answers are JSON. Lists of more than 100 elements and texts
-of more than 4 KiB are cut, which `truncated: true` tells, and an answer of more than 256 KiB is
-refused. A call lasts 30 seconds at most.
+`history` lists the commits of a Git repository, the newest first, with the user and process that Linux
+reported and up to 50 of the changed paths, whose total is in `changed`, but never contents. `date`
+takes the forms of `restore --date` and selects the commits up to that moment. The answers are JSON.
+Lists of more than 100 elements and texts of more than 4 KiB are cut, which `truncated: true` tells, and
+an answer of more than 256 KiB is refused. A call lasts 30 seconds at most.
 
 The state and the configuration are readable only by root, so the server has to run as root. For
 another account, authorize the complete command with its client in sudoers, or give an SSH key that

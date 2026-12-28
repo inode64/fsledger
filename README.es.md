@@ -402,6 +402,10 @@ en las fuentes, adapta su configuración. La deduplicación tiene [su propia uni
 Descarga o revisa la nueva versión del código, vuelve a compilar e instala los binarios
 con `sudo make install-bin install-man install-completion install-mcp`. Así se actualizan los binarios,
 los manuales, el autocompletado de bash y la descripción para MCP sin añadir perfiles de ejemplo.
+No se actualizan las unidades de systemd ni el script de OpenRC. Lo hacen `sudo make install-systemd`,
+seguido de `sudo systemctl daemon-reload`, o `sudo make install-openrc`, pero también reponen los
+perfiles de ejemplo que hayas borrado, que el daemon carga si su directorio está en
+`paths.repositories`: bórralos de nuevo antes de reiniciar.
 Valida el YAML con la CLI nueva y reinicia el servicio
 para que use el nuevo ejecutable. Conserva la versión anterior para poder revertir
 una actualización si lo necesitas.
@@ -890,11 +894,12 @@ nivel en `_meta`, en `io.github.inode64/access`. Se rechazan los clientes, nivel
 desconocidos, y `mcp.yaml` se vuelve a leer en cada llamada, así que quitar un cliente lo revoca al
 momento.
 
-`history` lista los commits de un repositorio Git, del más reciente al más antiguo, con las rutas
-cambiadas y el usuario y el proceso que indicó Linux, pero nunca el contenido. `date` admite las formas
-de `restore --date` y selecciona los commits hasta ese momento. Las respuestas son JSON. Las listas de
-más de 100 elementos y los textos de más de 4 KiB se recortan, lo que indica `truncated: true`, y una
-respuesta de más de 256 KiB se rechaza. Una llamada dura 30 segundos como máximo.
+`history` lista los commits de un repositorio Git, del más reciente al más antiguo, con el usuario y el
+proceso que indicó Linux y hasta 50 de las rutas cambiadas, cuyo total está en `changed`, pero nunca el
+contenido. `date` admite las formas de `restore --date` y selecciona los commits hasta ese momento. Las
+respuestas son JSON. Las listas de más de 100 elementos y los textos de más de 4 KiB se recortan, lo que
+indica `truncated: true`, y una respuesta de más de 256 KiB se rechaza. Una llamada dura 30 segundos
+como máximo.
 
 Solo root puede leer el estado y la configuración, así que el servidor tiene que ejecutarse como root.
 Para otra cuenta, autoriza en sudoers el comando completo con su cliente, o da a una clave SSH ese

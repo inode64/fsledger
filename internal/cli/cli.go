@@ -64,10 +64,11 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 	flags.SetOutput(stderr)
 	path := flags.String("c", config.DefaultPath, "configuration path")
 
-	debug := flags.Bool("debug", false, "debug logging")
+	debug := flags.Bool("debug", false, "run: debug logging")
 
-	effective := flags.Bool("effective", false, "show resolved configuration without credentials")
-	recipients := flags.Bool("recipients", false, "ask each mail server whether it accepts the configured addresses")
+	effective := flags.Bool("effective", false, "check: show resolved configuration without credentials")
+	recipients := flags.Bool("recipients", false,
+		"check: ask each mail server whether it accepts the configured addresses")
 	repository := flags.String("repository", "",
 		"repository name for flush, verify, dedupe, report preview and outbox clear")
 	forget := flags.Bool("forget-unmounted", false,

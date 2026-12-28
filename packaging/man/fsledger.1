@@ -107,9 +107,12 @@ Print one JSON object per repository from local status snapshots. paths are
 the sources selected at the snapshot time; missing_sources, skipped_sources and
 unavailable_sources explain the rest, and unmounted_paths lists the recorded
 mount points nothing is mounted at, which the repository waits for.
+backends names the detector of each source.
 scan describes the current daemon's scan times, duration, result, observed
 entries,
 hashes computed by the catalog scan and upcoming ordinary/full schedules.
+scan.result is waiting, running, complete, partial, interrupted or failed, and
+scan.skipped counts the cron occurrences missed since the daemon started.
 catalog.last_full_scan persists the last complete scan across restarts.
 A full scan whose result is partial because of unstable_paths does not update
 it, and scan.initialized remains false until a full scan completes.
@@ -134,6 +137,15 @@ attempt ended with the mail server refusing a recipient for good. Its warning
 appears with the first failure, without waiting for the retries to end.
 dedupe, only for dedupe repositories, describes the last deduplication pass; see
 DEDUPLICATION in fsledger.yaml(5).
+pending_groups and pending_events count the groups of changes that wait for
+their commit and the observed events not recorded yet. last_change is the ID of
+the last change recorded since the daemon started, and last_commit the head of
+the mirror, whose git status --porcelain is in git_status, empty when it is
+clean.
+last_published, last_published_commit and last_publish_error describe the
+publication of the Git history. ai_status is the outcome of the last AI commit
+summary: summarized:PROFILE, redacted, omitted, no-visible-diff, busy, timeout
+or unavailable.
 This command is not a live daemon RPC.
 .TP
 .B metrics
@@ -254,7 +266,8 @@ clients:
 access is read, backup, write or admin; each level includes the previous ones.
 With read the client may use the tools status and check, which answer what the
 commands of the same name do, and history, which lists the commits of a Git
-repository with their changed paths and never shows contents. backup adds
+repository with up to 50 of the changed paths of each one, and their number in
+changed, and never shows contents. backup adds
 configuration, the output of check --effective. No tool changes the system, so
 write and admin give what backup does. mcp.yaml is read again for every call.
 Lists of more than 100 elements and texts of more than 4 KiB are cut, with
