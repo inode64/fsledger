@@ -90,10 +90,6 @@ func (r *Repository) TreeChanges(ctx context.Context, base, target string) (map[
 
 // ReadBlob returns literal immutable bytes, without filters or text conversion.
 func (r *Repository) ReadBlob(ctx context.Context, identifier string) ([]byte, error) {
-	if !objectID(identifier) {
-		return nil, fault.New("blob read requires a full object ID")
-	}
-
 	content, eligible, err := r.boundedBlob(ctx, identifier, inbound.MaxFileBytes)
 	if err != nil {
 		return nil, err
