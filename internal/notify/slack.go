@@ -21,7 +21,7 @@ import (
 const (
 	slackMessageInterval = time.Second
 	responseLimit        = 4096
-	maxRetrySeconds      = 86400
+	maxRetrySeconds      = int(catalog.MaxDeliveryDelay / time.Second)
 	slackPartSize        = 12000
 )
 

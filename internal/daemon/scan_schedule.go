@@ -26,7 +26,9 @@ type ScanStatus struct {
 }
 
 type scanClock struct {
-	next        time.Time
+	next time.Time
+	// checked is the wall time of the last tick.
+	checked     time.Time
 	calendar    *reportclock.Schedule
 	interval    time.Duration
 	skipped     uint64
@@ -39,7 +41,14 @@ type scanSchedule struct {
 }
 
 func newScanClock(now time.Time, interval time.Duration, expression, zone string) (scanClock, error) {
-	clock := scanClock{interval: interval, next: now.Add(interval), calendar: nil, skipped: 0, approximate: false}
+	clock := scanClock{
+		interval:    interval,
+		next:        now.Add(interval),
+		checked:     now.Round(0),
+		calendar:    nil,
+		skipped:     0,
+		approximate: false,
+	}
 
 	if expression != "" {
 		var err error
@@ -56,6 +65,14 @@ func newScanClock(now time.Time, interval time.Duration, expression, zone string
 }
 
 func (clock *scanClock) due(now time.Time) bool {
+	// Until the date of a slot computed while the clock was ahead there would be no scans. Only an earlier tick tells
+	// that the clock was set back: the one that waited for a long scan is older than the slot computed at its end.
+	if clock.calendar != nil && now.Before(clock.checked) {
+		clock.next = clock.calendar.Next(now)
+	}
+
+	clock.checked = now.Round(0)
+
 	if now.Before(clock.next) || clock.next.IsZero() {
 		return false
 	}

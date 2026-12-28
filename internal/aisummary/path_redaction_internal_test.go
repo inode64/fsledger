@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inode64/fsledger/internal/catalog"
 	"github.com/inode64/fsledger/internal/config"
 	gitrepo "github.com/inode64/fsledger/internal/git"
 	"github.com/inode64/fsledger/internal/redact"
@@ -135,5 +136,25 @@ func TestUnmaskableTextIsOmitted(t *testing.T) {
 	text, status := pathRedactionSession(t, "https://unused.invalid").Summarize(t.Context(), repo, versions)
 	if !strings.Contains(text, "1 archivos autorizados omitidos") {
 		t.Fatalf("text %q, status %q", text, status)
+	}
+}
+
+// The same name costs a report that change and not its summary.
+func TestUnmaskablePathNameIsLeftOutOfReports(t *testing.T) {
+	t.Parallel()
+
+	report := func(path string) catalog.ReportItem {
+		var item catalog.ReportItem
+
+		item.Detail.Path = []byte(path)
+
+		return item
+	}
+
+	input := pathRedactionSession(t, "https://unused.invalid").reportInput([]catalog.ReportItem{
+		report("/token-" + strings.Repeat(pathSecret, 1025)), report("/token-list"),
+	})
+	if !strings.Contains(input, "/token-list") || strings.Contains(input, pathSecret) {
+		t.Fatalf("report input %q", input)
 	}
 }

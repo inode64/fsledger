@@ -47,8 +47,8 @@ func TestResumeConflictRemovesInterruptedTemporary(t *testing.T) {
 	assertContent(t, filepath.Join(state.source, "b"), "initial")
 }
 
-// Another boot or a new mount namespace gives the same mounts other identifiers, so a journal that kept them
-// could never be finished.
+// Another boot or a new mount namespace gives the same mounts other identifiers, and another boot may number their
+// devices anew, so a journal that kept them could never be finished.
 func TestJournalSurvivesNewMountIdentifiers(t *testing.T) {
 	t.Parallel()
 	state := newFixture(t)
@@ -68,6 +68,7 @@ func TestJournalSurvivesNewMountIdentifiers(t *testing.T) {
 
 	for index := range plan.Roots {
 		plan.Roots[index].Mount++
+		plan.Roots[index].Device++
 	}
 
 	journal, err := json.Marshal(plan)
@@ -94,12 +95,18 @@ func TestJournalSurvivesNewMountIdentifiers(t *testing.T) {
 		t.Fatal("interrupted replacement left behind", err)
 	}
 
-	// Within one process the mount is still compared.
-	recovered.Roots[0].Mount++
+	// Within one process both are still compared.
+	for name, identifier := range map[string]*uint64{
+		"mount": &recovered.Roots[0].Mount, "device": &recovered.Roots[0].Device,
+	} {
+		*identifier++
 
-	err = recovered.CheckRoots()
-	if !errors.Is(err, inbound.ErrConflict) {
-		t.Fatal("remounted root accepted", err)
+		err = recovered.CheckRoots()
+		if !errors.Is(err, inbound.ErrConflict) {
+			t.Error("root accepted on another", name, err)
+		}
+
+		*identifier--
 	}
 }
 

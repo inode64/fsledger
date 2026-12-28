@@ -79,7 +79,8 @@ func (r *Repository) stagePaths(paths []string) (string, string, error) {
 		case err == nil:
 			present = append(present, path...)
 			present = append(present, 0)
-		case errors.Is(err, os.ErrNotExist), errors.Is(err, unix.ENOTDIR):
+		// The mirror leaves out a name that its filesystem refuses for its length.
+		case errors.Is(err, os.ErrNotExist), errors.Is(err, unix.ENOTDIR), errors.Is(err, unix.ENAMETOOLONG):
 			missing = append(missing, path...)
 			missing = append(missing, 0)
 		default:

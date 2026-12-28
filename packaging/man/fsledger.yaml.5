@@ -524,8 +524,8 @@ The complete change set is checked before mutation. Excluded paths, paths
 outside
 the current selection, .git, fsledger temporary names, submodules, hardlinks,
 special permission bits,
-file capabilities and file/directory transitions are rejected. Source symlinks
-are never followed.
+file capabilities, file/directory transitions and names too long for the
+filesystem are rejected. Source symlinks are never followed.
 The limit is 4096 changed paths and 64 MiB per file. statx mount identity must
 be
 available. Empty directories are not removed.

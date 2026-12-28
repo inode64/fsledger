@@ -349,6 +349,47 @@ func TestIncomingRejectsTemporaryNames(t *testing.T) {
 	}
 }
 
+// Git stores names that Linux filesystems refuse, such as a hundred ideographs. Retried like a transient failure, one
+// would keep the repository from recording anything else.
+func TestIncomingRejectsNamesTooLongForTheSources(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("n", unix.NAME_MAX+1)
+
+	for _, name := range []string{long, filepath.Join("new", long), filepath.Join("new", long, "file")} {
+		state := newFixture(t)
+		write(t, state.archived("a"), "remote")
+
+		target, err := state.repository.Commit(t.Context(), "Incoming change")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		differences, err := state.repository.TreeChanges(t.Context(), state.base, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// The mirror's filesystem refuses the name too: the content of another file stands for its content.
+		modified := strings.Fields(differences[filepath.Join(state.source, "a")])
+		created := []string{":000000", modified[1], strings.Repeat("0", len(modified[3])), modified[3], "A"}
+		differences[filepath.Join(state.source, name)] = strings.Join(created, " ")
+
+		plan, err := inbound.Prepare(t.Context(), state.repository, []string{state.source}, state.matcher,
+			state.base, target, "policy", differences)
+		if !errors.Is(err, inbound.ErrConflict) {
+			t.Errorf("name of %d bytes prepared: %v", len(name), err)
+		}
+
+		if err == nil {
+			err = plan.Apply(t.Context(), state.repository, func() error { return nil })
+			t.Errorf("name of %d bytes applied: %v", len(name), err)
+		}
+
+		assertContent(t, filepath.Join(state.source, "a"), "initial")
+	}
+}
+
 func TestIncomingPreservesPermissionsAndAttributes(t *testing.T) {
 	t.Parallel()
 	state := newFixture(t)

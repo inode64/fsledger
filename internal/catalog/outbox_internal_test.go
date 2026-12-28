@@ -176,6 +176,48 @@ func TestNotificationWindowGrowthCanBeDisabled(t *testing.T) {
 	}
 }
 
+// An alert queued while the clock was ahead must not wait for that date, while a delay that a destination may ask for
+// is kept.
+func TestDueRecoversDeliveriesAfterTheClockIsSetBack(t *testing.T) {
+	t.Parallel()
+
+	store := testStore(t)
+	store.Notifications.Use = []string{fixtureDestinationFirst}
+	corrected := time.Date(2026, time.September, 20, 0, 0, 0, 0, time.UTC)
+	now := corrected
+
+	store.now = func() time.Time { return now }
+
+	err := store.Announce(t.Context(), config.NotificationError, "delayed by its destination")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	delayed, err := store.Due(t.Context())
+	if err != nil || len(delayed) != 1 {
+		t.Fatalf("deliveries=%d error=%v", len(delayed), err)
+	}
+
+	_, err = store.RetryMany(t.Context(), []int64{delayed[0].ID}, 24*time.Hour, "rate limited")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now = corrected.AddDate(1, 0, 0)
+
+	err = store.Announce(t.Context(), config.NotificationError, "queued ahead")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now = corrected.Add(time.Minute)
+
+	deliveries, err := store.Due(t.Context())
+	if err != nil || len(deliveries) != 1 || deliveries[0].Message.Reason != "queued ahead" {
+		t.Fatalf("the alert waits for the date of the wrong clock: %v, error=%v", deliveries, err)
+	}
+}
+
 func TestDueReturnsUpToDigestReadLimit(t *testing.T) {
 	t.Parallel()
 

@@ -47,6 +47,8 @@ Fixes:
   fanotify coverage (`cannot allocate memory`).
 - inotify watches a source again after a file took the place of a directory above it for a while. The repository
   stayed on scheduled scans until the daemon was restarted.
+- What changes in a directory created while inotify loses events is recorded as soon as the directory is watched, not at
+  the next scheduled scan.
 - AI summaries work with the models that reason before answering, such as Claude Opus 5 and later. Their answer was
   discarded and the commit kept its usual message.
 - Events still queued when a scheduled reconciliation or an incoming change begins keep their user and process.
@@ -70,6 +72,8 @@ Fixes:
 - Queued alerts keep names that are not valid UTF-8: `Paths`, in templates, and the reasons of errors and recoveries
   replaced their invalid bytes.
 - An incoming synchronization interrupted by a reboot is resumed instead of being reported as a conflict.
+- An incoming change whose name is too long for the filesystem of the sources is a conflict. Its application was
+  repeated for good, and nothing else of the repository was recorded meanwhile.
 - Disabling `storage.git.bidirectional` ends a conflict of the synchronization. `sync_conflict` kept it for good, and
   the log warned about it at every start.
 - After the local version of a conflicting incoming change is committed, `sync_conflict` and the log no longer alternate
@@ -113,9 +117,11 @@ Fixes:
   and reports.
 - Git commits mention accumulated changes only when `commit.defer` had held some back. With `commit.defer` or AI
   summaries, every reconciliation claimed them, and the first commit lost its `Initial snapshot` title.
-- Reports scheduled while the clock was ahead no longer wait for that date once it is corrected.
+- Reports and scans scheduled while the clock was ahead no longer wait for that date once it is corrected.
+- Alerts queued while the clock was more than a day ahead are sent once it is corrected, not on that date.
 - An AI summary whose last provider times out reports `timeout`.
-- A file with too many matches of a redaction rule is left out of the AI summary. It left the whole commit without one.
+- A file with too many matches of a redaction rule is left out of the AI summary. It left the whole commit without one,
+  and a name with too many left the whole report without one.
 - Several mounts on one directory are watched once.
 - Fetch intervals and backoff count from the end of the previous attempt, and only the exact remote branch is
   fetched.

@@ -53,11 +53,12 @@ type Change struct {
 type Root struct {
 	Path   []byte `json:"path"`
 	Anchor []byte `json:"anchor"`
-	Device uint64 `json:"device"`
 	Inode  uint64 `json:"inode"`
-	// Mount is not journaled: every boot and every private mount namespace, as systemd gives the service at
-	// each start, numbers the same mount anew. A recovered plan takes it from its first check.
-	Mount uint64 `json:"-"`
+	// Mount and Device are not journaled: every boot and every private mount namespace, as systemd gives the
+	// service at each start, numbers the same mount anew, and a boot also the device of btrfs, NFS and LVM
+	// volumes. A recovered plan takes them from its first check.
+	Mount  uint64 `json:"-"`
+	Device uint64 `json:"-"`
 }
 
 // Plan is a durable journal of identities and progress, never file contents.
@@ -113,7 +114,7 @@ func Prepare(ctx context.Context, objects Objects, roots []string, matcher *excl
 	for _, change := range plan.Changes {
 		err := preflight(ctx, objects, change)
 		if err != nil {
-			return nil, pathError(err)
+			return nil, pathError(string(change.Path), err)
 		}
 	}
 
@@ -213,7 +214,7 @@ func (plan *Plan) CheckRoots() error {
 		}
 
 		if expected.Mount == 0 {
-			expected.Mount = actual.Mount
+			expected.Mount, expected.Device = actual.Mount, actual.Device
 		}
 
 		if !expected.sameDirectory(actual) {

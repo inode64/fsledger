@@ -59,9 +59,10 @@ func (session *Session) reportInput(items []catalog.ReportItem) string {
 			continue
 		}
 
+		// What cannot be masked is left out, and the other changes are still summarized.
 		data, err := session.reportRecord(item)
 		if err != nil {
-			return ""
+			continue
 		}
 
 		if size+len(data)+1 > limit || len(records) >= maxFiles {

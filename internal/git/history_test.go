@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,6 +48,35 @@ func TestHasHistoryDistinguishesUnbornHeadFromFailure(t *testing.T) {
 	history, err = repository.HasHistory(t.Context())
 	if err == nil || history {
 		t.Fatalf("corrupt HEAD treated as a verdict: history=%v error=%v", history, err)
+	}
+}
+
+// Asked for its commit, Git answers for a branch whose file it cannot parse as it does for an unborn one. Taken for
+// unborn, the archived history looks as if it had never existed.
+func TestUnreadableBranchIsNotUnborn(t *testing.T) {
+	t.Parallel()
+
+	for _, content := range []string{"", "not-an-object\n"} {
+		repository := newRepository(t)
+		writeRepositoryFile(t, repository, testFile, "v1")
+		commitPaths(t, repository, testFile)
+
+		branch := strings.TrimSpace(repositoryOutput(t, repository, "symbolic-ref", "HEAD"))
+
+		err := os.WriteFile(filepath.Join(repository.Path, ".git", branch), []byte(content), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		history, err := repository.HasHistory(t.Context())
+		if err == nil || history {
+			t.Errorf("branch %q: history=%v error=%v", content, history, err)
+		}
+
+		initial, err := repository.Init(t.Context())
+		if err == nil || initial {
+			t.Errorf("branch %q: initial=%v error=%v", content, initial, err)
+		}
 	}
 }
 

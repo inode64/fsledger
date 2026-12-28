@@ -90,3 +90,49 @@ func TestWatcherRequestKeepsPendingGroupsDebounced(t *testing.T) {
 		t.Fatal("the requested reconciliation never ran", groups)
 	}
 }
+
+// stormDetector models a removal in progress: every look at its requests finds another one, and one more event.
+type stormDetector struct {
+	queuedDetector
+
+	event func()
+}
+
+func (detector *stormDetector) ReconciliationPending() bool {
+	detector.event()
+
+	return true
+}
+
+// commit.max_delay bounds the wait of a requested scan also while events keep arriving between the commits of the
+// pending groups: with those events pending, the scan would wait for the end of the removal, and every tick would
+// commit whatever it finds.
+func TestWatcherRequestRunsDuringAStorm(t *testing.T) {
+	t.Parallel()
+
+	runner := makeWorker(t)
+	runner.manager = grouping.New(runner.cfg.Commit.Grouping, time.Hour, 2*time.Hour)
+
+	err := runner.reconcile(t.Context(), "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runner.watchers = []watcher.Watcher{&stormDetector{
+		Queue: watcher.NewQueue(1), event: func() { queueWrite(t, runner, "file") },
+	}}
+
+	started := runner.status.Scan.Started
+	now := time.Now()
+	runner.flush(t.Context(), now)
+
+	if !runner.status.Scan.Started.Equal(started) {
+		t.Fatal("the scan did not wait for the pending groups")
+	}
+
+	runner.flush(t.Context(), now.Add(3*time.Hour))
+
+	if runner.status.Scan.Started.Equal(started) {
+		t.Fatal("the requested scan waited beyond commit.max_delay")
+	}
+}

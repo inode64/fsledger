@@ -317,14 +317,15 @@ func TestWatcherReconciliationFlushDoesNotAnnounceFailure(t *testing.T) {
 
 	runner.checkLosses()
 
-	if !runner.dirty || runner.contaminated || queue.ReconciliationPending() {
+	if runner.scheduledSince.IsZero() || runner.contaminated || queue.ReconciliationPending() {
 		t.Fatal("watcher scan requests were not consumed as ordinary reconciliation")
 	}
 
 	runner.flush(t.Context(), time.Now())
 
-	if runner.pendingError || len(runner.status.Warnings) != 0 || runner.dirty {
-		t.Fatal("routine polling reported failure", runner.status.Warnings)
+	if runner.pendingError || len(runner.status.Warnings) != 0 || runner.dirty ||
+		runner.status.Scan.Finished.IsZero() {
+		t.Fatal("routine polling reported failure or did not run", runner.status.Warnings)
 	}
 }
 

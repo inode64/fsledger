@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"golang.org/x/sys/unix"
@@ -161,7 +162,7 @@ func preflight(ctx context.Context, objects Objects, change Change) error {
 
 	parent, name, err := integrity.OpenParent(string(change.Path))
 	if errors.Is(err, os.ErrNotExist) && change.Before.Mode == absent {
-		return nil
+		return checkMissingNames(string(change.Path))
 	}
 
 	if err != nil {
@@ -177,6 +178,37 @@ func preflight(ctx context.Context, objects Objects, change Change) error {
 
 	if !matches(actual, change.Before) {
 		return conflict("source differs from incoming base: " + string(change.Path))
+	}
+
+	return nil
+}
+
+// checkMissingNames asks the filesystem whether it accepts the names still to be created on the way to path. Found
+// while applying, one that it refuses would leave part of the change set written.
+func checkMissingNames(path string) error {
+	names := []string{filepath.Base(path)}
+	directory := filepath.Dir(path)
+
+	parent, _, err := integrity.OpenParent(directory)
+	for errors.Is(err, os.ErrNotExist) {
+		names = append(names, filepath.Base(directory))
+		directory = filepath.Dir(directory)
+		parent, _, err = integrity.OpenParent(directory)
+	}
+
+	if err != nil {
+		return err
+	}
+
+	defer resource.FD(parent)
+
+	for _, name := range append(names, filepath.Base(directory)) {
+		var stat unix.Stat_t
+
+		err = unix.Fstatat(parent, name, &stat, unix.AT_SYMLINK_NOFOLLOW)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fault.Wrap("stat incoming destination", err)
+		}
 	}
 
 	return nil
@@ -199,13 +231,17 @@ func targetBytes(ctx context.Context, objects Objects, version Version) ([]byte,
 	return data, nil
 }
 
-// Parent path errors from symlinks are conflicts, not proof of an absent destination.
-func pathError(err error) error {
-	if errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.ELOOP) {
+// pathError turns what no retry can solve into a conflict. Parent path errors from symlinks are conflicts, not proof
+// of an absent destination.
+func pathError(path string, err error) error {
+	switch {
+	case errors.Is(err, unix.ENOTDIR), errors.Is(err, unix.ELOOP):
 		return conflict("incoming destination parent is no longer a directory")
+	case errors.Is(err, unix.ENAMETOOLONG):
+		return conflict("incoming name or symlink target is too long for the filesystem: " + path)
+	default:
+		return err
 	}
-
-	return err
 }
 
 func tempName(plan *Plan, index int) string {

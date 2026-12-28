@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/cockroachdb/pebble/v2"
+
 	"github.com/inode64/fsledger/internal/fault"
 )
 
@@ -102,6 +104,9 @@ type Delivery struct {
 // doubles from two seconds to about 68 minutes, so they span about a day. The delivery keeps its evidence
 // until a daemon restart retries it or outbox clear discards it.
 const MaxDeliveryAttempts = 32
+
+// MaxDeliveryDelay is the longest delay before another attempt that a destination may ask for.
+const MaxDeliveryDelay = 24 * time.Hour
 
 // notificationWindow is the open change window of one destination. Delivery IDs only grow, so first tells
 // the deliveries that joined this window from older ones still queued, such as a deferred earlier window.
@@ -354,14 +359,13 @@ func (store *Store) Due(ctx context.Context) ([]Delivery, error) {
 
 	var postponed []postponement
 
-	err := store.iterate(ctx, duePrefix, func(suffix, _ []byte) error {
+	err := store.iterateDue(ctx, now, func(suffix, _ []byte) error {
 		if len(suffix) != 2*numberBytes {
 			return fault.New("invalid delivery schedule key")
 		}
 
 		// Postponed deliveries are decoded and rewritten too: they count toward the same bounds.
-		if binary.BigEndian.Uint64(suffix[:8]) > uint64(now.UnixNano()) ||
-			len(deliveries)+len(postponed) == limit || size >= limitBytes {
+		if len(deliveries)+len(postponed) == limit || size >= limitBytes {
 			return errStop
 		}
 
@@ -399,6 +403,23 @@ func (store *Store) Due(ctx context.Context) ([]Delivery, error) {
 	}
 
 	return store.resumeDigests(ctx, deliveries)
+}
+
+// iterateDue visits the schedule up to now, and then what lies beyond every delay: only a clock that was ahead put it
+// there, and it would wait for that date.
+func (store *Store) iterateDue(ctx context.Context, now time.Time, visit func([]byte, []byte) error) error {
+	options := &pebble.IterOptions{}
+	options.LowerBound, options.UpperBound = []byte(duePrefix), numberKey(duePrefix, now.UnixNano()+1)
+
+	err := store.iterateRange(ctx, duePrefix, options, visit)
+	if err != nil {
+		return err
+	}
+
+	latest := now.Add(MaxDeliveryDelay + store.Notifications.MaxBatchWindow)
+	options.LowerBound, options.UpperBound = numberKey(duePrefix, latest.UnixNano()+1), upper(duePrefix)
+
+	return store.iterateRange(ctx, duePrefix, options, visit)
 }
 
 type postponement struct {

@@ -45,6 +45,55 @@ func TestScanClockSkipsMissedSlotsAndLeavesIntervalAfterCompletion(t *testing.T)
 	}
 }
 
+// A slot computed while the clock was ahead must not hold back the schedule until that date.
+func TestScanClockResumesAfterTheClockIsSetBack(t *testing.T) {
+	t.Parallel()
+
+	ahead := time.Date(2027, time.September, 21, 0, 0, 0, 0, time.UTC)
+
+	clock, err := newScanClock(ahead, 0, "15 3 * * *", "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	corrected := ahead.AddDate(-1, 0, 0)
+	if clock.due(corrected) {
+		t.Fatal("the correction of the clock started a scan outside the schedule")
+	}
+
+	if slot := corrected.Add(3*time.Hour + 15*time.Minute); !clock.next.Equal(slot) || !clock.due(slot) {
+		t.Fatal("the schedule waits for a slot of the wrong date:", clock.next)
+	}
+
+	if clock.skipped != 0 {
+		t.Fatal("the correction of the clock counted skipped slots:", clock.skipped)
+	}
+}
+
+// The tick that waited for a long scan carries the time at which it was due: it must not bring back a missed slot.
+func TestScanClockKeepsItsSlotAtATickOlderThanTheScan(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, time.September, 21, 0, 0, 0, 0, time.UTC)
+
+	clock, err := newScanClock(start, 0, "* * * * *", "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	slot := start.Add(time.Minute)
+	if !clock.due(slot) {
+		t.Fatal("incorrect cron admission")
+	}
+
+	clock.advance(slot.Add(10*time.Minute), false)
+	next := clock.next
+
+	if clock.due(slot.Add(schedulingInterval)) || !clock.next.Equal(next) {
+		t.Fatal("a slot missed during the scan came back:", clock.next)
+	}
+}
+
 func TestHashCronDoesNotRehashAtEveryOrdinaryScan(t *testing.T) {
 	t.Parallel()
 

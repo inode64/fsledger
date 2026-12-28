@@ -263,11 +263,11 @@ func (w *worker) checkLosses() {
 	markLimit := false
 
 	for _, detector := range w.watchers {
-		// Nothing was lost: the scan waits for pending groups, those still queued included, like a scheduled one.
+		// Nothing was lost: the scan waits for pending groups like a scheduled one, once flush has read the queue.
+		// Read here, between two commits, the queue would leave groups pending that hold back a scan already due.
 		if requester, ok := detector.(interface{ ReconciliationPending() bool }); ok &&
-			requester.ReconciliationPending() {
-			w.acceptQueued()
-			w.scheduleReconciliation(time.Now())
+			requester.ReconciliationPending() && w.scheduledSince.IsZero() {
+			w.scheduledSince = time.Now()
 		}
 
 		if detector.Dirty() {

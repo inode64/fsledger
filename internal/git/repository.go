@@ -81,26 +81,7 @@ func (r *Repository) Init(ctx context.Context) (bool, error) {
 		return false, claimErr
 	}
 
-	_, err = r.run(ctx, "rev-parse", "--verify", "--quiet", "HEAD")
-	if err == nil {
-		return false, nil
-	}
-
-	if !missingGitObject(err) {
-		return false, err
-	}
-
-	ref, symbolicErr := r.run(ctx, "symbolic-ref", "--quiet", "HEAD")
-	if symbolicErr != nil {
-		return false, errors.Join(err, symbolicErr)
-	}
-
-	_, refErr := r.run(ctx, "show-ref", "--verify", "--quiet", strings.TrimSpace(string(ref)))
-	if refErr == nil || !missingGitObject(refErr) {
-		return false, errors.Join(err, refErr)
-	}
-
-	return true, nil
+	return r.unborn(ctx)
 }
 
 func missingGitObject(err error) bool {
@@ -132,12 +113,8 @@ func (r *Repository) Head(ctx context.Context) (string, error) {
 
 // HasHistory distinguishes an unborn HEAD from a Git failure; HEAD must peel to a commit.
 func (r *Repository) HasHistory(ctx context.Context) (bool, error) {
-	_, err := r.run(ctx, "rev-parse", "--verify", "--quiet", "HEAD")
-	if missingGitObject(err) {
-		return false, nil
-	}
-
-	if err != nil {
+	unborn, err := r.unborn(ctx)
+	if err != nil || unborn {
 		return false, err
 	}
 
@@ -188,6 +165,31 @@ func (r *Repository) CommitVersions(ctx context.Context, message string, version
 	}
 
 	return r.Head(ctx)
+}
+
+// unborn reports whether HEAD names a branch without commits. The first answer alone does not tell it from a branch
+// whose file Git cannot parse.
+func (r *Repository) unborn(ctx context.Context) (bool, error) {
+	_, err := r.run(ctx, "rev-parse", "--verify", "--quiet", "HEAD")
+	if err == nil {
+		return false, nil
+	}
+
+	if !missingGitObject(err) {
+		return false, err
+	}
+
+	ref, symbolicErr := r.run(ctx, "symbolic-ref", "--quiet", "HEAD")
+	if symbolicErr != nil {
+		return false, errors.Join(err, symbolicErr)
+	}
+
+	_, refErr := r.run(ctx, "show-ref", "--verify", "--quiet", strings.TrimSpace(string(ref)))
+	if refErr == nil || !missingGitObject(refErr) {
+		return false, errors.Join(err, refErr)
+	}
+
+	return true, nil
 }
 
 func (r *Repository) run(ctx context.Context, args ...string) ([]byte, error) {

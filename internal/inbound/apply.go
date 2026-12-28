@@ -39,7 +39,7 @@ func (plan *Plan) Apply(ctx context.Context, objects Objects, save func() error)
 
 		err = plan.applyOne(ctx, objects, index, change)
 		if err != nil {
-			return pathError(err)
+			return pathError(string(change.Path), err)
 		}
 
 		if index < plan.Done {
@@ -72,14 +72,16 @@ func (plan *Plan) ClearTemporary() error {
 		return err
 	}
 
-	parent, _, err := plan.openParent(string(plan.Changes[plan.Done].Path), false)
+	path := string(plan.Changes[plan.Done].Path)
+
+	parent, _, err := plan.openParent(path, false)
 	// Only a creation adds missing parents, before its temporary.
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 
 	if err != nil {
-		return pathError(err)
+		return pathError(path, err)
 	}
 
 	defer resource.FD(parent)

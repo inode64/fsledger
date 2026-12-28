@@ -4,8 +4,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	gitrepo "github.com/inode64/fsledger/internal/git"
 )
@@ -149,6 +152,22 @@ func TestIncrementalStagingRemovesSubtreesAndIgnoresTransientFiles(t *testing.T)
 
 	if got := repositoryOutput(t, repository, "rev-parse", "HEAD"); got != head+"\n" {
 		t.Fatal("transient file created a commit")
+	}
+}
+
+// The mirror leaves out a name that its filesystem refuses, but the event of the source still brings it here
+// together with every other change of its group.
+func TestIncrementalStagingSkipsNamesTooLongForTheMirror(t *testing.T) {
+	t.Parallel()
+
+	repository := newRepository(t)
+	long := strings.Repeat("n", unix.NAME_MAX+1)
+
+	writeRepositoryFile(t, repository, testFile, "kept")
+	commitPaths(t, repository, long, filepath.Join(long, "below"), testFile)
+
+	if got := repositoryOutput(t, repository, "ls-files"); got != testFile+"\n" {
+		t.Fatalf("committed %q, want only %q", got, testFile)
 	}
 }
 

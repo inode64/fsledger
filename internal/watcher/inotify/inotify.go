@@ -64,8 +64,9 @@ type Watcher struct {
 	// the walks that found one.
 	deepMarks       atomic.Uint64
 	deepDirectories atomic.Bool
-	// parentReplaced, which only the walks after a loss use, reports that one of them had to watch another parent.
-	parentReplaced bool
+	// unreported, which only the walks after a loss use, reports that one of them had to watch another parent, or a
+	// directory without a watch.
+	unreported bool
 	// parent is the watched directory that holds the root; after Start only restoreLoop uses it.
 	parent watcher.DirectoryIdentity
 }
@@ -118,7 +119,7 @@ func (w *Watcher) Dirty() bool {
 	return dirty
 }
 
-// ReconciliationPending consumes the scan requested once another parent is watched.
+// ReconciliationPending consumes the scan requested once a walk watched another parent or more directories.
 func (w *Watcher) ReconciliationPending() bool { return w.queue.ReconciliationPending() }
 
 // PollingRequired covers watches potentially missed during an overflow or reader failure, and filesystems the
@@ -578,7 +579,12 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 			w.coverage.Lock()
 			defer w.coverage.Unlock()
 
-			return w.watchDirectory(name, directory)
+			before, _ := w.directories.get(name)
+			watchErr := w.watchDirectory(name, directory)
+			after, _ := w.directories.get(name)
+			w.unreported = w.unreported || after != before
+
+			return watchErr
 		})
 		err = errors.Join(err, walkErr)
 
@@ -593,9 +599,10 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 			w.coverageLost.Store(true)
 		}
 
-		// Nothing reported what changed below another parent before this walk.
-		if w.parentReplaced {
-			w.parentReplaced = false
+		// Nothing reported what changed there before this walk, and the reconciliation of the loss may have been
+		// earlier still.
+		if w.unreported {
+			w.unreported = false
 			w.queue.RequestReconciliation()
 		}
 	}
@@ -604,7 +611,7 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 // restoreParent watches the parent of the root again. fsnotify drops the watch of a deleted or moved directory, so
 // one without a watch is another directory than before.
 func (w *Watcher) restoreParent() error {
-	w.parentReplaced = w.parentReplaced || !slices.Contains(w.native.WatchList(), filepath.Dir(w.path))
+	w.unreported = w.unreported || !slices.Contains(w.native.WatchList(), filepath.Dir(w.path))
 
 	err := w.watchParent()
 	if integrity.Replaced(err) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -239,6 +240,43 @@ func TestMissingParentIsWaitedFor(t *testing.T) {
 
 	if detector.ReconciliationPending() {
 		t.Fatal("a walk that found the same parent requested a scan")
+	}
+}
+
+// The reconciliation of a loss runs before the walk that watches the directories created meanwhile: what changes in
+// them in between is reported by nobody. The watcher is not started: its own walks would take the request.
+func TestDirectoryFoundAfterALossIsReconciled(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	detector := treeWatcher(t, root)
+
+	err := detector.watchParent()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector.restoreCoverage(t.Context())
+
+	if detector.ReconciliationPending() {
+		t.Fatal("a walk that watched nothing new requested a scan")
+	}
+
+	created := filepath.Join(root, "created")
+
+	err = os.Mkdir(created, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector.restoreCoverage(t.Context())
+
+	if !slices.Contains(detector.native.WatchList(), created) {
+		t.Fatal("the directory created during the loss is not watched")
+	}
+
+	if !detector.ReconciliationPending() {
+		t.Fatal("changes made in a new directory before it was watched were left to the next scheduled scan")
 	}
 }
 
