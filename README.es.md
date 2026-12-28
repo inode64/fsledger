@@ -331,7 +331,7 @@ sudo install -m 0755 fsledgerd /usr/sbin/fsledgerd
 Copia `examples/` a `/etc/fsledger` conservando sus permisos `0700` y `0600`, los manuales
 de `man/`, `mcp-programs/fsledger.yml` a `/usr/share/mcp-programs`,
 `bash-completion/fsledger` a `/usr/share/bash-completion/completions` y la unidad de `systemd/`
-o los scripts de `openrc/`, como hacen `make install-systemd` y `make install-openrc`.
+o los scripts de `openrc/`, como hacen `make install`, `make install-systemd` y `make install-openrc`.
 Revisa la configuración como se indica en [Primeros pasos](#primeros-pasos) antes de ejecutar
 el daemon.
 
@@ -369,6 +369,8 @@ en el YAML principal. Consulta [Primeros pasos](#primeros-pasos) para validar la
 
 ### OpenRC
 
+Después de `make install`, instala el script de arranque y sus ajustes:
+
 ```sh
 sudo make install-openrc
 sudoedit /etc/fsledger/fsledger.yaml
@@ -382,6 +384,8 @@ Puedes elegir otro YAML en `/etc/conf.d/fsledger` mediante `fsledger_config`.
 Para aplicar cambios de configuración, ejecuta `sudo rc-service fsledger restart`.
 
 ### systemd
+
+Después de `make install`, instala las unidades:
 
 ```sh
 sudo make install-systemd
@@ -402,10 +406,10 @@ en las fuentes, adapta su configuración. La deduplicación tiene [su propia uni
 Descarga o revisa la nueva versión del código, vuelve a compilar e instala los binarios
 con `sudo make install-bin install-man install-completion install-mcp`. Así se actualizan los binarios,
 los manuales, el autocompletado de bash y la descripción para MCP sin añadir perfiles de ejemplo.
-No se actualizan las unidades de systemd ni el script de OpenRC. Lo hacen `sudo make install-systemd`,
-seguido de `sudo systemctl daemon-reload`, o `sudo make install-openrc`, pero también reponen los
-perfiles de ejemplo que hayas borrado, que el daemon carga si su directorio está en
-`paths.repositories`: bórralos de nuevo antes de reiniciar.
+Actualiza las unidades de systemd con `sudo make install-systemd`, seguido de
+`sudo systemctl daemon-reload`, o el script de OpenRC con `sudo make install-openrc`. No uses
+`sudo make install` para actualizar: repone los perfiles de ejemplo que hayas borrado, y el daemon
+los carga si su directorio está en `paths.repositories`.
 Valida el YAML con la CLI nueva y reinicia el servicio
 para que use el nuevo ejecutable. Conserva la versión anterior para poder revertir
 una actualización si lo necesitas.

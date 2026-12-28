@@ -75,7 +75,7 @@ Display option help.
 Print the version, Git commit and Go toolchain, then exit without reading
 the configuration.
 .SH OPENRC
-Install with make install-openrc, review the YAML, then enable and start:
+Install with make install install-openrc, review the YAML, then enable and start:
 .nf
 rc-update add fsledger default
 rc-service fsledger start
@@ -97,7 +97,7 @@ because the next startup reconciliation resumes the work. Adjust the init
 script for filesystems that can block longer. Use logging.file for persistent
 daemon logs.
 .SH SYSTEMD
-Install with make install-systemd, review the YAML, then run:
+Install with make install install-systemd, review the YAML, then run:
 .nf
 systemctl daemon-reload
 systemctl enable --now fsledger

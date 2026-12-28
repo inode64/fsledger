@@ -315,7 +315,8 @@ sudo install -m 0755 fsledgerd /usr/sbin/fsledgerd
 Copy `examples/` to `/etc/fsledger` keeping its `0700` and `0600` permissions, the manual
 pages from `man/`, `mcp-programs/fsledger.yml` to `/usr/share/mcp-programs`,
 `bash-completion/fsledger` to `/usr/share/bash-completion/completions`, and the unit in
-`systemd/` or the scripts in `openrc/`, as `make install-systemd` and `make install-openrc` do.
+`systemd/` or the scripts in `openrc/`, as `make install`, `make install-systemd` and
+`make install-openrc` do.
 Review the configuration as described in [Getting started](#getting-started) before running the daemon.
 
 ### Building from source
@@ -351,6 +352,8 @@ in the main YAML file. See [Getting started](#getting-started) to validate the s
 
 ### OpenRC
 
+After `make install`, install the init script and its settings:
+
 ```sh
 sudo make install-openrc
 sudoedit /etc/fsledger/fsledger.yaml
@@ -364,6 +367,8 @@ You can select a different YAML file in `/etc/conf.d/fsledger` using `fsledger_c
 To apply configuration changes, run `sudo rc-service fsledger restart`.
 
 ### systemd
+
+After `make install`, install the units:
 
 ```sh
 sudo make install-systemd
@@ -384,10 +389,10 @@ the sources. Deduplication has [its own unit](#deduplication).
 Download or check out the new source version, rebuild, and install the binaries
 with `sudo make install-bin install-man install-completion install-mcp`. This updates the binaries,
 the manual pages, the bash completion and the MCP description without adding example profiles.
-It does not update the systemd units or the OpenRC script. `sudo make install-systemd`, followed
-by `sudo systemctl daemon-reload`, or `sudo make install-openrc` does, but it also puts back the
-example profiles you deleted, which the daemon loads if their directory is in
-`paths.repositories`: delete them again before restarting.
+Update the systemd units with `sudo make install-systemd`, followed by `sudo systemctl daemon-reload`,
+or the OpenRC script with `sudo make install-openrc`. Do not use `sudo make install` to upgrade: it
+puts back the example profiles you deleted, which the daemon loads if their directory is in
+`paths.repositories`.
 Validate the YAML with the new CLI and restart the service
 to use the new executable. Keep the previous version so you can revert an upgrade if needed.
 

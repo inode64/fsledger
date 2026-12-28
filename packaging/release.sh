@@ -1,5 +1,5 @@
 #!/bin/sh
-# Assembles the Linux release assets of one architecture and level from the tree that make install-systemd
+# Assembles the Linux release assets of one architecture and level from the tree that make install install-systemd
 # install-openrc staged in RELEASE_DIR/root-ARCH-LEVEL: the bare executables, a self-contained tar.gz and a
 # Debian/Ubuntu .deb, all written to RELEASE_DIR.
 # Usage: packaging/release.sh VERSION RELEASE_DIR ARCH LEVEL, where ARCH is amd64 or arm64 as Go and Debian name
@@ -71,7 +71,7 @@ tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" -C "$relea
 	gzip -9n >"$release/$name.tar.gz"
 rm -rf "$tree"
 
-# The .deb installs what make install-systemd does, with the unit in the vendor directory. The example
+# The .deb installs what make install install-systemd does, with the unit in the vendor directory. The example
 # configuration becomes conffiles, so an upgrade never overwrites a reviewed /etc/fsledger.
 deb=$release/deb-$arch-$level
 mkdir -p "$deb/etc" "$deb/usr/share/doc/fsledger" "$deb/DEBIAN"

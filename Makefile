@@ -190,7 +190,7 @@ release:
 		for level in $$levels; do \
 			goamd64=v1; goarm64=v8.0; \
 			case $$arch in amd64) goamd64=$$level ;; arm64) goarm64=$$level ;; esac; \
-			$(MAKE) install-systemd install-openrc DESTDIR="$(CURDIR)/bin/release/root-$$arch-$$level" \
+			$(MAKE) install install-systemd install-openrc DESTDIR="$(CURDIR)/bin/release/root-$$arch-$$level" \
 				BUILD_DIR="bin/release/build-$$arch-$$level" PREFIX=/usr SYSCONFDIR=/etc \
 				SYSTEMDUNITDIR=/usr/lib/systemd/system GOOS=linux GOARCH="$$arch" GOAMD64="$$goamd64" \
 				GOARM64="$$goarm64" VERSION="$(VERSION)"; \
@@ -268,8 +268,9 @@ install-config:
 		done; \
 	done
 
-# Service installation does not enable or start a service.
-install-openrc: install
+# These install only the service files, so that updating them does not put back the example profiles that the
+# administrator deleted. They do not enable or start a service.
+install-openrc:
 	$(INSTALL) -d "$(DESTDIR)$(INITDIR)" "$(DESTDIR)$(CONFDIR)"
 	sed -e 's|@SBINDIR@|$(SBINDIR)|g' -e 's|@BINDIR@|$(BINDIR)|g' -e 's|@SYSCONFDIR@|$(SYSCONFDIR)|g' packaging/openrc/fsledger.initd > "$(DESTDIR)$(INITDIR)/fsledger"
 	chmod 0755 "$(DESTDIR)$(INITDIR)/fsledger"
@@ -278,7 +279,7 @@ install-openrc: install
 		chmod 0644 "$(DESTDIR)$(CONFDIR)/fsledger"; \
 	fi
 
-install-systemd: install
+install-systemd:
 	$(INSTALL) -d "$(DESTDIR)$(SYSTEMDUNITDIR)"
 	@for unit in fsledger.service fsledger-dedupe.service; do \
 		sed -e 's|/usr/sbin|$(SBINDIR)|g' -e 's|/etc/fsledger|$(SYSCONFDIR)/fsledger|g' "packaging/$$unit" \

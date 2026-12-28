@@ -27,6 +27,9 @@ Changes in behavior:
   recovers. That was only visible in `last_fetch_error`.
 - `timeout` of an AI profile can be up to 20 seconds, for models that take longer than the previous maximum of 5,
   which is still the default. The commit and its alert wait for the summary.
+- `make install-systemd` and `make install-openrc` install only the service files. A first installation runs
+  `make install` before. They installed everything, so updating a unit also put back the example profiles that the
+  administrator had deleted, and the daemon loaded them.
 - Bash completes the commands of `fsledger`, their options and the names of the repositories. `make install` and the
   packages install the script, which `fsledger completion bash` also prints.
 
