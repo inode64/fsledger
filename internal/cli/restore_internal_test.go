@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+const apiaZone = "Pacific/Apia"
+
 func TestParseRestoreDateAcrossClockChanges(t *testing.T) {
 	t.Parallel()
 
@@ -20,6 +22,9 @@ func TestParseRestoreDateAcrossClockChanges(t *testing.T) {
 		{value: "2026-03-29", want: "2026-03-29T23:59:59+02:00"},
 		{value: "2026-10-25", want: "2026-10-25T23:59:59+01:00"},
 		{value: "2026-03-29 12:34", want: "2026-03-29T12:34:00+02:00"},
+		{value: "2026-03-29 01:59:59", want: "2026-03-29T01:59:59+01:00"},
+		{value: "2026-03-29 03:00", want: "2026-03-29T03:00:00+02:00"},
+		{value: "2026-03-29T02:30:00+01:00", want: "2026-03-29T02:30:00+01:00"},
 		{value: "2026-10-25 12:34:56", want: "2026-10-25T12:34:56+01:00"},
 		{value: "2026-03-29T12:34:56Z", want: "2026-03-29T12:34:56Z"},
 	} {
@@ -38,6 +43,27 @@ func TestParseRestoreDateAcrossClockChanges(t *testing.T) {
 	}
 }
 
+func TestRestoreRejectsSkippedLocalTimes(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct{ zone, value string }{
+		{"Europe/Madrid", "2026-03-29 02:30"},
+		{"America/New_York", "2026-03-08 02:00:00"},
+		{"Australia/Lord_Howe", "2026-10-04 02:15"},
+		{apiaZone, "2011-12-30 16:00:00"},
+	} {
+		location, err := time.LoadLocation(test.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		when, err := parseRestoreDate(test.value, location)
+		if err == nil {
+			t.Errorf("%s %s did not exist, got %v", test.zone, test.value, when)
+		}
+	}
+}
+
 func TestRestoreDateAtMidnightTransitions(t *testing.T) {
 	t.Parallel()
 
@@ -49,8 +75,8 @@ func TestRestoreDateAtMidnightTransitions(t *testing.T) {
 		{santiago, "2026-09-06", "2026-09-06T23:59:59-03:00"},
 		{santiago, "2026-04-04", "2026-04-04T23:59:59-04:00"},
 		{"Africa/Cairo", "2026-04-24", "2026-04-24T23:59:59+03:00"},
-		{"Pacific/Apia", "2011-12-29", "2011-12-29T23:59:59-10:00"},
-		{"Pacific/Apia", "2011-12-30", ""},
+		{apiaZone, "2011-12-29", "2011-12-29T23:59:59-10:00"},
+		{apiaZone, "2011-12-30", ""},
 	} {
 		location, err := time.LoadLocation(test.zone)
 		if err != nil {

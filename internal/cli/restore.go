@@ -116,10 +116,22 @@ func parseRestoreDate(value string, location *time.Location) (time.Time, error) 
 	}
 
 	for _, layout := range []string{time.DateTime, dateLayoutMinute} {
-		when, err = time.ParseInLocation(layout, value, location)
-		if err == nil {
-			return when, nil
+		wall, parseErr := time.Parse(layout, value)
+		if parseErr != nil {
+			continue
 		}
+
+		// Date normalizes a skipped local time to another instant. Applying the
+		// chosen offset must recover the clock reading the operator requested.
+		when = time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(),
+			wall.Second(), wall.Nanosecond(), location)
+
+		_, offset := when.Zone()
+		if !when.Add(time.Duration(offset) * time.Second).Equal(wall) {
+			return time.Time{}, fault.New("local time does not exist in " + location.String() + ": " + value)
+		}
+
+		return when, nil
 	}
 
 	day, err := time.Parse(time.DateOnly, value)
