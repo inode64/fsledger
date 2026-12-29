@@ -35,6 +35,10 @@ Changes in behavior:
 
 Fixes:
 
+- `restore --date` and MCP `history` reject local times skipped by a clock change. Such a time
+  could silently select a commit from a different hour or day.
+- MCP `history` rejects `0001-01-01T00:00:00Z` like other dates before the Unix epoch. It used to
+  return the latest commits as if the date had been omitted.
 - After a clock rollback, `status`, `metrics` and MCP report a repository as stopped if its last
   heartbeat is more than five seconds in the future. If only the content is that far ahead, they
   report a warning and keep the recorded running state.

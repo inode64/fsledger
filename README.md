@@ -790,8 +790,17 @@ positional path is another source; the former `SOURCE DESTINATION` syntax must n
 `SOURCE --destination DESTINATION`. The date accepts
 `YYYY-MM-DD`, `YYYY-MM-DD HH:MM[:SS]` in local time, or RFC 3339. A date alone includes
 the last second of that day in the server's time zone, even when the clock changes at
-midnight. A date skipped entirely in that zone is rejected. For a time that occurs twice,
-use RFC 3339 with an explicit UTC offset to select the occurrence.
+midnight. A local date or time skipped by a clock change is rejected. When the same
+hour occurs twice, specify the UTC offset. In `Europe/Madrid`, for example,
+`2026-10-25T02:30:00+02:00` selects the first occurrence and
+`2026-10-25T02:30:00+01:00` the second.
+
+Preview the first occurrence without writing to the destination.
+
+```sh
+sudo fsledger restore --repository system --date 2026-10-25T02:30:00+02:00 \
+  --dry-run --destination /root/rescue/sshd_config /etc/ssh/sshd_config
+```
 
 With `--overwrite off` (the default) existing files are left alone. `always`
 replaces them keeping their mode and owner; `newer` replaces them only when the chosen
@@ -889,8 +898,10 @@ in `_meta`, under `io.github.inode64/access`. An unknown client, level or argume
 `mcp.yaml` is read again for every call, so removing a client there revokes it at once.
 
 `history` lists the commits of a Git repository, the newest first, with the user and process that Linux
-reported and up to 50 of the changed paths, whose total is in `changed`, but never contents. `date`
-takes the forms of `restore --date` and selects the commits up to that moment. The answers are JSON.
+reported and up to 50 changed paths per commit, without file contents. `changed` counts all paths
+matching the optional `path` filter, including those beyond the first 50. `date` takes the forms of
+`restore --date` and selects commits up to that moment. Omit it for all dates. A cutoff before
+`1970-01-01T00:00:00Z` returns an error because it predates every Git commit. The answers are JSON.
 Lists of more than 100 elements and texts of more than 4 KiB are cut, which `truncated: true` tells, and
 an answer of more than 256 KiB is refused. A call lasts 30 seconds at most.
 
