@@ -17,12 +17,7 @@ const reportInstruction = "Resume en español los metadatos de cambios observado
 
 // ReportSession has independent cooldowns but shares the daemon's outbound concurrency budget.
 func (manager *Manager) ReportSession(settings config.ReportAI) (*Session, error) {
-	include, err := selection(settings.Include)
-	if err != nil {
-		return nil, err
-	}
-
-	return manager.compileSession(settings.Profiles, include)
+	return manager.compileSession(settings.Profiles, settings.Include)
 }
 
 // SummarizeReport never reads source files, blobs, attribute values or process commands.

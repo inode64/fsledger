@@ -184,15 +184,31 @@ func (repo *Repository) AIEnabled() bool {
 	return len(repo.IACommit) > 0 && len(repo.IAInclude) > 0
 }
 
-// ValidateAIIncludes checks an ia_include or reports.ai.include allowlist; the summary adapter shares it.
+// ValidateAIIncludes checks an ia_include or reports.ai.include allowlist.
 func ValidateAIIncludes(patterns []string) error {
+	_, err := AIIncludePatterns(patterns)
+
+	return err
+}
+
+// AIIncludePatterns validates the whole allowlist before a session can use any of it.
+// Unlike exclusions, a directory only selects descendants with an explicit trailing slash or glob.
+func AIIncludePatterns(patterns []string) ([]string, error) {
 	for _, pattern := range patterns {
 		if !strings.HasPrefix(pattern, "/") {
-			return fault.New("AI include patterns must be absolute")
+			return nil, fault.New("AI include patterns must be absolute")
 		}
 	}
 
-	_, err := exclude.New(patterns...)
+	include := make([]string, 0, len(patterns))
+	for _, pattern := range patterns {
+		selected, err := exclude.Selection(pattern)
+		if err != nil {
+			return nil, err
+		}
 
-	return err
+		include = append(include, selected)
+	}
+
+	return include, nil
 }

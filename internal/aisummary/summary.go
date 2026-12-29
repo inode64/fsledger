@@ -11,7 +11,6 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 
 	"github.com/inode64/fsledger/internal/config"
-	"github.com/inode64/fsledger/internal/exclude"
 	"github.com/inode64/fsledger/internal/fault"
 	gitrepo "github.com/inode64/fsledger/internal/git"
 	"github.com/inode64/fsledger/internal/redact"
@@ -54,36 +53,15 @@ func (manager *Manager) Session(repo *config.Repository) (*Session, error) {
 		return nil, fault.New("AI repository selection missing")
 	}
 
-	include, err := selection(repo.IAInclude)
+	return manager.compileSession(repo.IACommit, repo.IAInclude)
+}
+
+func (manager *Manager) compileSession(names, patterns []string) (*Session, error) {
+	include, err := config.AIIncludePatterns(patterns)
 	if err != nil {
 		return nil, err
 	}
 
-	return manager.compileSession(repo.IACommit, include)
-}
-
-// selection validates an allowlist and normalizes it as exclusions are, so it matches what validation accepted.
-func selection(patterns []string) ([]string, error) {
-	err := config.ValidateAIIncludes(patterns)
-	if err != nil {
-		return nil, err
-	}
-
-	include := make([]string, 0, len(patterns))
-
-	for _, pattern := range patterns {
-		selected, err := exclude.Selection(pattern)
-		if err != nil {
-			return nil, err
-		}
-
-		include = append(include, selected)
-	}
-
-	return include, nil
-}
-
-func (manager *Manager) compileSession(names, include []string) (*Session, error) {
 	var rules []redact.Rule
 	for _, name := range names {
 		rules = append(rules, manager.profiles[name].Redact...)
