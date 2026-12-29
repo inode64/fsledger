@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"io"
@@ -189,6 +190,16 @@ type historyQuestion struct {
 	Limit      int    `json:"limit,omitempty" jsonschema:"commits to return, from 1 to 100; 20 by default"`
 }
 
+// Set the default before decoding so an explicit zero still fails the range check.
+// A pointer would also let the SDK accept null in the published schema.
+func (question *historyQuestion) UnmarshalJSON(data []byte) error {
+	type fields historyQuestion
+
+	question.Limit = defaultCommits
+
+	return fault.Wrap("decode history arguments", json.Unmarshal(data, (*fields)(question)))
+}
+
 type historyReply struct {
 	Repository string             `json:"repository"`
 	Commits    []gitrepo.Revision `json:"commits"`
@@ -197,10 +208,6 @@ type historyReply struct {
 func historyAnswer(ctx context.Context, configuration string, question historyQuestion) (any, error) {
 	query := gitrepo.HistoryQuery{
 		Before: time.Time{}, Path: "", Commits: question.Limit, Paths: maxCommitPaths,
-	}
-
-	if query.Commits == 0 {
-		query.Commits = defaultCommits
 	}
 
 	if query.Commits < 1 || query.Commits > maxCommits {
