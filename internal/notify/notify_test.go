@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/inode64/fsledger/internal/resource"
@@ -23,14 +25,62 @@ import (
 	"github.com/inode64/fsledger/internal/notify"
 )
 
-const transportTemplate = "transport"
+const (
+	transportTemplate = "transport"
+	testWebhook       = "https://example.com/secret"
+)
 
 func TestSlackTransportAndRateLimit(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		received := make(chan string, 1)
 
-	received := make(chan string, 1)
+		sender := notify.New(map[string]config.Template{
+			transportTemplate: parsedTemplate(t, "Subject {{.Repository}}", "Body {{.Repository}}"),
+		})
+		sender.HTTP = rateLimitedWebhook(t, received)
+		notifier := config.Notifier{
+			Type: testSlackType, URL: testWebhook, DSN: "", From: "", To: nil, Template: transportTemplate,
+		}
+		message := catalog.Message{Repository: "repo", Event: testChangeEvent, Count: 1}
 
-	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		delay, err := sender.Send(t.Context(), notifier, message, nil)
+		if err == nil || delay != 2*time.Second || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("%v %v", delay, err)
+		}
+
+		if body := <-received; body != "Subject repo\nBody repo" {
+			t.Fatal(body)
+		}
+
+		synctest.Sleep(delay - time.Nanosecond)
+
+		left, err := sender.Send(t.Context(), notifier, message, nil)
+		if err == nil || left != time.Nanosecond {
+			t.Fatalf("just before retry: delay %v, error %v", left, err)
+		}
+
+		// Once Retry-After expires, only cancellation can prevent the next delivery.
+		synctest.Sleep(time.Nanosecond)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		_, err = sender.Send(ctx, notifier, message, nil)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled retry: %v", err)
+		}
+	})
+}
+
+func rateLimitedWebhook(t *testing.T, received chan<- string) *http.Client {
+	t.Helper()
+
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.TLS == nil {
+			t.Error("webhook did not use TLS")
+		}
+
 		var payload struct {
 			Text string `json:"text"`
 		}
@@ -45,41 +95,8 @@ func TestSlackTransportAndRateLimit(t *testing.T) {
 		writer.Header().Set("Retry-After", "2")
 		writer.WriteHeader(http.StatusTooManyRequests)
 	}))
-	defer server.Close()
 
-	sender := notify.New(map[string]config.Template{
-		transportTemplate: parsedTemplate(t, "Subject {{.Repository}}", "Body {{.Repository}}"),
-	})
-	sender.HTTP = server.Client()
-
-	delay, err := sender.Send(
-		t.Context(),
-		config.Notifier{
-			Type: testSlackType, URL: server.URL + "/secret", DSN: "", From: "", To: nil, Template: transportTemplate,
-		},
-		catalog.Message{Repository: "repo", Event: testChangeEvent, Count: 1}, nil,
-	)
-	if err == nil || delay != 2*time.Second || strings.Contains(err.Error(), "secret") {
-		t.Fatalf("%v %v", delay, err)
-	}
-
-	if body := <-received; body != "Subject repo\nBody repo" {
-		t.Fatal(body)
-	}
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	_, err = sender.Send(
-		ctx,
-		config.Notifier{
-			Type: testSlackType, URL: server.URL + "/secret", DSN: "", From: "", To: nil, Template: transportTemplate,
-		},
-		catalog.Message{}, nil,
-	)
-	if err == nil {
-		t.Fatal("cancelled rate limiter sent")
-	}
+	return server.Client()
 }
 
 // A body that fails after Slack has answered must not change that answer. Retrying a 2xx would send
@@ -111,7 +128,7 @@ func TestSlackBodyReadDoesNotReplaceTheStatus(t *testing.T) {
 func sendBrokenSlack(t *testing.T, status int, after string) (time.Duration, error) {
 	t.Helper()
 
-	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		_, err := io.Copy(io.Discard, request.Body)
 		if err != nil {
 			t.Error(err)
@@ -143,7 +160,6 @@ func sendBrokenSlack(t *testing.T, status int, after string) (time.Duration, err
 			t.Error(err)
 		}
 	}))
-	t.Cleanup(server.Close)
 
 	sender := notify.New(map[string]config.Template{
 		transportTemplate: parsedTemplate(t, "Subject {{.Repository}}", "Body {{.Repository}}"),
@@ -153,7 +169,7 @@ func sendBrokenSlack(t *testing.T, status int, after string) (time.Duration, err
 	return sender.Send(
 		t.Context(),
 		config.Notifier{
-			Type: testSlackType, URL: server.URL + "/secret", DSN: "", From: "", To: nil, Template: transportTemplate,
+			Type: testSlackType, URL: testWebhook, DSN: "", From: "", To: nil, Template: transportTemplate,
 		},
 		catalog.Message{Repository: "repo", Event: testChangeEvent, Count: 1}, nil,
 	)
