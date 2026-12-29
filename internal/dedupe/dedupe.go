@@ -217,9 +217,9 @@ func collect(
 // on another filesystem come back and form a group of their own.
 func (work *pass) group(ctx context.Context, members []integrity.Record) error {
 	for len(members) > 1 {
-		source, rest := work.openSource(members)
+		source, rest := work.openSource(ctx, members)
 		if source == nil {
-			return nil
+			break
 		}
 
 		leftover, err := work.share(ctx, source, rest)
@@ -232,7 +232,12 @@ func (work *pass) group(ctx context.Context, members []integrity.Record) error {
 		members = leftover
 	}
 
-	return nil
+	return interrupted(ctx)
+}
+
+// A pass can skip every kernel request when files are already shared, missing or low on space.
+func interrupted(ctx context.Context) error {
+	return fault.Wrap("deduplication cancelled", ctx.Err())
 }
 
 // lowOnSpace reports a source whose filesystem has less free space than the pass requires. Every source
@@ -273,6 +278,11 @@ func (work *pass) skip(
 	var otherDevice, leftover []integrity.Record
 
 	for _, record := range rest {
+		err := interrupted(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		switch {
 		case work.knownPair(source, &record):
 		case record.Device != source.record.Device:
@@ -332,8 +342,12 @@ func (work *pass) knownPair(source *member, record *integrity.Record) bool {
 	return true
 }
 
-func (work *pass) openSource(members []integrity.Record) (*member, []integrity.Record) {
+func (work *pass) openSource(ctx context.Context, members []integrity.Record) (*member, []integrity.Record) {
 	for index, record := range members {
+		if ctx.Err() != nil {
+			break
+		}
+
 		file, err := integrity.OpenVersion(record)
 		if err == nil {
 			return &member{file: file, record: record}, members[index+1:]
@@ -355,6 +369,11 @@ func (work *pass) share(ctx context.Context, source *member, rest []integrity.Re
 	blamed := false
 
 	for batch := range slices.Chunk(rest, batchFiles) {
+		err := interrupted(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		// A source at fault is so for the later batches too: counted once, their members regroup without it.
 		if blamed {
 			leftover = append(leftover, batch...)
@@ -482,10 +501,17 @@ func (work *pass) ask(
 	}
 
 	err := work.scanner.Do(ctx, func() error {
+		stop := interrupted(ctx)
+		if stop != nil {
+			return stop
+		}
+
 		return fault.Wrap("deduplicate", work.ioctl(int(source.file.Fd()), &request))
 	})
-	if ctx.Err() != nil {
-		return nil, false, 0, fault.Wrap("deduplication cancelled", ctx.Err())
+
+	stop := interrupted(ctx)
+	if stop != nil {
+		return nil, false, 0, stop
 	}
 
 	shared := length

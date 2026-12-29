@@ -696,3 +696,63 @@ func TestRunBlamesASourceThatChanged(t *testing.T) {
 		t.Fatalf("summary %+v after %+v: %v", summary, calls, err)
 	}
 }
+
+// On one filesystem low on space, the probe can be the only kernel request of a group.
+func TestCancelDuringLowSpaceProbe(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	sized(t, root)
+	records := slices.Concat(
+		duplicates(t, root, "a-", 2, integrity.MinimumSharedSize, "a"),
+		duplicates(t, root, "b-", 2, integrity.MinimumSharedSize, "b"),
+	)
+
+	memo := &Memo{}
+	scanner := integrity.NewScanner(1, 1)
+	roots := []string{root}
+
+	var calls []request
+
+	// Only the second group was shared before the interrupted pass.
+	resume := func(entries []integrity.Record) Summary {
+		t.Helper()
+
+		summary, err := deduplicate(t.Context(), listed(entries), scanner, roots, matcher(t), memo, 0,
+			fakeKernel(t, nil, &calls))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return summary
+	}
+
+	if resume(records[2:]).Files != 1 {
+		t.Fatal("second pair was not shared")
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	probes := 0
+	kernel := func(_ int, request *unix.FileDedupeRange) error {
+		if len(request.Info) != 0 {
+			t.Fatal("attempted to share files on a full filesystem")
+		}
+
+		probes++
+
+		cancel()
+
+		return nil
+	}
+
+	summary, err := deduplicate(ctx, listed(records), scanner, roots, matcher(t), memo, 100, kernel)
+	if !errors.Is(err, context.Canceled) || probes != 1 || summary.LowSpace != 0 {
+		t.Fatalf("got %+v after %d probes, want interruption at the first probe: %v", summary, probes, err)
+	}
+
+	if resumed := resume(records); resumed.Files != 1 || resumed.Known != 1 {
+		t.Fatalf("the interrupted pass forgot an unvisited pair: %+v", resumed)
+	}
+}
