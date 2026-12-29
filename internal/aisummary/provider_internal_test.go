@@ -82,7 +82,41 @@ func TestProviderAdapters(t *testing.T) {
 	}
 }
 
-//nolint:funlen,gocognit // Each transport failure must reject output without leaking provider errors.
+// A decoder can finish after the first JSON value without reading the rest of the response.
+func TestProviderResponseLimit(t *testing.T) {
+	t.Parallel()
+
+	atLimit := openAIReply + strings.Repeat(" ", maxResponseBytes-len(openAIReply))
+
+	for _, test := range []struct {
+		name, body string
+		accepted   bool
+	}{
+		{"at limit", atLimit, true},
+		{"one byte over", atLimit + " ", false},
+		{"oversized malformed body", strings.Repeat("x", maxResponseBytes+1), false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				writeReply(t, writer, test.body)
+			}))
+			server.Start()
+
+			text, err := providerSummary(t.Context(), testProfile(server.URL), instruction, "masked diff")
+			if test.accepted {
+				if err != nil || !strings.Contains(text, "Actualiza") {
+					t.Fatal(text, err)
+				}
+			} else if err == nil || text != "" {
+				t.Fatal("oversized provider response accepted", text, err)
+			}
+		})
+	}
+}
+
+//nolint:gocognit // Each transport failure must reject output without leaking provider errors.
 func TestProviderBoundsAndNoRedirect(t *testing.T) {
 	t.Parallel()
 
@@ -98,7 +132,7 @@ func TestProviderBoundsAndNoRedirect(t *testing.T) {
 	)
 	t.Cleanup(target.Close)
 
-	for _, action := range []string{"redirect", "timeout", "oversize", metadataFixture, "failure"} {
+	for _, action := range []string{"redirect", "timeout", metadataFixture, "failure"} {
 		t.Run(action, func(t *testing.T) {
 			t.Parallel()
 
@@ -111,8 +145,6 @@ func TestProviderBoundsAndNoRedirect(t *testing.T) {
 					case <-request.Context().Done():
 					case <-time.After(200 * time.Millisecond):
 					}
-				case "oversize":
-					writeReply(t, writer, strings.Repeat("x", maxResponseBytes+1))
 				case metadataFixture:
 					writeReply(t,
 						writer,

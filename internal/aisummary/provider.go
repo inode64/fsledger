@@ -2,6 +2,7 @@
 package aisummary
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -126,20 +127,24 @@ func (client *boundedClient) Do(request *http.Request) (*http.Response, error) {
 		return nil, fault.Wrap("AI HTTP request", err)
 	}
 
-	response.Body = &limitedBody{Reader: io.LimitReader(response.Body, maxResponseBytes), closer: response.Body}
+	// The SDK stops after one JSON value. Enforce the limit on the complete HTTP body
+	// even when the first value fits and the server omits Content-Length.
+	body, readErr := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+
+	closeErr := response.Body.Close()
+	if readErr != nil || closeErr != nil {
+		return nil, fault.New("cannot read AI response")
+	}
+
+	if len(body) > maxResponseBytes {
+		return nil, fault.New("AI response exceeds size limit")
+	}
+
+	response.Body = io.NopCloser(bytes.NewReader(body))
 
 	return response, nil
 }
 
-type limitedBody struct {
-	io.Reader
-
-	closer io.Closer
-}
-
-func (body *limitedBody) Close() error {
-	return fault.Wrap("close AI response", body.closer.Close())
-}
 func rejectRedirect(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 
 func cleanSummary(text string) (string, error) {
