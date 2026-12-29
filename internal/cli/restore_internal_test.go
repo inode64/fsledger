@@ -37,3 +37,37 @@ func TestParseRestoreDateAcrossClockChanges(t *testing.T) {
 		})
 	}
 }
+
+func TestRestoreDateAtMidnightTransitions(t *testing.T) {
+	t.Parallel()
+
+	const santiago = "America/Santiago"
+
+	for _, test := range []struct{ zone, day, want string }{
+		{"America/Nuuk", "2026-03-28", "2026-03-28T22:59:59-02:00"},
+		{santiago, "2026-09-05", "2026-09-05T23:59:59-04:00"},
+		{santiago, "2026-09-06", "2026-09-06T23:59:59-03:00"},
+		{santiago, "2026-04-04", "2026-04-04T23:59:59-04:00"},
+		{"Africa/Cairo", "2026-04-24", "2026-04-24T23:59:59+03:00"},
+		{"Pacific/Apia", "2011-12-29", "2011-12-29T23:59:59-10:00"},
+		{"Pacific/Apia", "2011-12-30", ""},
+	} {
+		location, err := time.LoadLocation(test.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		when, err := parseRestoreDate(test.day, location)
+		if test.want == "" {
+			if err == nil {
+				t.Errorf("%s %s did not exist, got %v", test.zone, test.day, when)
+			}
+
+			continue
+		}
+
+		if got := when.Format(time.RFC3339); err != nil || got != test.want {
+			t.Errorf("%s %s got %s, %v, want %s", test.zone, test.day, got, err, test.want)
+		}
+	}
+}

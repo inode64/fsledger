@@ -115,20 +115,48 @@ func parseRestoreDate(value string, location *time.Location) (time.Time, error) 
 		return when, nil
 	}
 
-	for _, layout := range []string{time.DateTime, dateLayoutMinute, time.DateOnly} {
+	for _, layout := range []string{time.DateTime, dateLayoutMinute} {
 		when, err = time.ParseInLocation(layout, value, location)
-		if err != nil {
-			continue
+		if err == nil {
+			return when, nil
 		}
-
-		if layout == time.DateOnly {
-			when = when.AddDate(0, 0, 1).Add(-time.Second)
-		}
-
-		return when, nil
 	}
 
-	return time.Time{}, fault.New("--date must be YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS] or RFC 3339: " + value)
+	day, err := time.Parse(time.DateOnly, value)
+	if err != nil {
+		return time.Time{}, fault.New("--date must be YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS] or RFC 3339: " + value)
+	}
+
+	when = localDayEnd(day, location)
+	if when.Format(time.DateOnly) != value {
+		return time.Time{}, fault.New("date does not exist in " + location.String() + ": " + value)
+	}
+
+	return when, nil
+}
+
+// Midnight can be skipped and the last hour can occur twice. Treat the calendar date
+// as UTC and search backwards through the local offsets, starting beyond any UTC offset.
+func localDayEnd(day time.Time, location *time.Location) time.Time {
+	last := day.AddDate(0, 0, 1).Add(-time.Second)
+	cursor := last.AddDate(0, 0, 1).In(location)
+
+	for {
+		_, offset := cursor.Zone()
+
+		candidate := last.Add(-time.Duration(offset) * time.Second).In(location)
+		if candidate.After(cursor) {
+			// The clock jumped over the end of the day.
+			return cursor
+		}
+
+		start, _ := cursor.ZoneBounds()
+		if start.IsZero() || !candidate.Before(start) {
+			return candidate
+		}
+
+		cursor = start.Add(-time.Second)
+	}
 }
 
 // restorePaths validates all paths before any writes. A destination must be explicit so a second
