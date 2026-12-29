@@ -14,13 +14,28 @@ func TestWithinLeavesHungWorkBehind(t *testing.T) {
 		hung := make(chan struct{})
 		defer close(hung)
 
-		err := within(t.Context(), time.Minute, func(context.Context) error {
+		var value string
+
+		err := within(t.Context(), time.Minute, &value, func(context.Context) (string, error) {
 			<-hung
 
-			return nil
+			return "late reply", nil
 		})
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("hung work ended with %v", err)
+		if value != "" || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("hung work returned %q, %v", value, err)
 		}
 	})
+}
+
+func TestWithinDiscardsPartialResults(t *testing.T) {
+	t.Parallel()
+
+	var value string
+
+	err := within(t.Context(), time.Minute, &value, func(context.Context) (string, error) {
+		return "partial reply", context.Canceled
+	})
+	if value != "" || !errors.Is(err, context.Canceled) {
+		t.Fatalf("failed work returned %q, %v", value, err)
+	}
 }

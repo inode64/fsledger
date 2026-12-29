@@ -80,18 +80,11 @@ func timed[Question any](
 	return func(ctx context.Context, question Question) (any, error) {
 		var reply any
 
-		err := within(ctx, mcpTimeout, func(ctx context.Context) error {
-			var answerErr error
-
-			reply, answerErr = answer(ctx, configuration, question)
-
-			return answerErr
+		err := within(ctx, mcpTimeout, &reply, func(ctx context.Context) (any, error) {
+			return answer(ctx, configuration, question)
 		})
-		if err != nil {
-			return nil, err
-		}
 
-		return reply, nil
+		return reply, err
 	}
 }
 

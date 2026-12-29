@@ -7,19 +7,31 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 )
 
-// within gives work a time limit. A read from a filesystem that hangs cannot be cancelled, so such work is left
-// behind: a caller must not use what it writes after an error.
-func within(ctx context.Context, limit time.Duration, work func(context.Context) error) error {
+// A blocked filesystem read can outlive the caller. The buffered channel lets the worker
+// finish without sharing a result variable with a caller that has already timed out.
+func within[T any](ctx context.Context, limit time.Duration, target *T, work func(context.Context) (T, error)) error {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
-	done := make(chan error, 1)
+	type result struct {
+		value T
+		err   error
+	}
 
-	go func() { done <- work(ctx) }()
+	done := make(chan result, 1)
+
+	go func() {
+		value, err := work(ctx)
+		done <- result{value: value, err: err}
+	}()
 
 	select {
-	case err := <-done:
-		return err
+	case reply := <-done:
+		if reply.err == nil {
+			*target = reply.value
+		}
+
+		return reply.err
 	case <-ctx.Done():
 		return fault.Wrap("no answer in time", ctx.Err())
 	}

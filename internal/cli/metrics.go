@@ -39,12 +39,8 @@ func runMetrics(args []string, stdout, stderr io.Writer) error {
 
 	var text string
 
-	err = within(context.Background(), metricsTimeout, func(context.Context) error {
-		var collectErr error
-
-		text, collectErr = collectMetrics(*path)
-
-		return collectErr
+	err = within(context.Background(), metricsTimeout, &text, func(context.Context) (string, error) {
+		return collectMetrics(*path)
 	})
 	if err != nil {
 		return fault.Wrap("collect metrics", err)

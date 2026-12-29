@@ -212,13 +212,18 @@ func initializeInventoryGit(ctx context.Context, cfg *config.Config, name string
 	return err
 }
 
-func previewReport(ctx context.Context, writer io.Writer, cfg *config.Config, name string) error {
+// Catalog-only commands do not need a writable log or access to the sources.
+func checkCatalogStorage(cfg *config.Config, name string) error {
 	_, err := selectRepository(cfg, name)
 	if err != nil {
 		return err
 	}
 
-	err = cfg.CheckStoragePaths()
+	return cfg.CheckStoragePaths()
+}
+
+func previewReport(ctx context.Context, writer io.Writer, cfg *config.Config, name string) error {
+	err := checkCatalogStorage(cfg, name)
 	if err != nil {
 		return err
 	}
@@ -241,12 +246,7 @@ func previewReport(ctx context.Context, writer io.Writer, cfg *config.Config, na
 // clearOutbox discards the notifications queued by one repository. It takes the repository lock, so the
 // daemon must be stopped, and never creates a catalog: a repository without one has nothing queued.
 func clearOutbox(ctx context.Context, writer io.Writer, cfg *config.Config, name string) error {
-	_, err := selectRepository(cfg, name)
-	if err != nil {
-		return err
-	}
-
-	err = cfg.CheckStoragePaths()
+	err := checkCatalogStorage(cfg, name)
 	if err != nil {
 		return err
 	}
