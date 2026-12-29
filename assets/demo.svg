@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 842 522" width="842" height="522" role="img" aria-label="fsledger: who opened SSH to root, and how to undo it">
+<style>
+text { font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; fill: #d5dbe3; white-space: pre }
+.l { animation: show .01s both }
+@keyframes show { from { opacity: 0 } to { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .l { animation: none } }
+</style>
+<rect width="842" height="522" rx="10" fill="#161b22"/>
+<circle cx="22" cy="20" r="5.5" fill="#ff6159"/><circle cx="41" cy="20" r="5.5" fill="#ffbd2e"/><circle cx="60" cy="20" r="5.5" fill="#28c941"/>
+<text x="421" y="25" text-anchor="middle" fill="#9aa5b4" style="font-size:12px">fsledger: who opened SSH to root, and how to undo it</text>
+<text class="l" y="58" style="animation-delay:0.40s"><tspan x="18.0" textLength="8.4" fill="#7ee2a0" font-weight="600">#</tspan><tspan x="34.8" textLength="277.2" fill="#ffffff" font-weight="600">cd /var/lib/fsledger/repos/system</tspan></text>
+<text class="l" y="78" style="animation-delay:1.80s"><tspan x="18.0" textLength="8.4" fill="#7ee2a0" font-weight="600">#</tspan><tspan x="34.8" textLength="252.0" fill="#ffffff" font-weight="600">git log --format=&#x27;%h  %cr  %s&#x27;</tspan></text>
+<text class="l" y="98" style="animation-delay:2.39s"><tspan x="18.0" textLength="512.4">cd0e5e6  6 seconds ago  alice (1001): vim.tiny modified files</tspan></text>
+<text class="l" y="118" style="animation-delay:2.48s"><tspan x="18.0" textLength="512.4">215a841  17 seconds ago  unknown: filesystem changes detected</tspan></text>
+<text class="l" y="138" style="animation-delay:2.57s"><tspan x="18.0" textLength="453.6">0ae9639  18 seconds ago  root (0): perl modified files</tspan></text>
+<text class="l" y="158" style="animation-delay:2.66s"><tspan x="18.0" textLength="453.6">4d954d3  18 seconds ago  root (0): dpkg modified files</tspan></text>
+<text class="l" y="178" style="animation-delay:2.75s"><tspan x="18.0" textLength="462.0">3581310  26 seconds ago  Initial snapshot for localhost</tspan></text>
+<text class="l" y="198" style="animation-delay:3.65s"><tspan x="18.0" textLength="8.4" fill="#7ee2a0" font-weight="600">#</tspan><tspan x="34.8" textLength="159.6" fill="#ffffff" font-weight="600">git diff -U0 HEAD~1</tspan></text>
+<text class="l" y="218" style="animation-delay:4.24s"><tspan x="18.0" textLength="453.6" font-weight="600">diff --git a/etc/ssh/sshd_config b/etc/ssh/sshd_config</tspan></text>
+<text class="l" y="238" style="animation-delay:4.33s"><tspan x="18.0" textLength="243.6" font-weight="600">index 69b2874..1435a06 100644</tspan></text>
+<text class="l" y="258" style="animation-delay:4.42s"><tspan x="18.0" textLength="210.0" font-weight="600">--- a/etc/ssh/sshd_config</tspan></text>
+<text class="l" y="278" style="animation-delay:4.51s"><tspan x="18.0" textLength="210.0" font-weight="600">+++ b/etc/ssh/sshd_config</tspan></text>
+<text class="l" y="298" style="animation-delay:4.60s"><tspan x="18.0" textLength="109.2" fill="#7bdff2">@@ -33 +33 @@</tspan><tspan x="135.6" textLength="310.8">Include /etc/ssh/sshd_config.d/*.conf</tspan></text>
+<text class="l" y="318" style="animation-delay:4.69s"><tspan x="18.0" textLength="159.6" fill="#ff8f87">-PermitRootLogin no</tspan></text>
+<text class="l" y="338" style="animation-delay:4.78s"><tspan x="18.0" textLength="8.4" fill="#7ee2a0">+</tspan><tspan x="26.4" textLength="159.6" fill="#7ee2a0">PermitRootLogin yes</tspan></text>
+<text class="l" y="358" style="animation-delay:5.68s"><tspan x="18.0" textLength="8.4" fill="#7ee2a0" font-weight="600">#</tspan><tspan x="34.8" textLength="789.6" fill="#ffffff" font-weight="600">fsledger restore --repository system --date &#x27;2026-12-29 14:51:19&#x27; --overwrite always /etc/ssh/</tspan></text>
+<text class="l" y="378" style="animation-delay:6.18s"><tspan x="18.0" textLength="92.4" fill="#ffffff" font-weight="600">sshd_config</tspan></text>
+<text class="l" y="398" style="animation-delay:6.27s"><tspan x="18.0" textLength="243.6">restored /etc/ssh/sshd_config</tspan></text>
+<text class="l" y="418" style="animation-delay:6.36s"><tspan x="18.0" textLength="562.8">Restored 1, skipped 0, failed 0 from 215a841 (2026-12-29T14:51:19Z)</tspan></text>
+<text class="l" y="438" style="animation-delay:6.45s"><tspan x="18.0" textLength="806.4">Permissions other than the executable bit, ownership, ACLs and extended attributes are not store</tspan></text>
+<text class="l" y="458" style="animation-delay:6.54s"><tspan x="18.0" textLength="319.2">d in Git mirrors and were not restored</tspan></text>
+<text class="l" y="478" style="animation-delay:7.44s"><tspan x="18.0" textLength="8.4" fill="#7ee2a0" font-weight="600">#</tspan><tspan x="34.8" textLength="352.8" fill="#ffffff" font-weight="600">grep ^PermitRootLogin /etc/ssh/sshd_config</tspan></text>
+<text class="l" y="498" style="animation-delay:8.03s"><tspan x="18.0" textLength="151.2">PermitRootLogin no</tspan></text>
+</svg>

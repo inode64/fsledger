@@ -157,6 +157,7 @@ Fixes:
   they are created, changed or deleted.
 - A restart no longer forgets a filesystem mounted below a source on a directory whose name is not valid UTF-8. If it
   was not mounted again by then, its files were reported and recorded as deleted.
+- The archives and the `.deb` carry the licenses of the libraries that are inside of the programs.
 
 ## [1.1.0] - 2026-12-10
 

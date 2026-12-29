@@ -17,7 +17,7 @@ import (
 
 const (
 	// emailSlogan repeats the README tagline; a test keeps the two in step.
-	emailSlogan = "Detect unexpected file changes, investigate incidents, and recover recorded versions on Linux."
+	emailSlogan = "Know which file changed, who changed it, and how to get it back."
 	projectURL  = "https://github.com/inode64/fsledger"
 	// acceptanceTimeout limits the sending of one message once connected. RFC 5321 (section 4.5.3.2.6) asks for ten
 	// minutes, but a stop waits for the message in progress and the service manager allows it five.

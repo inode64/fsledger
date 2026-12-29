@@ -1,22 +1,44 @@
 # fsledger
 
-**Detect unexpected file changes, investigate incidents, and recover recorded versions on Linux.**
+**Know which file changed, who changed it, and how to get it back.**
 
 [English](README.md) | [Español](README.es.md)
 
-fsledger combines file integrity monitoring (FIM), automatic Git history, and alerts.
-It helps you answer which files changed, when the changes were observed, and how they
-differ from the previous observation. When Linux provides the evidence, it also records the
-observed user and process.
+fsledger watches the files that you choose on a Linux server, such as `/etc` or a website. It keeps their versions
+in Git and records the user and the program behind each change, even through `sudo`, when Linux can tell.
+There is no server, agent or database to set up: a daemon and a command.
 
-Preserve contents in Git for investigation and recovery, keep hashes and metadata
-without copying contents, or combine both approaches. Use that evidence to investigate
-suspected malware, unauthorized changes, and deployment mistakes.
+![A terminal session: the Git log of fsledger names alice as the user who edited sshd_config, the diff shows
+PermitRootLogin changed to yes, and fsledger restore brings the previous file back](assets/demo.svg)
 
-[Download](https://github.com/inode64/fsledger/releases/latest) · [Getting started](#getting-started)
+In this session on Debian 13, alice allowed root logins over SSH with `sudo`. fsledger tells who did it, shows the
+line that changed and brings the previous file back. A writer that it cannot identify is recorded as unknown, and
+the change is kept all the same.
 
-After setup, run `fsledger status` to check active detectors and pending changes.
-For service health checks alongside file monitoring, see [Sermo](https://github.com/inode64/Sermo).
+## Quick start
+
+On Debian 12 or later and Ubuntu 24.04 or later, on x86-64:
+
+```sh
+curl -fLO https://github.com/inode64/fsledger/releases/download/v1.1.0/fsledger_1.1.0_amd64.deb
+sudo apt install ./fsledger_1.1.0_amd64.deb
+sudo rm /etc/fsledger/services/web-polling.yaml    # an example that needs your mail settings
+sudo systemctl enable --now fsledger
+```
+
+It is now recording `/etc`. Change a file there, wait a few seconds and look at it:
+
+```sh
+sudo git -C /var/lib/fsledger/repos/system log -p -1
+```
+
+Git keeps the contents of what you watch, secrets included, in a directory that only root can enter: read
+[Data protection](#data-protection) before you add more paths. For arm64, other distributions and building from
+source, see [Installation](#installation), and [Configuration](#configuration) for alerts and for watching a website.
+
+fsledger runs every day on the production servers that its author maintains. The [changelog](CHANGELOG.md) tells what
+each version changes, and [SECURITY.md](SECURITY.md) how to report a vulnerability in private. To check the health of
+your services as well, see [Sermo](https://github.com/inode64/Sermo).
 
 ## Contents
 

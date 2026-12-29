@@ -1,22 +1,46 @@
 # fsledger
 
-**Detecta cambios inesperados, investiga incidentes y recupera versiones registradas en Linux.**
+**Averigua qué archivo cambió, quién lo cambió y cómo recuperarlo.**
 
 [English](README.md) | [Español](README.es.md)
 
-fsledger combina vigilancia de integridad de archivos (FIM), historial automático en
-Git y alertas. Te ayuda a saber qué archivos cambiaron, cuándo se observaron esos cambios
-y en qué difieren de la observación anterior. Cuando Linux proporciona la evidencia,
-también registra el usuario y el proceso observados.
+fsledger vigila los archivos que elijas de un servidor Linux, como `/etc` o un sitio web. Guarda sus versiones en Git
+y registra el usuario y el programa que hay detrás de cada cambio, incluso a través de `sudo`, cuando Linux lo
+permite saber. No hay servidor, agente ni base de datos que montar: un servicio y una orden.
 
-Conserva contenidos en Git para investigar y recuperar versiones, guarda hashes y
-metadatos sin copiar contenidos, o combina ambas opciones. Esa evidencia ayuda a
-investigar posibles infecciones, cambios no autorizados y errores de despliegue.
+![Una sesión de terminal: el historial de Git de fsledger indica que alice editó sshd_config, la diferencia muestra
+que puso PermitRootLogin a yes y fsledger restore recupera el archivo anterior](assets/demo.svg)
 
-[Descargas](https://github.com/inode64/fsledger/releases/latest) · [Primeros pasos](#primeros-pasos)
+En esta sesión, en Debian 13, alice permitió con `sudo` que root entrara por SSH. fsledger dice quién lo hizo, enseña
+la línea que cambió y recupera el archivo anterior. Si no puede identificar a quien escribe, lo anota como desconocido
+y conserva el cambio igualmente.
 
-Tras configurar la vigilancia, ejecuta `fsledger status` para comprobar los detectores y los cambios pendientes.
-Si también necesitas comprobar la salud del servicio, consulta [Sermo](https://github.com/inode64/Sermo).
+## Inicio rápido
+
+En Debian 12 o posterior y Ubuntu 24.04 o posterior, en x86-64:
+
+```sh
+curl -fLO https://github.com/inode64/fsledger/releases/download/v1.1.0/fsledger_1.1.0_amd64.deb
+sudo apt install ./fsledger_1.1.0_amd64.deb
+sudo rm /etc/fsledger/services/web-polling.yaml    # un ejemplo que necesita tus datos de correo
+sudo systemctl enable --now fsledger
+```
+
+Ya está registrando `/etc`. Cambia un archivo de ese directorio, espera unos segundos y míralo:
+
+```sh
+sudo git -C /var/lib/fsledger/repos/system log -p -1
+```
+
+Git guarda el contenido de lo que vigilas, secretos incluidos, en un directorio en el que solo entra root: lee
+[Protección de datos](#protección-de-datos) antes de añadir más rutas. Para arm64, otras distribuciones y compilar
+desde el código, consulta [Instalación](#instalación), y [Configuración](#configuración) para recibir avisos y vigilar
+un sitio web.
+
+fsledger funciona a diario en los servidores en producción que mantiene su autor. El [registro de
+cambios](CHANGELOG.md) cuenta qué cambia en cada versión, y [SECURITY.md](SECURITY.md) cómo comunicar una
+vulnerabilidad en privado. Para comprobar también la salud de tus servicios, consulta
+[Sermo](https://github.com/inode64/Sermo).
 
 ## Contenido
 
