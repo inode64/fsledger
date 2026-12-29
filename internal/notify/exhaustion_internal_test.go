@@ -96,7 +96,7 @@ func exhaustedOutbox(t *testing.T, notifier config.Notifier) *catalog.Store {
 		}
 	}
 
-	time.Sleep(10 * time.Millisecond)
+	synctest.Sleep(time.Millisecond)
 
 	return store
 }

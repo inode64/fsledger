@@ -106,6 +106,11 @@ func partsOutbox(t *testing.T, reason string, notifier config.Notifier) *catalog
 // retry runs in a restarted sender: the outbox records each accepted prefix.
 func TestSlackRetryResumesAfterAcceptedParts(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, retryAcceptedParts)
+}
+
+func retryAcceptedParts(t *testing.T) {
+	t.Helper()
 
 	templates, reason, first := partsFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())

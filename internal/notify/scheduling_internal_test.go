@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/inode64/fsledger/internal/catalog"
 	"github.com/inode64/fsledger/internal/config"
@@ -28,15 +27,39 @@ const (
 func TestDueChangesAreDeliveredAsOneDigest(t *testing.T) {
 	t.Parallel()
 
+	pending, text := deliverChangeDigest(t, http.StatusOK)
+	if pending != 0 {
+		t.Fatalf("%d deliveries still pending after success", pending)
+	}
+
+	if !strings.Contains(text, `"deliveries":300`) || !strings.Contains(text, `"repository":"repo"`) {
+		t.Fatal("missing digest log", text)
+	}
+}
+
+func TestFailedDigestRetriesEveryDelivery(t *testing.T) {
+	t.Parallel()
+
+	pending, _ := deliverChangeDigest(t, http.StatusInternalServerError)
+	if pending != 300 {
+		t.Fatalf("%d deliveries pending after failure, want 300", pending)
+	}
+}
+
+func deliverChangeDigest(t *testing.T, status int) (int64, string) {
+	t.Helper()
+
 	var requests atomic.Int32
 
-	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
-		writer.WriteHeader(http.StatusOK)
+		writer.WriteHeader(status)
 	}))
-	defer server.Close()
 
-	store := sinkOutbox(t, sinkNotifier(server.URL, ""))
+	sender := New(nil)
+	sender.HTTP = server.Client()
+	notifier := sinkNotifier(server.URL, "")
+	store := sinkOutbox(t, notifier)
 
 	for range 300 {
 		err := store.Announce(t.Context(), config.NotificationChange, "")
@@ -45,14 +68,10 @@ func TestDueChangesAreDeliveredAsOneDigest(t *testing.T) {
 		}
 	}
 
-	sender := New(nil)
-	sender.HTTP = server.Client()
-
 	var logs bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-
-	routing := destinations(map[string]config.Notifier{schedulingSink: sinkNotifier(server.URL, "")})
+	routing := destinations(map[string]config.Notifier{schedulingSink: notifier})
 
 	err := sender.deliverPending(t.Context(), store, routing, logger)
 	if err != nil || requests.Load() != 1 {
@@ -60,14 +79,11 @@ func TestDueChangesAreDeliveredAsOneDigest(t *testing.T) {
 	}
 
 	stats, err := store.Stats(t.Context())
-	if err != nil || stats.PendingNotifications != 0 {
-		t.Fatal(stats, err)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if text := logs.String(); !strings.Contains(text, `"deliveries":300`) ||
-		!strings.Contains(text, `"repository":"repo"`) {
-		t.Fatal("missing digest log", text)
-	}
+	return stats.PendingNotifications, logs.String()
 }
 
 func TestDigestChunkKeepsExcessDeliveriesForAnotherTick(t *testing.T) {
@@ -149,42 +165,6 @@ func TestDigestChunkUsesRenderedSizeAndPreservesOversizedEvidence(t *testing.T) 
 	}
 }
 
-func TestFailedDigestRetriesEveryDelivery(t *testing.T) {
-	t.Parallel()
-
-	var requests atomic.Int32
-
-	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		writer.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer server.Close()
-
-	store := sinkOutbox(t, sinkNotifier(server.URL, ""))
-
-	for range 300 {
-		err := store.Announce(t.Context(), config.NotificationChange, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	sender := New(nil)
-	sender.HTTP = server.Client()
-
-	routing := destinations(map[string]config.Notifier{schedulingSink: sinkNotifier(server.URL, "")})
-
-	err := sender.deliverPending(t.Context(), store, routing, slog.New(slog.DiscardHandler))
-	if err != nil || requests.Load() != 1 {
-		t.Fatalf("requests=%d error=%v", requests.Load(), err)
-	}
-
-	stats, err := store.Stats(t.Context())
-	if err != nil || stats.PendingNotifications != 300 {
-		t.Fatal(stats, err)
-	}
-}
-
 func TestLocalRateLimitDoesNotIncreaseAttempts(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, waitForLocalSlot)
@@ -224,7 +204,7 @@ func waitForLocalSlot(t *testing.T) {
 		t.Fatal("wrong delivery count", requests.Load(), err)
 	}
 
-	time.Sleep(slackMessageInterval)
+	synctest.Sleep(slackMessageInterval)
 
 	due, err := store.Due(t.Context())
 	if err != nil || len(due) != 63 {
