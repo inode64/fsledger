@@ -208,6 +208,8 @@ func TestMCPAnswersTheQuestionsOfTheCommandLine(t *testing.T) {
 		},
 		{history, `{"repository":"system","path":"/srv"}`, []string{`"commits":[]`}, true},
 		{history, `{"repository":"system","date":"2020-01-01","limit":100}`, []string{`"commits":[]`}, true},
+		{history, `{"repository":"system","date":"0001-01-01T00:00:00Z"}`, []string{"no commit at or before"}, false},
+		{history, `{"repository":"system","date":"1969-12-31T23:59:59Z"}`, []string{"no commit at or before"}, false},
 		{history, `{"repository":"system","limit":1}`, []string{`"changed":1`}, true},
 		{history, `{"repository":"system","limit":null}`, []string{"validating"}, false},
 		{history, `{"repository":"system","limit":0}`, []string{"from 1 to 100"}, false},

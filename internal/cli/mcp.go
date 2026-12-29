@@ -221,6 +221,12 @@ func historyAnswer(ctx context.Context, configuration string, question historyQu
 		if err != nil {
 			return nil, err
 		}
+
+		// HistoryQuery uses Go's zero time for an omitted cutoff. An explicit
+		// instant at the start of year one predates every Git commit.
+		if query.Before.IsZero() {
+			return nil, fault.New("no commit at or before " + query.Before.Format(time.RFC3339))
+		}
 	}
 
 	if question.Path != "" {
