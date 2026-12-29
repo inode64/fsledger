@@ -118,10 +118,13 @@ A full scan whose result is partial because of unstable_paths does not update
 it, and scan.initialized remains false until a full scan completes.
 Snapshots are published atomically but are volatile, without a durability
 guarantee across machine restarts. The daemon refreshes each snapshot's file
-time every second while its repository runs. A file time older than five seconds
-sets running=false and adds a stale warning; a fresh file with an updated
-timestamp older than five seconds keeps running and adds a busy warning, as
-during a long reconciliation.
+time every second while its repository runs. A file time more than five
+seconds behind or ahead of the system clock sets running=false and adds a
+warning. A clock rollback can leave a stopped daemon's file dated in the future.
+With a fresh file, status preserves the recorded value of running. If the
+updated timestamp is more than five seconds old, status adds a busy warning,
+as during a long reconciliation. If it is more than five seconds in the
+future, status warns about the timestamp.
 A repository without a snapshot, because the daemon is not running or has not
 started it yet, prints an object with only repository, type, running=false and
 a no status snapshot warning; the remaining repositories are still printed.

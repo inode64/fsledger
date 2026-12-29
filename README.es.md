@@ -741,7 +741,10 @@ archivos no se comparten en un sistema de archivos con menos espacio libre que
 `dedupe.min_free_percent`, el 10 % de su tamaño por defecto. btrfs escribe siempre cada
 bloque en otro sitio, así que allí solo protege los archivos nodatacow.
 
-`fsledger status -c /etc/fsledger/dedupe.yaml` muestra la última pasada en `dedupe`, y
+`fsledger status -c /etc/fsledger/dedupe.yaml` muestra la última pasada en `dedupe`.
+Si se detiene el servicio en plena pasada, `dedupe.result` indica `interrupted` incluso
+cuando la falta de espacio impidió compartir bloques. Los bloques ya compartidos se conservan.
+
 `fsledger dedupe --repository srv -c /etc/fsledger/dedupe.yaml` ejecuta una a demanda con
 el servicio detenido. Una copia de trabajo de Git que comparte bloques con su fuente
 conserva los bloques antiguos, así que deduplica árboles que ningún repositorio Git del
@@ -767,10 +770,17 @@ pregunta al servidor de correo de cada notificador de email si acepta el remiten
 destinatarios, sin enviar nada: úsalo después de cambiar una dirección. `status` reúne
 repositorios, detectores, escaneos, cambios pendientes y publicación Git. `flush` solicita
 de forma asíncrona procesar los cambios Git aplazados; consulta después `status` para
-comprobar el resultado. Durante una reconciliación larga, `status` indica que el repositorio
-está ocupado, no detenido. Un repositorio que falla se reintenta automáticamente mientras los
+comprobar el resultado. Un repositorio que falla se reintenta automáticamente mientras los
 demás siguen funcionando. Las opciones que un comando no usa, como `--repository` con
 `status`, se rechazan. Añade `-c RUTA` a los comandos si usas otro archivo principal.
+
+El daemon actualiza la hora de modificación de cada archivo de estado cada segundo.
+Si se atrasa o adelanta más de cinco segundos respecto al reloj del sistema, `status`
+avisa e indica `running=false`, y `fsledger_running` vale 0. Si la hora del archivo es
+reciente, `status` conserva el valor de `running` registrado. Indica que el repositorio
+está ocupado si el contenido tiene más de cinco segundos de antigüedad, como durante
+una reconciliación larga. Si la fecha del contenido se adelanta más de cinco segundos,
+aparece un aviso sobre esa fecha. En ese caso, comprueba el reloj del sistema.
 
 Con el paquete `bash-completion`, el tabulador completa los comandos, sus opciones y los nombres
 de los repositorios, que solo obtiene quien puede leer la configuración. Sin ese paquete, o con un

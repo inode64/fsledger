@@ -658,7 +658,10 @@ memory.high 1G
 .PP
 fsledger status shows the last pass under dedupe: started, finished, result
 (running, complete, partial when the kernel refused files with errors,
-interrupted or failed) and summary. summary counts groups,
+interrupted or failed) and summary. A shutdown that cuts a pass short
+leaves result set to interrupted even if the remaining pairs were already
+shared or the filesystem was low on space. Shared extents stay shared.
+summary counts groups,
 files now sharing their source's extents, bytes compared and shared (not space
 freed: extents already shared or kept by snapshots count again), known pairs
 skipped, differs, changed, unsupported, low_space and errors by errno name, or

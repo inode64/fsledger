@@ -716,7 +716,10 @@ fails, so files stay unshared on a filesystem with less free space than
 `dedupe.min_free_percent`, 10% of its size by default. btrfs rewrites every block elsewhere,
 so there it only protects nodatacow files.
 
-`fsledger status -c /etc/fsledger/dedupe.yaml` shows the last pass under `dedupe`, and
+`fsledger status -c /etc/fsledger/dedupe.yaml` shows the last pass under `dedupe`.
+If shutdown cuts the pass short, `dedupe.result` is `interrupted` even when low space
+prevented sharing. Files already sharing blocks keep them.
+
 `fsledger dedupe --repository srv -c /etc/fsledger/dedupe.yaml` runs one on demand while
 the service is stopped. A Git worktree copy that shares blocks with its source keeps the
 old blocks, so deduplicate trees that no Git repository on the same filesystem copies.
@@ -740,10 +743,16 @@ asks the mail server of each email notifier whether it accepts the sender and th
 without sending anything: run it after changing an address. `status` brings
 together repositories, detectors, scans, pending changes, and Git publication. `flush`
 asynchronously requests processing of deferred Git changes; check `status` afterward
-to confirm the result. While a long reconciliation runs, `status` reports the repository as
-busy rather than stopped. A repository that fails is retried automatically while the others
+to confirm the result. A repository that fails is retried automatically while the others
 keep running. Options a command does not use, such as `--repository` with `status`, are
 rejected. Add `-c PATH` to commands if you use a different main configuration file.
+
+The daemon refreshes each status file's modification time every second. If that time is
+more than five seconds behind or ahead of the system clock, `status` warns and reports
+`running=false`, and `fsledger_running` is 0. With a fresh file, `status` keeps the
+recorded value of `running`. It reports a busy repository if the content is more than
+five seconds old, as during a long reconciliation. If the content is more than five
+seconds ahead, it warns about the timestamp. Check the system clock in that case.
 
 With the `bash-completion` package, the Tab key completes the commands, their options and the
 names of the repositories, which only a user that can read the configuration gets. Without the

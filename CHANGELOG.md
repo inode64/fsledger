@@ -35,6 +35,11 @@ Changes in behavior:
 
 Fixes:
 
+- After a clock rollback, `status`, `metrics` and MCP report a repository as stopped if its last
+  heartbeat is more than five seconds in the future. If only the content is that far ahead, they
+  report a warning and keep the recorded running state.
+- Deduplication stops on cancellation and reports an interrupted pass even when low space or previously
+  shared files leave no blocks to share.
 - `restore --date` and MCP `history` now include the last second of a local date across midnight clock
   changes. They reject dates skipped entirely by the server's time zone.
 - MCP `history` rejects an explicit `limit` of zero. Omitting it still requests up to 20 commits.
