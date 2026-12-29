@@ -224,6 +224,52 @@ func sendDuringParts(t *testing.T) {
 	}
 }
 
+// Persisting the accepted prefix can take longer than the interval between two posts.
+func TestSlackRateLimitStartsAtTheLastPost(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		templates, reason, first := partsFixture(t)
+		client, endpoint, accepted := partsWebhook(t, func(http.ResponseWriter, int) bool { return false })
+		sender := New(templates)
+		sender.HTTP = client
+		notifier := sinkNotifier(endpoint, partsTemplate)
+		ledger := partsLedger{
+			progress: catalog.Progress{},
+			record: func(catalog.Progress) error {
+				synctest.Sleep(2 * slackMessageInterval)
+
+				return nil
+			},
+		}
+
+		message := catalog.Message{Event: config.NotificationError, Reason: reason}
+
+		_, err := sender.Send(t.Context(), notifier, message, &ledger)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		next := catalog.Message{Event: config.NotificationRecovery}
+
+		delay, err := sender.Send(t.Context(), notifier, next, nil)
+		if !errors.Is(err, errLocalRateLimit) || delay != slackMessageInterval {
+			t.Fatalf("after the last part got delay %v and error %v", delay, err)
+		}
+
+		synctest.Sleep(delay)
+
+		_, err = sender.Send(t.Context(), notifier, next, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		want := []string{first, partsTail, config.NotificationRecovery + "\n"}
+		if posted := accepted(); !slices.Equal(posted, want) {
+			t.Fatalf("posted %q, want both parts and then one recovery", headings(posted))
+		}
+	})
+}
+
 func headings(texts []string) []string {
 	const length = 8
 

@@ -49,6 +49,12 @@ func (sender *Sender) slack(ctx context.Context, endpoint, body string) (time.Du
 
 	request.Header.Set("Content-Type", "application/json")
 
+	// Recording the previous part can take arbitrarily long. Pace the next message
+	// from the actual start of this post, while sending reserves the whole sequence.
+	sender.mutex.Lock()
+	sender.next[endpoint] = time.Now().Add(slackMessageInterval)
+	sender.mutex.Unlock()
+
 	response, err := sender.HTTP.Do(request)
 	if err != nil {
 		return 0, fault.New("Slack transport failed")
@@ -107,7 +113,6 @@ func (sender *Sender) reserve(ctx context.Context, key string) (time.Duration, e
 		return slackMessageInterval, errLocalRateLimit
 	}
 
-	sender.next[key] = time.Now().Add(slackMessageInterval)
 	sender.sending[key] = true
 
 	return 0, nil
@@ -148,8 +153,8 @@ func (sender *Sender) slackParts(
 			return delay, err
 		}
 
-		if end < len(characters) {
-			err = sender.partAccepted(endpoint, ledger, catalog.Progress{Fingerprint: fingerprint, Sent: end})
+		if end < len(characters) && ledger.record != nil {
+			err = ledger.record(catalog.Progress{Fingerprint: fingerprint, Sent: end})
 			if err != nil {
 				return 0, err
 			}
@@ -176,18 +181,4 @@ func slackPartEnd(characters []rune, offset int) int {
 	}
 
 	return limit
-}
-
-// partAccepted renews the webhook reservation through the pause and the next part's own interval, so
-// messages to the same webhook never exceed one per second, and then records the accepted prefix.
-func (sender *Sender) partAccepted(endpoint string, ledger partsLedger, progress catalog.Progress) error {
-	sender.mutex.Lock()
-	sender.next[endpoint] = time.Now().Add(slackMessageInterval + slackMessageInterval)
-	sender.mutex.Unlock()
-
-	if ledger.record == nil {
-		return nil
-	}
-
-	return ledger.record(progress)
 }
