@@ -231,8 +231,13 @@ Use --destination with exactly one SOURCE to restore it to another
 absolute path.
 A second positional path is another source; the former SOURCE DESTINATION syntax
 must now use SOURCE --destination DESTINATION. DATE
-is YYYY-MM-DD (meaning the end of that day), YYYY-MM-DD HH:MM[:SS] in local
-time, or RFC 3339. Existing entries are kept with
+is YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS] in local time, or RFC 3339.
+A date alone selects through the last second of that day in the server's
+time zone. A date skipped entirely in that zone is rejected. To distinguish
+two occurrences of a repeated hour, supply an RFC 3339 timestamp with its
+UTC offset.
+.IP
+Existing entries are kept with
 .B off
 (the default), replaced with
 .B always
@@ -269,7 +274,9 @@ access is read, backup, write or admin; each level includes the previous ones.
 With read the client may use the tools status and check, which answer what the
 commands of the same name do, and history, which lists the commits of a Git
 repository with up to 50 of the changed paths of each one, and their number in
-changed, and never shows contents. backup adds
+changed, and never shows contents. The history tool requires repository.
+Its optional arguments are path, date (as for restore) and limit (1 to 100
+commits, default 20 when omitted). The backup level adds
 configuration, the output of check --effective. No tool changes the system, so
 write and admin give what backup does. mcp.yaml is read again for every call.
 Lists of more than 100 elements and texts of more than 4 KiB are cut, with

@@ -35,6 +35,9 @@ Changes in behavior:
 
 Fixes:
 
+- `restore --date` and MCP `history` now include the last second of a local date across midnight clock
+  changes. They reject dates skipped entirely by the server's time zone.
+- MCP `history` rejects an explicit `limit` of zero. Omitting it still requests up to 20 commits.
 - The daemon waits at least one second between the last part of a Slack message and the next post to the same
   webhook, even when saving delivery progress takes longer than a second.
 - AI summaries reject HTTP response bodies over 64 KiB even when the first JSON value fits within the limit.

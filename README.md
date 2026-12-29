@@ -252,6 +252,13 @@ No additional database server is required.
 
 ## Installation
 
+**Review the profiles before the first start.** The default configuration loads both
+examples. `system` records configuration files in Git. `web-polling` scans `/srv/www` nightly
+and enables email alerts and reports. Configure [email-ops](examples/notifiers/email-ops.yaml)
+before using it. To start with only `system`, set `repositories: [services/system.yaml]`
+under `paths` in `/etc/fsledger/fsledger.yaml`. See [Getting started](#getting-started)
+to validate the selection.
+
 ### Prebuilt packages for Linux x86_64 and arm64
 
 Each published [GitHub release](https://github.com/inode64/fsledger/releases) attaches,
@@ -343,12 +350,6 @@ which checks both binaries together and reports unreachable functions, unused te
 and functions reachable only with tests. `make lint-production` checks for unused declarations
 and parameters without test callers. `make check` runs four of its steps at once, or one by one
 with `GATE_JOBS=1`, and installs the tools again when their versions change.
-
-**Before starting**, review the installed profiles. `system` selects configuration
-for Git; `web-polling` selects `/srv/www` for a nightly inventory and enables email
-with example settings. Configure that notifier or disable its alerts and reports.
-To start with only `system`, set `paths.repositories: [services/system.yaml]`
-in the main YAML file. See [Getting started](#getting-started) to validate the selection.
 
 ### OpenRC
 
@@ -778,8 +779,12 @@ Repeated spellings of the same source are restored only once.
 To restore a single source elsewhere, use `--destination /absolute/path`. A second
 positional path is another source; the former `SOURCE DESTINATION` syntax must now use
 `SOURCE --destination DESTINATION`. The date accepts
-`YYYY-MM-DD` (meaning the end of that day), `YYYY-MM-DD HH:MM[:SS]` in local time, or
-RFC 3339. With `--overwrite off` (the default) existing files are left alone; `always`
+`YYYY-MM-DD`, `YYYY-MM-DD HH:MM[:SS]` in local time, or RFC 3339. A date alone includes
+the last second of that day in the server's time zone, even when the clock changes at
+midnight. A date skipped entirely in that zone is rejected. For a time that occurs twice,
+use RFC 3339 with an explicit UTC offset to select the occurrence.
+
+With `--overwrite off` (the default) existing files are left alone. `always`
 replaces them keeping their mode and owner; `newer` replaces them only when the chosen
 commit is later than the file. Restored files and symlinks take the commit's modification
 time, so `newer` can advance a previously restored version. Symlinks are never followed: a destination directory that
@@ -879,6 +884,13 @@ reported and up to 50 of the changed paths, whose total is in `changed`, but nev
 takes the forms of `restore --date` and selects the commits up to that moment. The answers are JSON.
 Lists of more than 100 elements and texts of more than 4 KiB are cut, which `truncated: true` tells, and
 an answer of more than 256 KiB is refused. A call lasts 30 seconds at most.
+
+To find the last commit that changed a file by the end of a day, pass these arguments
+to `history`. Omit `limit` to request up to 20 commits. An explicit zero is invalid.
+
+```json
+{"repository": "system", "path": "/etc/ssh/sshd_config", "date": "2026-09-05", "limit": 1}
+```
 
 The state and the configuration are readable only by root, so the server has to run as root. For
 another account, authorize the complete command with its client in sudoers, or give an SSH key that

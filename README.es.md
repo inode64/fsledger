@@ -268,6 +268,13 @@ pendiente. No necesitas un servidor de base de datos adicional.
 
 ## Instalación
 
+**Revisa los perfiles antes del primer arranque.** La configuración predeterminada carga
+ambos ejemplos. `system` guarda archivos de configuración en Git. `web-polling` escanea
+`/srv/www` cada noche y activa avisos e informes por correo. Configura
+[email-ops](examples/notifiers/email-ops.yaml) antes de usarlo. Para arrancar solo con
+`system`, indica `repositories: [services/system.yaml]` dentro de `paths` en
+`/etc/fsledger/fsledger.yaml`. Consulta [Primeros pasos](#primeros-pasos) para validar la selección.
+
 ### Paquetes precompilados para Linux x86_64 y arm64
 
 Cada [release de GitHub](https://github.com/inode64/fsledger/releases) publicada adjunta,
@@ -360,12 +367,6 @@ que analiza los dos binarios juntos y detecta funciones inaccesibles, auxiliares
 uso y funciones que solo usan las pruebas. `make lint-production` busca declaraciones y
 parámetros sin uso en el código de producción. `make check` ejecuta cuatro pasos a la vez, o uno
 a uno con `GATE_JOBS=1`, y reinstala las herramientas cuando cambian sus versiones.
-
-**Antes de arrancar**, revisa los perfiles instalados. `system` selecciona configuración
-para Git; `web-polling` selecciona `/srv/www` para un inventario nocturno y habilita
-correo con datos de ejemplo. Adapta ese notifier o desactiva sus avisos e informes.
-Para empezar solo con `system`, fija `paths.repositories: [services/system.yaml]`
-en el YAML principal. Consulta [Primeros pasos](#primeros-pasos) para validar la selección.
 
 ### OpenRC
 
@@ -805,8 +806,12 @@ Si una misma ruta aparece varias veces, se recupera una sola vez.
 Para recuperar un único origen en otra ubicación, usa `--destination /ruta/absoluta`.
 Una segunda ruta posicional es otro origen; la antigua sintaxis `ORIGEN DESTINO` pasa a ser
 `ORIGEN --destination DESTINO`. La fecha admite
-`AAAA-MM-DD` (hasta el final de ese día), `AAAA-MM-DD HH:MM[:SS]` en hora local o
-RFC 3339. Con `--overwrite off` (por defecto) no se tocan los archivos existentes;
+`AAAA-MM-DD`, `AAAA-MM-DD HH:MM[:SS]` en hora local o RFC 3339. Una fecha sin hora incluye
+el último segundo del día en la zona horaria del servidor, incluso si el reloj cambia a
+medianoche. Se rechazan las fechas que esa zona omitió por completo. Si una hora se repite,
+usa RFC 3339 con el desplazamiento respecto a UTC para elegir cuál de las dos quieres.
+
+Con `--overwrite off` (por defecto) no se tocan los archivos existentes.
 `always` los sustituye conservando modo y propietario; `newer` solo si el commit elegido
 es posterior al archivo. Los archivos y enlaces restaurados toman la fecha de modificación
 del commit, para que `newer` pueda actualizar una versión recuperada anteriormente.
@@ -910,6 +915,14 @@ contenido. `date` admite las formas de `restore --date` y selecciona los commits
 respuestas son JSON. Las listas de más de 100 elementos y los textos de más de 4 KiB se recortan, lo que
 indica `truncated: true`, y una respuesta de más de 256 KiB se rechaza. Una llamada dura 30 segundos
 como máximo.
+
+Para consultar el último commit que modificó un archivo hasta el final de un día, pasa
+estos argumentos a `history`. Si omites `limit`, recibirás hasta 20 commits. El valor cero
+se rechaza.
+
+```json
+{"repository": "system", "path": "/etc/ssh/sshd_config", "date": "2026-09-05", "limit": 1}
+```
 
 Solo root puede leer el estado y la configuración, así que el servidor tiene que ejecutarse como root.
 Para otra cuenta, autoriza en sudoers el comando completo con su cliente, o da a una clave SSH ese
