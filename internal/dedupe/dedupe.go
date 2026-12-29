@@ -77,8 +77,6 @@ type key struct {
 type member struct {
 	file   *os.File
 	record integrity.Record
-	// shared counts the bytes of a target found equal so far.
-	shared int64
 }
 
 type pass struct {
@@ -128,14 +126,12 @@ func deduplicate(
 
 	summary.Groups = len(groups)
 
-	var known map[pair]struct{}
-	if memo != nil {
-		known = memo.shared
-	}
-
 	work := pass{
-		scanner: scanner, summary: &summary, known: known, shared: make(map[pair]struct{}), minFree: minFree,
-		ioctl: ioctl,
+		scanner: scanner, summary: &summary, known: nil, shared: nil, minFree: minFree, ioctl: ioctl,
+	}
+	if memo != nil {
+		work.known = memo.shared
+		work.shared = make(map[pair]struct{})
 	}
 
 	for _, group := range groups {
@@ -191,7 +187,7 @@ func collect(
 
 	err = records(ctx, func(record integrity.Record) error {
 		inode := [2]uint64{record.Device, record.Inode}
-		if _, seen := inodes[inode]; seen || !candidate(&record) || sizes[record.Size] < 2 {
+		if _, seen := inodes[inode]; seen || sizes[record.Size] < 2 || !candidate(&record) {
 			return nil
 		}
 
@@ -340,7 +336,7 @@ func (work *pass) openSource(members []integrity.Record) (*member, []integrity.R
 	for index, record := range members {
 		file, err := integrity.OpenVersion(record)
 		if err == nil {
-			return &member{file: file, record: record, shared: 0}, members[index+1:]
+			return &member{file: file, record: record}, members[index+1:]
 		}
 
 		work.refused(err)
@@ -399,7 +395,7 @@ func (work *pass) openTargets(source *member, batch []integrity.Record) []*membe
 			continue
 		}
 
-		targets = append(targets, &member{file: file, record: record, shared: 0})
+		targets = append(targets, &member{file: file, record: record})
 	}
 
 	return targets
@@ -436,8 +432,6 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 
 			switch {
 			case status == nil:
-				target.shared += shared
-
 				remaining = append(remaining, target)
 			case elsewhere(source, target, status, whole):
 				leftover = append(leftover, target.record)
@@ -452,13 +446,23 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 		offset += shared
 	}
 
-	for _, target := range active {
-		work.summary.Files++
-		work.summary.Bytes += target.shared
-		work.shared[pair{source: versionOf(&source.record), destination: versionOf(&target.record)}] = struct{}{}
-	}
+	work.completed(source, active)
 
 	return leftover, false, nil
+}
+
+// Only targets that confirmed every byte remain active. A manual pass keeps no pairs.
+func (work *pass) completed(source *member, active []*member) {
+	work.summary.Files += len(active)
+	work.summary.Bytes += source.record.Size * int64(len(active))
+
+	if work.shared == nil {
+		return
+	}
+
+	for _, target := range active {
+		work.shared[pair{source: versionOf(&source.record), destination: versionOf(&target.record)}] = struct{}{}
+	}
 }
 
 // ask requests one chunk for every active target and returns each target's outcome, and whether the
