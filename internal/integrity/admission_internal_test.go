@@ -5,14 +5,20 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/inode64/fsledger/internal/exclude"
 )
 
-//nolint:funlen // Ordered assertions exercise admission, cancellation, event progress and permit reuse.
 func TestScanAdmissionLeavesFileBudgetAvailable(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, checkScanAdmission)
+}
+
+//nolint:funlen // Ordered assertions exercise admission, cancellation, event progress and permit reuse.
+func checkScanAdmission(t *testing.T) {
+	t.Helper()
 
 	scanner := NewScanner(1, 1)
 	root := t.TempDir()
@@ -54,7 +60,11 @@ func TestScanAdmissionLeavesFileBudgetAvailable(t *testing.T) {
 		t.Fatal("event blocked by traversal budget", err)
 	}
 
-	waiting, stop := context.WithTimeout(ctx, 20*time.Millisecond)
+	const wait = time.Second
+
+	start := time.Now()
+
+	waiting, stop := context.WithTimeout(ctx, wait)
 	defer stop()
 
 	err = scanner.ScanPaths(
@@ -69,8 +79,8 @@ func TestScanAdmissionLeavesFileBudgetAvailable(t *testing.T) {
 			return nil
 		}, nil,
 	)
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatal("admission did not cancel", err)
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != wait {
+		t.Fatalf("admission returned after %v with %v", time.Since(start), err)
 	}
 
 	once.Do(func() { close(release) })

@@ -22,8 +22,7 @@ const (
 	partsTemplate = "parts"
 	partsTail     = "tail"
 	// slowWebhook outlasts the interval between two messages to one webhook.
-	slowWebhook   = slackMessageInterval + 300*time.Millisecond
-	probeInterval = 10 * time.Millisecond
+	slowWebhook = slackMessageInterval + 300*time.Millisecond
 )
 
 // partsFixture renders an error as exactly one full Slack part followed by partsTail.
@@ -169,11 +168,9 @@ func sendDuringParts(t *testing.T) {
 	t.Helper()
 
 	templates, reason, first := partsFixture(t)
-	started := make(chan struct{})
 
 	client, endpoint, accepted := partsWebhook(t, func(_ http.ResponseWriter, request int) bool {
 		if request == 1 {
-			close(started)
 			time.Sleep(slowWebhook)
 		}
 
@@ -182,38 +179,38 @@ func sendDuringParts(t *testing.T) {
 
 	sender := New(templates)
 	sender.HTTP = client
-	notifier := config.Notifier{
-		Type: schedulingSlack, URL: endpoint, DSN: "", From: "", Template: partsTemplate, To: nil,
-	}
-	probe := make(chan error, 1)
+	notifier := sinkNotifier(endpoint, partsTemplate)
+	sent := make(chan error, 1)
 
 	go func() {
-		select {
-		case <-started:
-		case <-t.Context().Done():
-			probe <- t.Context().Err()
+		message := catalog.Message{Event: config.NotificationError, Reason: reason}
 
-			return
-		}
-
-		for {
-			_, err := sender.Send(t.Context(), notifier, catalog.Message{Event: config.NotificationRecovery}, nil)
-			if !errors.Is(err, errLocalRateLimit) {
-				probe <- err
-
-				return
-			}
-
-			time.Sleep(probeInterval)
-		}
+		_, err := sender.Send(t.Context(), notifier, message, nil)
+		sent <- err
 	}()
 
-	_, err := sender.Send(t.Context(), notifier, catalog.Message{Event: config.NotificationError, Reason: reason}, nil)
+	recovery := catalog.Message{Event: config.NotificationRecovery}
+
+	// Probe while the first post is still in flight, then during the pause before the second.
+	for _, step := range []time.Duration{
+		slackMessageInterval, slowWebhook - slackMessageInterval, slackMessageInterval - time.Nanosecond,
+	} {
+		synctest.Sleep(step)
+
+		_, err := sender.Send(t.Context(), notifier, recovery, nil)
+		if !errors.Is(err, errLocalRateLimit) {
+			t.Fatalf("webhook released before the last part: %v", err)
+		}
+	}
+
+	err := <-sent
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = <-probe
+	synctest.Sleep(slackMessageInterval)
+
+	_, err = sender.Send(t.Context(), notifier, recovery, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
