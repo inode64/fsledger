@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -135,31 +136,45 @@ func TestStatusWarnsAboutExhaustedNotifications(t *testing.T) {
 func TestKeepStatusAliveRefreshesSnapshotTime(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "repo.json")
-	old := time.Now().Add(-time.Hour)
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "repo.json")
+		old := time.Now().Add(-time.Hour)
 
-	err := os.WriteFile(path, []byte("{}"), 0o600)
-	if err == nil {
-		err = os.Chtimes(path, old, old)
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	stop := keepStatusAlive(path, slog.New(slog.DiscardHandler))
-	defer stop()
-
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		info, statErr := os.Stat(path)
-		if statErr == nil && info.ModTime().After(old) {
-			return
+		err := os.WriteFile(path, []byte("{}"), 0o600)
+		if err == nil {
+			err = os.Chtimes(path, old, old)
 		}
 
-		if time.Now().After(deadline) {
-			t.Fatal("snapshot time not refreshed", statErr)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
+
+		check := func(want time.Time) {
+			t.Helper()
+
+			info, statErr := os.Stat(path)
+			if statErr != nil {
+				t.Error(statErr)
+			} else if !info.ModTime().Equal(want) {
+				t.Errorf("snapshot timestamp %v, want %v", info.ModTime(), want)
+			}
+		}
+
+		stop := keepStatusAlive(path, slog.New(slog.DiscardHandler))
+
+		synctest.Sleep(statusInterval - time.Nanosecond)
+		check(old)
+		synctest.Sleep(time.Nanosecond)
+		check(time.Now())
+		synctest.Sleep(statusInterval)
+
+		last := time.Now()
+		check(last)
+
+		stop()
+		synctest.Sleep(statusInterval)
+		check(last)
+	})
 }
 
 // An address the mail server refuses never works by itself, so the status says so from the first failure
