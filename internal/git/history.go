@@ -77,28 +77,38 @@ type revisionWriter struct {
 }
 
 func (w *revisionWriter) Write(data []byte) (int, error) {
-	w.pending = append(w.pending, data...)
+	size := len(data)
 
-	for {
-		token, rest, complete := bytes.Cut(w.pending, []byte{0})
+	for len(data) > 0 {
+		token, rest, complete := bytes.Cut(data, []byte{0})
 		if !complete {
-			return len(data), nil
+			w.pending = append(w.pending, data...)
+
+			break
 		}
 
-		err := w.accept(string(token))
+		// Only tokens split across writes need a buffer.
+		if len(w.pending) > 0 {
+			token = append(w.pending, token...)
+			w.pending = token[:0]
+		}
+
+		err := w.accept(token)
 		if err != nil {
 			return 0, err
 		}
 
-		w.pending = rest
+		data = rest
 	}
+
+	return size, nil
 }
 
-func (w *revisionWriter) accept(token string) error {
+func (w *revisionWriter) accept(token []byte) error {
 	if w.status != "" {
 		current := &w.revisions[len(w.revisions)-1]
 		if current.Changed < w.limit {
-			current.Changes = append(current.Changes, Change{Path: "/" + token, Status: w.status})
+			current.Changes = append(current.Changes, Change{Path: "/" + string(token), Status: w.status})
 		}
 
 		current.Changed++
@@ -107,9 +117,11 @@ func (w *revisionWriter) accept(token string) error {
 		return nil
 	}
 
-	line, found := strings.CutPrefix(token, revisionMark)
+	text := string(token)
+
+	line, found := strings.CutPrefix(text, revisionMark)
 	if !found {
-		w.status = strings.TrimPrefix(token, "\n")
+		w.status = strings.TrimPrefix(text, "\n")
 		if w.status == "" || len(w.revisions) == 0 {
 			return fault.New("unexpected Git log output")
 		}
