@@ -104,25 +104,17 @@ func TestStatusReportsMissingSnapshotAndContinues(t *testing.T) {
 	}
 }
 
-// staleSnapshotStatus reports zz from a snapshot written a minute ago, whose file time is old too when stopped.
-func staleSnapshotStatus(t *testing.T, stopped bool) daemon.Status {
+func timedSnapshotStatus(t *testing.T, root string, updated, heartbeat time.Time) daemon.Status {
 	t.Helper()
 
-	root := t.TempDir()
-	writeStatusFixture(t, root)
-
-	path := filepath.Join(root, "run", "zz.json")
-	old := time.Now().Add(-time.Minute)
-
-	snapshot, err := json.Marshal(daemon.Status{Repository: "zz", Type: "db", Updated: old, Running: true})
-	if err == nil {
-		err = os.WriteFile(path, snapshot, 0o600)
+	snapshot, err := json.Marshal(daemon.Status{Repository: "zz", Type: "db", Updated: updated, Running: true})
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if err == nil && stopped {
-		err = os.Chtimes(path, old, old)
-	}
+	writeSnapshot(t, root, "zz", snapshot)
 
+	err = os.Chtimes(filepath.Join(root, "run", "zz.json"), heartbeat, heartbeat)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,12 +138,56 @@ func staleSnapshotStatus(t *testing.T, stopped bool) daemon.Status {
 func TestStatusSeparatesBusyFromStopped(t *testing.T) {
 	t.Parallel()
 
+	root := t.TempDir()
+	writeStatusFixture(t, root)
+
+	old := time.Now().Add(-time.Minute)
+
 	for stopped, warning := range map[bool]string{false: "repository busy", true: "status snapshot is stale"} {
-		state := staleSnapshotStatus(t, stopped)
+		heartbeat := time.Now()
+		if stopped {
+			heartbeat = old
+		}
+
+		state := timedSnapshotStatus(t, root, old, heartbeat)
 		if state.Running == stopped || !slices.ContainsFunc(state.Warnings, func(text string) bool {
 			return strings.HasPrefix(text, warning)
 		}) {
 			t.Fatalf("stopped=%v reported as %+v", stopped, state)
+		}
+	}
+}
+
+// A clock rollback can leave a stopped daemon's last heartbeat ahead of the reader.
+func TestStatusAfterClockRollback(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeStatusFixture(t, root)
+
+	future := time.Now().Add(time.Hour)
+
+	for _, test := range []struct {
+		heartbeat time.Time
+		metric    string
+		running   bool
+	}{
+		{future, "0", false},
+		{time.Now(), "1", true},
+	} {
+		state := timedSnapshotStatus(t, root, future, test.heartbeat)
+		if state.Running != test.running || !strings.Contains(strings.Join(state.Warnings, " "), "in the future") {
+			t.Errorf("heartbeat %v: running=%v warnings=%q", test.heartbeat, state.Running, state.Warnings)
+		}
+
+		output, err := runMetrics(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		want := `fsledger_running{repository="zz",type="db"} ` + test.metric
+		if !strings.Contains(output, want+"\n") {
+			t.Errorf("heartbeat %v: want %q in %s", test.heartbeat, want, output)
 		}
 	}
 }

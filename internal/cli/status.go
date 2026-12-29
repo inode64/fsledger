@@ -93,12 +93,21 @@ func readStatus(cfg *config.Config, name string) (*daemon.Status, error) {
 		return nil, fault.New("status snapshot does not match the configured repository")
 	}
 
-	// The daemon refreshes the file's time while a long operation delays its content.
+	// A clock rollback can leave a stopped daemon's last heartbeat in the future.
+	// A live daemon refreshes the file's time even when a long operation delays its content.
+	now := time.Now()
+	heartbeatAge, contentAge := now.Sub(info.ModTime()), now.Sub(state.Updated)
+
 	switch {
-	case time.Since(info.ModTime()) > statusStaleAfter:
+	case heartbeatAge < -statusStaleAfter:
+		state.Running = false
+		state.Warnings = append(state.Warnings, "status snapshot file time is in the future")
+	case heartbeatAge > statusStaleAfter:
 		state.Running = false
 		state.Warnings = append(state.Warnings, "status snapshot is stale; daemon may be stopped")
-	case time.Since(state.Updated) > statusStaleAfter:
+	case contentAge < -statusStaleAfter:
+		state.Warnings = append(state.Warnings, "status content timestamp is in the future")
+	case contentAge > statusStaleAfter:
 		state.Warnings = append(state.Warnings, "repository busy; status content dates from "+
 			state.Updated.Format(time.RFC3339))
 	}
