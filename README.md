@@ -367,7 +367,8 @@ Make uses `GOAMD64=v1` by default to maintain compatibility with older x86-64 CP
 You can identify a build with `make build VERSION=v1.2.3` and check the result
 using `fsledger --version`.
 
-For development, run `make tools` and `make check`. The latter includes `make deadcode`,
+For development, install Go, Python 3, Node.js and pnpm 12.
+Run `make tools` and `make check`. The latter includes `make deadcode`,
 which checks both binaries together and reports unreachable functions, unused test helpers
 and functions reachable only with tests. `make lint-production` checks for unused declarations
 and parameters without test callers. `make check` runs four of its steps at once, or one by one
