@@ -1,4 +1,4 @@
-.TH FSLEDGER 1 "2026-12-28" "fsledger" "User Commands"
+.TH FSLEDGER 1 "2026-12-29" "fsledger" "User Commands"
 .SH NAME
 fsledger \- maintain Git histories and filesystem integrity inventories
 .SH SYNOPSIS
@@ -209,7 +209,9 @@ exit with status 1 after the object is printed.
 .TP
 .B report preview --repository NAME
 Render the first pending scheduled-report part from an existing catalog opened
-read-only. Stop the repository daemon first. No source scan, Git initialization,
+read-only. Stop the repository daemon first. The catalog must already have
+recorded a reporting period. The web-polling example enables reports, while
+the system example leaves them disabled. No source scan, Git initialization,
 AI call, mail delivery or report-cursor advancement occurs. See reports in
 fsledger.yaml(5). Status includes report scheduling and delivery timestamps.
 .TP

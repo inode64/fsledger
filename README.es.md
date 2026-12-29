@@ -687,9 +687,11 @@ ia_include: [/etc/ssh/sshd_config]
 
 Admite OpenAI, Anthropic y endpoints compatibles con OpenAI. Las reglas de ocultación
 se aplican a las rutas y al contenido antes de construir el diff que se envía al
-proveedor. Un fallo de IA deja continuar el commit con su mensaje habitual. El commit
-espera al resumen como mucho el `timeout` del perfil: 5 segundos por defecto y 20 como
-máximo.
+proveedor. Cada perfil tiene un `timeout` de 5 segundos por defecto y 20 como máximo.
+La preparación y todos los intentos comparten un plazo igual al mayor de los tiempos
+configurados, con un mínimo de 5 segundos. Se rechaza la respuesta si el cuerpo HTTP
+supera los 64 KiB, aunque el resumen sea breve. Si fallan todos los intentos, el commit
+conserva su mensaje habitual.
 
 Los informes pueden activar `reports.ai` por separado. En ese caso se envían únicamente
 metadatos seleccionados, sin contenidos de archivos, valores de atributos ni comandos
@@ -747,7 +749,9 @@ mismo sistema de archivos copie. Los detalles están en
 
 ## Uso diario
 
-Con la configuración predeterminada en `/etc/fsledger/fsledger.yaml`:
+Ejecuta estos comandos con un usuario que pueda leer la configuración y acceder al estado
+de los repositorios. En la instalación predeterminada solo root puede acceder a
+`/etc/fsledger/fsledger.yaml`.
 
 ```sh
 fsledger check --effective
@@ -771,11 +775,13 @@ Con el paquete `bash-completion`, el tabulador completa los comandos, sus opcion
 de los repositorios, que solo obtiene quien puede leer la configuración. Sin ese paquete, o con un
 binario instalado a mano, añade `source <(fsledger completion bash)` a `~/.bashrc`.
 
-Con el daemon detenido puedes previsualizar un informe pendiente, sin consumirlo,
-llamar a la IA ni enviar correo:
+Para previsualizar un informe, detén el daemon y elige un repositorio cuyo catálogo
+ya haya registrado un periodo de informes. El ejemplo `web-polling` activa los informes
+y `system` los deja desactivados. La vista previa lee el catálogo sin avanzar el periodo,
+llamar a la IA ni enviar correo.
 
 ```sh
-fsledger report preview --repository system
+fsledger report preview --repository web-polling
 ```
 
 También con el daemon detenido, `outbox clear` descarta sin enviarlos todos los avisos

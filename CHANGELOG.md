@@ -35,6 +35,9 @@ Changes in behavior:
 
 Fixes:
 
+- The daemon waits at least one second between the last part of a Slack message and the next post to the same
+  webhook, even when saving delivery progress takes longer than a second.
+- AI summaries reject HTTP response bodies over 64 KiB even when the first JSON value fits within the limit.
 - Replacing the directory that holds a source, or one further above it, or mounting again the filesystem that holds it,
   no longer leaves the new source unwatched. A directory that takes long to return is looked for every 30 seconds.
 - A directory moved and deleted at once is no longer reported as lost inotify coverage (`invalid argument`).

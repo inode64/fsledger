@@ -665,8 +665,10 @@ ia_include: [/etc/ssh/sshd_config]
 
 OpenAI, Anthropic, and OpenAI-compatible endpoints are supported. Redaction rules
 are applied to paths and contents before building the diff sent to the provider.
-An AI failure allows the commit to proceed with its usual message. The commit waits for
-the summary up to the `timeout` of the profile: 5 seconds by default and 20 at most.
+Each provider has a `timeout` of 5 seconds by default and at most 20 seconds. Preparation
+and all attempts share one deadline, the longest configured timeout or 5 seconds,
+whichever is greater. A provider response body over 64 KiB is rejected even if the
+summary itself is short. If all attempts fail, the commit keeps its usual message.
 
 Reports can enable `reports.ai` separately. In that case, only selected metadata is sent,
 without file contents, attribute values, or process commands. Both features are disabled
@@ -721,7 +723,8 @@ See [fsledger.yaml(5)](packaging/man/fsledger.yaml.5) for details.
 
 ## Everyday use
 
-With the default configuration at `/etc/fsledger/fsledger.yaml`:
+Run these commands as a user who can read the configuration and access the repository
+state. The default installation restricts access to `/etc/fsledger/fsledger.yaml` to root.
 
 ```sh
 fsledger check --effective
@@ -745,11 +748,13 @@ With the `bash-completion` package, the Tab key completes the commands, their op
 names of the repositories, which only a user that can read the configuration gets. Without the
 package, or with a binary installed by hand, add `source <(fsledger completion bash)` to `~/.bashrc`.
 
-With the daemon stopped, you can preview a pending report without consuming it,
-calling AI, or sending email:
+To preview a report, stop the daemon and choose a repository whose catalog has
+recorded a reporting period. The example `web-polling` enables reports, while `system`
+leaves them disabled. The preview reads the catalog without advancing the period,
+calling AI or sending email.
 
 ```sh
-fsledger report preview --repository system
+fsledger report preview --repository web-polling
 ```
 
 Also with the daemon stopped, `outbox clear` discards every notification queued by a

@@ -1,4 +1,4 @@
-.TH FSLEDGER.YAML 5 "2026-12-28" "fsledger" "File Formats"
+.TH FSLEDGER.YAML 5 "2026-12-29" "fsledger" "File Formats"
 .SH NAME
 fsledger.yaml \- fsledger configuration
 .SH DESCRIPTION
@@ -369,9 +369,9 @@ Subject and body share a 16 MiB output limit. Email uses each field directly;
 Slack sends the subject followed by the body and splits long output into parts
 of at most 12,000 characters, which end at a line boundary unless a line is
 longer.
-Parts are posted one second apart and keep the webhook reserved until the last
-one, so no other message the daemon sends to that webhook lands in between,
-even from another repository.
+The daemon reserves the webhook for all parts of a message, even across
+repositories. Consecutive posts to that webhook start at least one second
+apart, including the last part of one message and the first of the next.
 The queue records each accepted part: when a later part fails, the retry, even
 after a restart, resumes after the accepted parts while the message renders
 identically.
@@ -752,8 +752,9 @@ five seconds; an earlier profile that uses all of it leaves none for the next.
 The commit, its alert and the later changes of that repository wait for the
 summary, so raise timeout only for models that need it. The maximum lets a
 commit under way finish when the daemon stops.
-An answer of more than 2048 tokens, reasoning included, or 2048 bytes is
-discarded.
+The request limits generation to 2048 tokens, including reasoning. The
+complete HTTP response body must fit in 64 KiB, including JSON metadata.
+The summary text itself is limited to 2048 bytes.
 Two simultaneous summaries per daemon are allowed, shared with report AI. Busy
 capacity skips generation without waiting.
 Failed providers have a one-minute cooldown within their session; later profiles
@@ -846,6 +847,7 @@ counts journal observations, not drafts or queued deliveries. last_delivered is
 the last confirmed destination/part, not confirmation of an entire report.
 For summary format, pending includes detailed evidence retained until all
 destinations acknowledge and background cleanup completes.
-fsledger report preview requires the daemon stopped and reads the first pending
-part (or aggregates the complete summary period) without consuming evidence,
-contacting AI or delivering mail.
+fsledger report preview requires a stopped daemon and a catalog that has
+recorded a reporting period. It reads the first pending part (or aggregates
+the complete summary period) without consuming evidence, contacting AI or
+delivering mail.
