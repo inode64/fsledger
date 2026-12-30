@@ -97,7 +97,7 @@ func (c *Config) validateDedupe() error {
 		switch {
 		case effective.Watch.Backend != event.Polling:
 			return fault.New("dedupe repository requires watch.backend polling: " + name)
-		case len(effective.Notifications.Use) > 0:
+		case len(effective.Notifications.Use)+len(effective.Notifications.Suspicious.Use) > 0:
 			return fault.New("dedupe repository cannot use notifications: " + name)
 		case effective.Reports.Enabled:
 			return fault.New("dedupe repository cannot enable reports: " + name)
@@ -169,7 +169,7 @@ func (c *Config) validateRepository(name string, seen []string) error {
 }
 
 func (c *Config) validateOptions() error {
-	for _, rules := range [][]filter.Rule{c.Commit.Defer, c.Notifications.Ignore} {
+	for _, rules := range [][]filter.Rule{c.Commit.Defer, c.Notifications.Ignore, c.Notifications.Suspicious.Ignore} {
 		_, err := filter.Compile(rules)
 		if err != nil {
 			return err
@@ -277,8 +277,25 @@ func (c *Config) validateNotifications() error {
 		return fault.New("notification debounce must be between 0 and max_batch_window and requires batch_window")
 	}
 
-	seen := make(map[string]bool, len(c.Notifications.Use))
-	for _, name := range c.Notifications.Use {
+	for _, names := range [][]string{c.Notifications.Use, c.Notifications.Suspicious.Use} {
+		err = c.validateDestinations(names)
+		if err != nil {
+			return err
+		}
+	}
+
+	for _, name := range c.Notifications.Events {
+		if !slices.Contains(notificationEvents(), name) {
+			return fault.New("unknown notification event: " + name)
+		}
+	}
+
+	return nil
+}
+
+func (c *Config) validateDestinations(names []string) error {
+	seen := make(map[string]bool, len(names))
+	for _, name := range names {
 		if seen[name] {
 			return fault.New("duplicate notifier: " + name)
 		}
@@ -286,12 +303,6 @@ func (c *Config) validateNotifications() error {
 		seen[name] = true
 		if _, ok := c.Notifiers[name]; !ok {
 			return fault.New("unknown notifier: " + name)
-		}
-	}
-
-	for _, name := range c.Notifications.Events {
-		if !slices.Contains(notificationEvents(), name) {
-			return fault.New("unknown notification event: " + name)
 		}
 	}
 

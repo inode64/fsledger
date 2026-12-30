@@ -15,6 +15,7 @@ import (
 
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
+	"github.com/inode64/fsledger/internal/suspect"
 )
 
 // FieldChange carries printable values; binary metadata uses JSON/base64 encoding.
@@ -26,14 +27,16 @@ type FieldChange struct {
 
 // Detail is self-contained evidence for one path. BackdatedBy is integrity.Record.Backdated of the
 // version that exists, the deleted one for a deletion, so templates flag any change of a backdated file.
+// Only suspicious events carry Suspicions.
 type Detail struct {
-	ChangeID    string        `json:"change_id,omitempty"`
-	Kind        string        `json:"kind"`
-	Actor       string        `json:"actor"`
-	Path        []byte        `json:"path"`
-	Fields      []FieldChange `json:"fields"`
-	Observed    int64         `json:"observed"`
-	BackdatedBy time.Duration `json:"backdated_by,omitempty"`
+	ChangeID    string            `json:"change_id,omitempty"`
+	Kind        string            `json:"kind"`
+	Actor       string            `json:"actor"`
+	Path        []byte            `json:"path"`
+	Fields      []FieldChange     `json:"fields"`
+	Suspicions  []suspect.Finding `json:"suspicions,omitempty"`
+	Observed    int64             `json:"observed"`
+	BackdatedBy time.Duration     `json:"backdated_by,omitempty"`
 }
 
 // Message never contains source file contents or transport credentials.
@@ -111,7 +114,10 @@ const MaxDeliveryAttempts = 32
 // MaxDeliveryDelay is the longest delay before another attempt that a destination may ask for.
 const MaxDeliveryDelay = 24 * time.Hour
 
-// notificationWindow is the open change window of one destination. Delivery IDs only grow, so first tells
+// windowKey keeps the windows of one destination apart, so that ordinary changes never hold a suspicion back.
+type windowKey struct{ destination, event string }
+
+// notificationWindow is the open window of one destination and event. Delivery IDs only grow, so first tells
 // the deliveries that joined this window from older ones still queued, such as a deferred earlier window.
 type notificationWindow struct {
 	due      time.Time
@@ -249,7 +255,9 @@ func (transaction *transaction) notificationDue(destination, event string, next 
 	// Validation keeps max_batch_window at or above batch_window and debounce.
 	maximum := store.Notifications.MaxBatchWindow
 
-	window, exists := transaction.openWindow(destination)
+	key := windowKey{destination: destination, event: event}
+
+	window, exists := transaction.openWindow(key)
 	switch {
 	case !exists || now.Sub(window.last) > maximum:
 		window = notificationWindow{due: now.Add(base), last: now, opened: now, duration: base, first: next}
@@ -262,9 +270,9 @@ func (transaction *transaction) notificationDue(destination, event string, next 
 		window.opened, window.first = now, next
 	}
 
-	// Every notice holds the open window until debounce passes without another one, but never beyond
+	// Every change holds the open window until debounce passes without another one, but never beyond
 	// max_batch_window after its first notice. Due moves the deliveries queued earlier in the window.
-	if debounce := store.Notifications.Debounce; debounce > 0 {
+	if debounce := store.Notifications.Debounce; debounce > 0 && event == config.NotificationChange {
 		quiet := now.Add(debounce)
 		if limit := window.opened.Add(maximum); quiet.After(limit) {
 			quiet = limit
@@ -275,43 +283,43 @@ func (transaction *transaction) notificationDue(destination, event string, next 
 		}
 	}
 
-	transaction.stageWindow(destination, window)
+	transaction.stageWindow(key, window)
 
 	return window.due
 }
 
-func (transaction *transaction) openWindow(destination string) (notificationWindow, bool) {
+func (transaction *transaction) openWindow(key windowKey) (notificationWindow, bool) {
 	if transaction.windows != nil {
-		window, exists := transaction.windows[destination]
+		window, exists := transaction.windows[key]
 
 		return window, exists
 	}
 
-	window, exists := transaction.store.windows[destination]
+	window, exists := transaction.store.windows[key]
 
 	return window, exists
 }
 
-func (transaction *transaction) stageWindow(destination string, window notificationWindow) {
+func (transaction *transaction) stageWindow(key windowKey, window notificationWindow) {
 	if transaction.windows == nil {
 		transaction.windows = maps.Clone(transaction.store.windows)
 		if transaction.windows == nil {
-			transaction.windows = make(map[string]notificationWindow)
+			transaction.windows = make(map[windowKey]notificationWindow)
 		}
 	}
 
-	transaction.windows[destination] = window
+	transaction.windows[key] = window
 }
 
 // debounced returns the later time when the open window that delivery joined is now due. Only change
 // deliveries never attempted move: a retried or partly sent digest keeps its own schedule.
 func (store *Store) debounced(delivery Delivery, now time.Time) (time.Time, bool) {
-	if store.Notifications.Debounce <= 0 || !digestible(delivery.Message.Event) ||
+	if store.Notifications.Debounce <= 0 || delivery.Message.Event != config.NotificationChange ||
 		delivery.Attempts > 0 || delivery.Progress.Fingerprint != "" {
 		return time.Time{}, false
 	}
 
-	window, exists := store.windows[delivery.Destination]
+	window, exists := store.windows[windowKey{delivery.Destination, delivery.Message.Event}]
 	if !exists || delivery.ID < window.first || !window.due.After(now) ||
 		window.due.UnixNano() <= delivery.NextAttempt {
 		return time.Time{}, false

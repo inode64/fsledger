@@ -25,7 +25,16 @@ const (
 )
 
 func actorDetail(actor string) catalog.Detail {
-	return catalog.Detail{Actor: actor, Kind: "", ChangeID: "", Path: nil, Fields: nil, Observed: 0, BackdatedBy: 0}
+	return catalog.Detail{
+		Actor:       actor,
+		Kind:        "",
+		ChangeID:    "",
+		Path:        nil,
+		Fields:      nil,
+		Observed:    0,
+		BackdatedBy: 0,
+		Suspicions:  nil,
+	}
 }
 
 func TestActorLines(t *testing.T) {

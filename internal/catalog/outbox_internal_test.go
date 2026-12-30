@@ -34,6 +34,7 @@ func TestMessageSummarizesKindsAndHostname(t *testing.T) {
 			Fields:      nil,
 			Observed:    time.Now().UnixNano(),
 			BackdatedBy: 0,
+			Suspicions:  nil,
 		})
 	}
 
@@ -42,7 +43,7 @@ func TestMessageSummarizesKindsAndHostname(t *testing.T) {
 
 	// One message carries every kind, as a batch of the same operation does.
 	for _, route := range store.notificationRoutes() {
-		store.enqueueChange(transaction, "change", details, route)
+		store.enqueueChange(transaction, notificationKey{config.NotificationChange, route}, "change", details)
 	}
 
 	err = transaction.commit()
@@ -263,6 +264,7 @@ func notificationTestDetail(path string) Detail {
 		ChangeID: "", Kind: changeModified, Actor: fixtureActorUnknown, Path: []byte(path),
 		Fields: nil, Observed: 0,
 		BackdatedBy: 0,
+		Suspicions:  nil,
 	}
 }
 
@@ -349,5 +351,5 @@ func TestDiscardPendingDropsDueAndDelayedDeliveries(t *testing.T) {
 // enqueueObserved queues detail as an observed change for every configured destination, as an inventory
 // update does for each changed path.
 func enqueueObserved(store *Store, transaction *transaction, identifier string, detail Detail) {
-	store.enqueueRoutes(transaction, identifier, detail, store.notificationRoutes())
+	store.enqueueRoutes(transaction, config.NotificationChange, identifier, detail, store.notificationRoutes())
 }

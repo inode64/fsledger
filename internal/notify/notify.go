@@ -42,6 +42,13 @@ T = Fecha retrocedida (mtime anterior a btime) sin otro cambio comprobado.
 	backdatedWarning = `AVISO: mtime es {{duration .}} anterior a btime, la creación de esta versión del fichero:
 fecha conservada al copiar (tar, rsync -a, cp -p) o falseada.
 `
+	// suspiciousNotice heads the alerts of suspicious events, and pathMarks repeats the warnings of a path that is
+	// listed without its fields.
+	suspiciousNotice = `{{if eq .Event "suspicious"}}Posible código malicioso según su contenido, nombre o ubicación.
+Puede ser código legítimo: hay que revisarlo.
+{{end}}`
+	pathMarks = `{{if .BackdatedBy}}  [mtime anterior a btime]{{end}}{{range
+.Suspicions}}  [{{.}}]{{end}}`
 	// Up to Message.DetailLimit paths every detail is listed with its fields. Larger summaries (plugin
 	// or core updates) list every path grouped by actor and change ID without per-path fields, so one
 	// email carries up to digestMaxPaths paths instead of being split every few hundred. The shared
@@ -52,7 +59,7 @@ Repositorio: {{.Repository}}
 {{else}}Estado: recuperado.
 {{end}}{{if .ChangeID}}ID de aviso: {{.ChangeID}}
 {{end}}{{if .Reason}}{{if eq .Event "recovery"}}Incidencia resuelta{{else}}Motivo{{end}}: {{.DisplayReason}}
-{{end}}{{else}}Observaciones: {{.Count}} (+{{.Added}} ~{{.Modified}} -{{.Deleted}})
+{{end}}{{else}}` + suspiciousNotice + `Observaciones: {{.Count}} (+{{.Added}} ~{{.Modified}} -{{.Deleted}})
 {{if .ChangeID}}Cambio: {{.ChangeID}}
 {{end}}{{with $common}}Detección: {{.}}
 {{end}}{{if .Details}}{{if .Detailed}}
@@ -64,7 +71,8 @@ Clave  Ruta
 Detalle de cambios
 {{range .Details}}
 Ruta: {{printf "%q" .Path}} / {{.Code}}
-{{if .ChangeID}}ID de cambio: {{.ChangeID}}
+{{range .Suspicions}}AVISO: {{.}}
+{{end}}{{if .ChangeID}}ID de cambio: {{.ChangeID}}
 {{end}}Observado: {{localtime .Observed}}
 {{if not $common}}{{with .Detection}}Detección: {{.}}
 {{end}}{{end}}Actor:{{with .ActorLines}}{{range .}}
@@ -81,7 +89,7 @@ Más de {{.DetailLimit}} rutas: se omite el detalle de campos por ruta; el catá
 {{end}}{{end}}Actor:{{with .ActorLines}}{{range .}}
     {{.}}{{end}}{{else}} sin evidencia{{end}}
 Clave  Ruta
-{{end}}{{printf "%-5s" .Code}}  {{printf "%q" .Path}}{{if .BackdatedBy}}  [mtime anterior a btime]{{end}}
+{{end}}{{printf "%-5s" .Code}}  {{printf "%q" .Path}}` + pathMarks + `
 {{end}}{{end}}{{end}}{{end}}`
 )
 

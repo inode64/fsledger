@@ -5,8 +5,9 @@
 # Fields without evidence for a reader are hidden; BackdatedBy flags an mtime earlier
 # than btime; ActorLines shows the actor evidence as lines; CommonDetection states the detection
 # method once when every path shares it; DisplayReason prints Reason with control characters
-# escaped. Up to DetailLimit paths (Detailed) every detail is listed; larger summaries group paths
-# by actor without per-path fields. Stored evidence is unchanged.
+# escaped; Suspicions says why a suspicious event reports a path. Up to DetailLimit paths (Detailed)
+# every detail is listed; larger summaries group paths by actor without per-path fields. Stored
+# evidence is unchanged.
 subject: |-
   fsledger {{.Host}} / {{.Repository}}: {{.Event}}{{if not
   (or (eq .Event "error") (eq .Event "recovery"))}} ({{.Count}}: +{{.Added}} ~{{.Modified}} -{{.Deleted}}){{end}}
@@ -17,7 +18,9 @@ body: |-
   {{else}}Estado: recuperado.
   {{end}}{{if .ChangeID}}ID de aviso: {{.ChangeID}}
   {{end}}{{if .Reason}}{{if eq .Event "recovery"}}Incidencia resuelta{{else}}Motivo{{end}}: {{.DisplayReason}}
-  {{end}}{{else}}Observaciones: {{.Count}} (+{{.Added}} ~{{.Modified}} -{{.Deleted}})
+  {{end}}{{else}}{{if eq .Event "suspicious"}}Posible código malicioso según su contenido, nombre o ubicación.
+  Puede ser código legítimo: hay que revisarlo.
+  {{end}}Observaciones: {{.Count}} (+{{.Added}} ~{{.Modified}} -{{.Deleted}})
   {{if .ChangeID}}Cambio: {{.ChangeID}}
   {{end}}{{with $common}}Detección: {{.}}
   {{end}}{{if .Details}}{{if .Detailed}}
@@ -32,7 +35,8 @@ body: |-
   Detalle de cambios
   {{range .Details}}
   Ruta: {{printf "%q" .Path}} / {{.Code}}
-  {{if .ChangeID}}ID de cambio: {{.ChangeID}}
+  {{range .Suspicions}}AVISO: {{.}}
+  {{end}}{{if .ChangeID}}ID de cambio: {{.ChangeID}}
   {{end}}Observado: {{localtime .Observed}}
   {{if not $common}}{{with .Detection}}Detección: {{.}}
   {{end}}{{end}}Actor:{{with .ActorLines}}{{range .}}
@@ -54,5 +58,6 @@ body: |-
   {{end}}{{end}}Actor:{{with .ActorLines}}{{range .}}
       {{.}}{{end}}{{else}} sin evidencia{{end}}
   Clave  Ruta
-  {{end}}{{printf "%-5s" .Code}}  {{printf "%q" .Path}}{{if .BackdatedBy}}  [mtime anterior a btime]{{end}}
+  {{end}}{{printf "%-5s" .Code}}  {{printf "%q" .Path}}{{if .BackdatedBy}}  [mtime anterior a btime]{{end}}{{range
+  .Suspicions}}  [{{.}}]{{end}}
   {{end}}{{end}}{{end}}{{end}}

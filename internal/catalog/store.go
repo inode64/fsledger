@@ -113,11 +113,12 @@ type Store struct {
 	reportCalendar *reportclock.Schedule
 	now            func() time.Time
 	ignore         *filter.Matcher
+	ignoreSuspect  *filter.Matcher
 	ignoreKnown    *filter.KnownFiles
 	copiedHashes   integrity.HashSource
 	database       *pebble.DB
 	versions       map[string]string
-	windows        map[string]notificationWindow
+	windows        map[windowKey]notificationWindow
 	reportHead     string
 	Repository     string
 	Host           string
@@ -165,9 +166,10 @@ func Open(
 	notifications config.Notifications,
 ) (*Store, error) {
 	ignore, identityErr := filter.Compile(notifications.Ignore)
+	ignoreSuspect, suspectErr := filter.Compile(notifications.Suspicious.Ignore)
 	ignoreKnown, contentErr := filter.CompileKnownFiles(notifications.IgnoreKnownFiles)
 
-	err := errors.Join(identityErr, contentErr)
+	err := errors.Join(identityErr, suspectErr, contentErr)
 	if err != nil {
 		return nil, err
 	}
@@ -201,8 +203,8 @@ func Open(
 
 	store := &Store{
 		now:    time.Now,
-		ignore: ignore, ignoreKnown: ignoreKnown,
-		windows:       make(map[string]notificationWindow),
+		ignore: ignore, ignoreSuspect: ignoreSuspect, ignoreKnown: ignoreKnown,
+		windows:       make(map[windowKey]notificationWindow),
 		database:      database,
 		Repository:    repository,
 		Host:          host,
@@ -386,10 +388,10 @@ func readRecord(source reader, path []byte) (integrity.Record, []byte, error) {
 }
 
 type transaction struct {
-	notifications map[notificationRoute]notificationBatch
+	notifications map[notificationKey]notificationBatch
 	// windows stages debounce state. It is published only after the batch commits, so a failure
 	// cannot postpone later deliveries behind a notification that was never stored.
-	windows map[string]notificationWindow
+	windows map[windowKey]notificationWindow
 	err     error
 	store   *Store
 	batch   *pebble.Batch

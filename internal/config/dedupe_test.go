@@ -78,6 +78,10 @@ func TestDedupeRepositoriesRunApart(t *testing.T) {
 			"cannot use notifications",
 		},
 		{
+			"suspicions", pollingBackend, "type: dedupe\npaths: [/srv/b]\nnotifications: {suspicious: {use: [ops]}}",
+			"cannot use notifications",
+		},
+		{
 			"reports", pollingBackend, "type: dedupe\npaths: [/srv/b]\nreports: {enabled: true, use: [mail]}",
 			"cannot enable reports",
 		},

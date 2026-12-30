@@ -32,6 +32,9 @@ Changes in behavior:
   administrator had deleted, and the daemon loaded them.
 - Bash completes the commands of `fsledger`, their options and the names of the repositories. `make install` and the
   packages install the script, which `fsledger completion bash` also prints.
+- `notifications.suspicious.use` names who is told when an added or rewritten PHP file, image, `.htaccess`, `.user.ini`
+  or `php.ini` looks like malicious code, with the reason and the line. `notifications.ignore` does not silence these
+  alerts and `debounce` does not hold them. It is off by default.
 
 Fixes:
 

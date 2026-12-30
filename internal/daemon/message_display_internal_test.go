@@ -72,6 +72,7 @@ func TestActorMessagesRenderAsDisplayLines(t *testing.T) {
 		detail := catalog.Detail{
 			Actor: fixture.message, ChangeID: "", Kind: "", Path: nil, Fields: nil, Observed: 0,
 			BackdatedBy: 0,
+			Suspicions:  nil,
 		}
 		lines := detail.ActorLines()
 
@@ -127,7 +128,14 @@ func TestActorMessageEscapesExecutableName(t *testing.T) {
 		}
 
 		lines := catalog.Detail{
-			Actor: message, ChangeID: "", Kind: "", Path: nil, Fields: nil, Observed: 0, BackdatedBy: 0,
+			Actor:       message,
+			ChangeID:    "",
+			Kind:        "",
+			Path:        nil,
+			Fields:      nil,
+			Observed:    0,
+			BackdatedBy: 0,
+			Suspicions:  nil,
 		}.ActorLines()
 		if len(lines) == 0 || !strings.HasSuffix(lines[0], ": "+displayed+" modified files") {
 			t.Fatalf("notice shows %q for %q", lines, executable)

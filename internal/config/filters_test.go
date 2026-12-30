@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/inode64/fsledger/internal/config"
@@ -44,6 +45,48 @@ commit: {defer: []}`)
 
 	if cfg.Notifications.Ignore[0].Users[0] != "uid:1" {
 		t.Fatal("repository mutated global rule")
+	}
+}
+
+// A repository that sets its own alerts keeps the global inspection, which only an empty list turns off.
+func TestSuspiciousInheritance(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	main := writeConfiguration(t, root, mainFile, `paths: {repositories: [repos], notifiers: [notifiers]}
+notifications: {suspicious: {use: [ops], ignore: [{paths: ['/one/known.php']}]}}`)
+	writeConfiguration(t, root, "notifiers/ops.yaml", "type: slack\nurl: https://hooks.example.org/notify\n")
+	writeConfiguration(t, root, "repos/inherited.yaml", "paths: [/one]\nnotifications: {use: [ops], ignore: []}")
+	writeConfiguration(t, root, "repos/disabled.yaml", "paths: [/two]\nnotifications: {suspicious: {use: []}}")
+
+	cfg, err := config.Load(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inherited := cfg.ForRepository("inherited").Notifications.Suspicious
+	if len(inherited.Use) != 1 || len(inherited.Ignore) != 1 {
+		t.Fatal("lost inheritance", inherited)
+	}
+
+	if disabled := cfg.ForRepository("disabled").Notifications.Suspicious; len(disabled.Use) != 0 {
+		t.Fatal("empty list failed to disable", disabled)
+	}
+}
+
+func TestSuspiciousRejections(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct{ suspicious, rejection string }{
+		{"{use: [missing]}", "unknown notifier"},
+		{"{use: [ops, ops]}", "duplicate notifier"},
+		{"{ignore: [{}]}", "empty"},
+		{"{ignore: [{command_regex: ['(']}]}", "missing closing"},
+	} {
+		_, err := loadDedupe(t, pollingBackend+"\nnotifications: {suspicious: "+test.suspicious+"}",
+			"type: dedupe\npaths: [/srv/b]")
+		if err == nil || !strings.Contains(err.Error(), test.rejection) {
+			t.Errorf("%s: want rejection %q, got %v", test.suspicious, test.rejection, err)
+		}
 	}
 }
 

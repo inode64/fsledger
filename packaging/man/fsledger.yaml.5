@@ -354,7 +354,8 @@ Both may select a template by name. Templates have Host (server.name), Hostname
 (kernel hostname when the message was queued), Repository, Event, ChangeID,
 Paths,
 Count, the per-kind counts Added, Modified and Deleted, Details (path, kind,
-actor, observed time and field values) and
+actor, observed time, field values and, in suspicious events, Suspicions with
+the Rule, Level and Line of each finding, which prints as a sentence) and
 Reason
 (error and recovery events only: the repository warnings behind the error, or
 what the recovery recovered from; a source that is still skipped is not named,
@@ -700,6 +701,29 @@ are suppressed; modifications, replacements, missing hashes and other hash
 algorithms still notify. A deleted file uses its last recorded hash and mode.
 Inventory and scheduled reports retain the observations. Use narrow paths and
 reviewed content for generated placeholders, not application code.
+.PP
+notifications.suspicious.use lists notifiers that receive a suspicious event
+when an added or rewritten file looks like malicious code. The default, an empty
+list, inspects nothing. notifications.events does not select this event, and
+notifications.ignore and ignore_known_files do not silence it: only
+notifications.suspicious.ignore, a list of rules like the ones above, leaves
+files out. A repository inherits both lists.
+.PP
+The inspection covers files with a PHP extension, images, .htaccess, .user.ini
+and php.ini. It looks for code that runs or decodes what a request sends, runs
+encoded code or opens a remote shell, marks and names of known webshells, PHP
+inside images, hidden or in upload directories, and directives that prepend a
+script or run other files as PHP. PHP files above 8 MiB and files that cannot be
+read are reported as such. A finding is a reason to review the file, not a
+verdict, and no finding does not prove that a file is clean. Files that do not
+change are not inspected, except in the first inventory, which records every
+file as added.
+.PP
+The file is read once the operation that observed the change ends, so a version
+replaced before that is not inspected. The alert gives the rule, its level (high
+for what ordinary code does not do, low for what some legitimate code also
+contains) and the line, never the content. These alerts have their own
+batch_window and do not wait for debounce.
 .PP
 commit.defer waits without a deadline until a non-deferred Git change or an
 explicit

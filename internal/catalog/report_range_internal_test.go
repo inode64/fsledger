@@ -22,6 +22,7 @@ func TestReportItemsHonorRangeBounds(t *testing.T) {
 				ChangeID: strconv.FormatInt(sequence, 10), Kind: "", Actor: "", Path: nil,
 				Fields: nil, Observed: 0,
 				BackdatedBy: 0,
+				Suspicions:  nil,
 			},
 			Head: "", Deferred: false,
 		})

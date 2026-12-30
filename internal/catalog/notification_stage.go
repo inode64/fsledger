@@ -11,6 +11,7 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/integrity"
+	"github.com/inode64/fsledger/internal/suspect"
 )
 
 const stagedChangeKeySeparator = "\x00"
@@ -18,15 +19,17 @@ const stagedChangeKeySeparator = "\x00"
 // stagedChange retains the first and last observed versions of a path in an
 // operation. It is committed with the inventory update, so a restart can finish
 // its notification without losing evidence or relying on an in-memory buffer.
+// Routes and Notify belong to the change alert; Suspicious routes ask to inspect the file.
 type stagedChange struct {
-	Before   *integrity.Record   `json:"before,omitempty"`
-	After    *integrity.Record   `json:"after,omitempty"`
-	ID       string              `json:"id"`
-	Actor    string              `json:"actor"`
-	Routes   []notificationRoute `json:"routes"`
-	Path     []byte              `json:"path"`
-	Observed int64               `json:"observed"`
-	Notify   bool                `json:"notify"`
+	Before     *integrity.Record   `json:"before,omitempty"`
+	After      *integrity.Record   `json:"after,omitempty"`
+	ID         string              `json:"id"`
+	Actor      string              `json:"actor"`
+	Routes     []notificationRoute `json:"routes"`
+	Suspicious []notificationRoute `json:"suspicious,omitempty"`
+	Path       []byte              `json:"path"`
+	Observed   int64               `json:"observed"`
+	Notify     bool                `json:"notify"`
 }
 
 func decodeStagedChange(data []byte) (stagedChange, error) {
@@ -49,6 +52,7 @@ func (store *Store) enqueueObservedChange(
 	detail Detail,
 	identifier string,
 	deliver bool,
+	suspicious []notificationRoute,
 ) error {
 	lookup := stagedChangeKey(identifier, record.Path)
 
@@ -75,7 +79,7 @@ func (store *Store) enqueueObservedChange(
 	}
 
 	staged.observe(record, compared.currentData != nil, detail.Actor, detail.Observed)
-	staged.Notify = deliver
+	staged.Notify, staged.Suspicious = deliver, suspicious
 	transaction.put(lookup, staged)
 
 	return transaction.err
@@ -141,8 +145,37 @@ func (store *Store) withNotificationOperation(
 }
 
 type stagedChangeEntry struct {
-	lookup []byte
-	change stagedChange
+	lookup     []byte
+	suspicions []suspect.Finding
+	detail     Detail
+	change     stagedChange
+}
+
+// resolve reduces the staged observations to their net change and inspects the file it leaves. It reads the
+// file, so it runs before the batch takes the lock that status and senders wait for.
+func (entry *stagedChangeEntry) resolve(policy config.Integrity) error {
+	detail, err := entry.change.netChange(policy)
+	if err != nil {
+		return fault.Wrap("finalize staged change", err)
+	}
+
+	entry.detail = detail
+	if len(entry.change.Suspicious) > 0 && entry.change.rewritten() {
+		entry.suspicions = suspect.File(string(entry.change.Path))
+	}
+
+	return nil
+}
+
+// rewritten reports a regular file whose content is new or cannot be proved to be the previous one.
+func (staged *stagedChange) rewritten() bool {
+	before, after := staged.Before, staged.After
+	if after == nil || after.Type != integrity.TypeRegular {
+		return false
+	}
+
+	return before == nil || before.Type != integrity.TypeRegular ||
+		after.Hash == "" || after.Hash != before.Hash || after.Algorithm != before.Algorithm
 }
 
 // finishStagedChanges publishes bounded batches. Removing a stage record and
@@ -159,6 +192,18 @@ func (store *Store) finishStagedChanges(ctx context.Context) error {
 
 		if len(entries) == 0 {
 			return nil
+		}
+
+		for index := range entries {
+			err = ctx.Err()
+			if err != nil {
+				return fault.Wrap("inspect staged changes", err)
+			}
+
+			err = entries[index].resolve(store.policy)
+			if err != nil {
+				return err
+			}
 		}
 
 		err = store.publishStagedChanges(entries)
@@ -185,7 +230,9 @@ func (store *Store) readStagedChanges(ctx context.Context, lower []byte) ([]stag
 			return err
 		}
 
-		entries = append(entries, stagedChangeEntry{lookup: key(notificationStagePrefix, path), change: staged})
+		entries = append(entries, stagedChangeEntry{
+			lookup: key(notificationStagePrefix, path), change: staged, detail: Detail{}, suspicions: nil,
+		})
 		size += len(data)
 
 		return nil
@@ -200,13 +247,14 @@ func (store *Store) publishStagedChanges(entries []stagedChangeEntry) error {
 
 	return store.commitBatch(func(transaction *transaction) error {
 		for _, entry := range entries {
-			detail, err := entry.change.netChange(store.policy)
-			if err != nil {
-				return fault.Wrap("finalize staged change", err)
+			change, detail := &entry.change, entry.detail
+			if change.Notify && detail.Kind != "" && !store.knownFileChange(change, detail.Kind) {
+				store.enqueueRoutes(transaction, config.NotificationChange, change.ID, detail, change.Routes)
 			}
 
-			if entry.change.Notify && detail.Kind != "" && !store.knownFileChange(&entry.change, detail.Kind) {
-				store.enqueueRoutes(transaction, entry.change.ID, detail, entry.change.Routes)
+			if detail.Kind != "" && len(entry.suspicions) > 0 {
+				detail.Suspicions = entry.suspicions
+				store.enqueueRoutes(transaction, config.NotificationSuspicious, change.ID, detail, change.Suspicious)
 			}
 
 			transaction.remove(entry.lookup)

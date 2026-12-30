@@ -52,6 +52,7 @@ func defaults() *Config {
 	cfg.Notifications = Notifications{
 		IgnoreKnownFiles: nil,
 		Ignore:           nil,
+		Suspicious:       Suspicious{Use: nil, Ignore: nil},
 		Use:              nil,
 		Events:           notificationEvents(),
 		BatchWindow:      defaultBatchWindow,

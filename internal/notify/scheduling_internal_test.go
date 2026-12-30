@@ -142,6 +142,7 @@ func TestDigestChunkUsesRenderedSizeAndPreservesOversizedEvidence(t *testing.T) 
 						Fields:      []catalog.FieldChange{{Field: "hash", Before: large, After: "new"}},
 						Observed:    0,
 						BackdatedBy: 0,
+						Suspicions:  nil,
 					},
 				},
 			},

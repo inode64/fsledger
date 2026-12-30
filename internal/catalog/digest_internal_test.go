@@ -26,6 +26,7 @@ func TestMergeMessagesGroupsInterleavedEvidence(t *testing.T) {
 						ChangeID: "", Path: []byte(fmt.Sprintf("/path/%d", index)), Kind: changeModified,
 						Actor: fixtureActorUnknown, Fields: nil, Observed: 0,
 						BackdatedBy: 0,
+						Suspicions:  nil,
 					}},
 				},
 			})

@@ -23,6 +23,7 @@ func TestReportRenderingPreservesEvidenceAndIdentity(t *testing.T) {
 						ChangeID: "observed", Observed: 1,
 						Fields:      []catalog.FieldChange{{Field: "mode", Before: "33152", After: "33188"}},
 						BackdatedBy: 0,
+						Suspicions:  nil,
 					},
 					Head: "last-head", Deferred: true,
 				},

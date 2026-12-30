@@ -253,6 +253,7 @@ func TestSummarySampleKeepsClassification(t *testing.T) {
 		ChangeID: "", Kind: changeModified, Actor: "vim", Path: []byte("/etc/passwd"), Observed: 0,
 		Fields:      []FieldChange{{Field: fieldMode, Before: "33188", After: "33261"}},
 		BackdatedBy: 0,
+		Suspicions:  nil,
 	}})
 
 	sample := aggregate.Sample[0].Detail

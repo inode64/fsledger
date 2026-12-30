@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/resource"
 )
 
@@ -179,8 +180,10 @@ func TestNotificationDebouncePostponesInPages(t *testing.T) {
 
 	for index := range 1100 {
 		identifier := strconv.Itoa(index)
-		clock.store.enqueueChange(transaction, identifier, []Detail{notificationTestDetail("/path/" + identifier)},
-			clock.store.notificationRoutes()[0])
+		clock.store.enqueueChange(
+			transaction, notificationKey{config.NotificationChange, clock.store.notificationRoutes()[0]}, identifier,
+			[]Detail{notificationTestDetail("/path/" + identifier)},
+		)
 	}
 
 	err := transaction.commit()

@@ -637,6 +637,13 @@ el inventario ni los informes. `commit.defer` permite
 aplazar commits de rutas o actores concretos hasta otro cambio no aplazado o un `flush`.
 No tiene un plazo máximo y conserva la última versión observada pendiente entre reinicios.
 
+`notifications.suspicious.use: [email-ops]` envía un aviso aparte cuando un fichero PHP, una
+imagen, un `.htaccess`, un `.user.ini` o un `php.ini` nuevo o reescrito parece código
+malicioso, aunque `notifications.ignore` silencie esa ruta. El aviso da el motivo y la línea,
+no el contenido, y no espera a `debounce`. Son indicios: un aviso pide una revisión, y que no
+haya aviso no demuestra que un fichero esté limpio. `notifications.suspicious.ignore` deja
+fuera los ficheros que ya has revisado.
+
 `notifications.ignore_known_files` permite silenciar altas y bajas de archivos regulares
 con SHA256 y permisos conocidos. Cada regla requiere `paths`, `sha256` (64 dígitos
 hexadecimales en minúsculas) y `mode` (por ejemplo, `0644`); deben coincidir los tres.

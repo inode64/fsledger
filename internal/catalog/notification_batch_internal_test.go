@@ -52,6 +52,7 @@ func queueBatchFixture(t *testing.T, store *Store, count int) {
 			Fields:      nil,
 			Observed:    time.Now().UnixNano(),
 			BackdatedBy: 0,
+			Suspicions:  nil,
 		}
 		enqueueObserved(store, transaction, fmt.Sprintf("change-%d", index), detail)
 	}
@@ -103,6 +104,7 @@ func TestNotificationBatchByteLimitAppliesToEveryDestination(t *testing.T) {
 			ChangeID: "", Path: []byte(fmt.Sprintf("/large/%d", index)), Kind: "modified",
 			Actor: strings.Repeat("x", notificationBatchBytes/2), Fields: nil, Observed: 1,
 			BackdatedBy: 0,
+			Suspicions:  nil,
 		}
 		enqueueObserved(store, transaction, fmt.Sprintf("large-%d", index), detail)
 	}

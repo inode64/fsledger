@@ -42,6 +42,7 @@ func sendLongEvidence(t *testing.T) {
 				Observed:    123,
 				Fields:      []catalog.FieldChange{{Field: "hash", Before: before, After: "changed"}},
 				BackdatedBy: 0,
+				Suspicions:  nil,
 			},
 		},
 	}

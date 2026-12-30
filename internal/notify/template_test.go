@@ -34,6 +34,7 @@ func TestTemplateSummaryVariables(t *testing.T) {
 			ChangeID: "", Path: []byte("/file"), Kind: kind, Actor: "actor",
 			Fields: nil, Observed: 1,
 			BackdatedBy: 0,
+			Suspicions:  nil,
 		}
 	}
 	message := catalog.Message{

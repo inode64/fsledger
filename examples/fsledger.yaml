@@ -71,6 +71,11 @@ notifications:
   use: []
   # Filters suppress change alerts only, not operational alerts.
   ignore: []
+  # Notifiers told when an added or rewritten PHP file, image or .htaccess looks like malicious code,
+  # even if ignore silences its path. Empty: nothing is inspected.
+  suspicious:
+    use: []
+    ignore: []
   events: [change, error, recovery]
   batch_window: 30s
   max_batch_window: 15m

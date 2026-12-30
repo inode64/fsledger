@@ -110,6 +110,8 @@ const (
 	NotificationChange   = "change"
 	NotificationError    = "error"
 	NotificationRecovery = "recovery"
+	// NotificationSuspicious goes only to the notifiers of notifications.suspicious, never to events.
+	NotificationSuspicious = "suspicious"
 )
 
 // notificationEvents lists every event a repository can subscribe to; the default subscribes to all.
@@ -121,12 +123,20 @@ func notificationEvents() []string {
 type Notifications struct {
 	IgnoreKnownFiles []filter.KnownFile `yaml:"ignore_known_files"`
 	Ignore           []filter.Rule      `yaml:"ignore"`
+	Suspicious       Suspicious         `yaml:"suspicious"`
 	Use              []string           `yaml:"use"`
 	Events           []string           `yaml:"events"`
 	BatchWindow      time.Duration      `yaml:"batch_window"`
 	MaxBatchWindow   time.Duration      `yaml:"max_batch_window"`
 	Debounce         time.Duration      `yaml:"debounce"`
 	MaxPending       int                `yaml:"max_pending"`
+}
+
+// Suspicious selects who hears about added or rewritten files that look like malicious code. Use turns the
+// inspection on. It covers what Notifications.Ignore silences; only its own Ignore leaves files out.
+type Suspicious struct {
+	Use    []string      `yaml:"use"`
+	Ignore []filter.Rule `yaml:"ignore"`
 }
 
 // NotifierEmail and NotifierSlack select the configured transport adapter.

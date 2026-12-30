@@ -391,8 +391,22 @@ func OpenRegular(parent int, name string) (int, bool, error) {
 // and fails with ErrUnstable once its path names another version, so callers act only on bytes the catalog
 // hashed. Being read-only, the descriptor never signals a close after write to watchers.
 func OpenVersion(record Record) (*os.File, error) {
-	path := string(record.Path)
+	return openChecked(string(record.Path), func(stat *unix.Stat_t) error { return checkStat(record, stat) })
+}
 
+// OpenCurrent opens like OpenVersion whatever regular file path names now, and fails with ErrUnstable when it
+// names none.
+func OpenCurrent(path string) (*os.File, error) {
+	return openChecked(path, func(stat *unix.Stat_t) error {
+		if FileType(stat.Mode) != TypeRegular {
+			return fmt.Errorf("%w: %s is not a regular file", ErrUnstable, path)
+		}
+
+		return nil
+	})
+}
+
+func openChecked(path string, check func(*unix.Stat_t) error) (*os.File, error) {
 	parent, name, err := OpenParent(path)
 	if err != nil {
 		return nil, versionGone(path, err)
@@ -407,7 +421,7 @@ func OpenVersion(record Record) (*os.File, error) {
 	}
 
 	// Checked before opening as well: a device that replaced the file must not be opened at all.
-	err = checkStat(record, &stat)
+	err = check(&stat)
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +433,13 @@ func OpenVersion(record Record) (*os.File, error) {
 
 	file := os.NewFile(uintptr(fd), path)
 
-	err = CheckVersion(file, record)
+	err = unix.Fstat(fd, &stat)
+	if err != nil {
+		err = fault.Wrap("verify opened version", err)
+	} else {
+		err = check(&stat)
+	}
+
 	if err != nil {
 		resource.Close(file)
 

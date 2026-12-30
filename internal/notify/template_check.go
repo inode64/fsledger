@@ -12,6 +12,7 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/integrity"
+	"github.com/inode64/fsledger/internal/suspect"
 )
 
 // Sample evidence shaped like the messages the daemon queues, so checked templates meet real fields.
@@ -93,6 +94,10 @@ func checkTemplate(parsed config.Template, sample catalog.Message) error {
 func routed(cfg *config.Config, notifier, event string) bool {
 	for name := range cfg.Repositories {
 		settings := cfg.Repositories[name].Notifications
+		if event == config.NotificationSuspicious && slices.Contains(settings.Suspicious.Use, notifier) {
+			return true
+		}
+
 		if slices.Contains(settings.Use, notifier) && slices.Contains(settings.Events, event) {
 			return true
 		}
@@ -102,8 +107,8 @@ func routed(cfg *config.Config, notifier, event string) bool {
 }
 
 // templateSamples covers each message shape a template receives: a detailed change; a change above
-// the detail limit, merged from two operations so it has no common change ID; and operational events,
-// which carry a reason but no paths.
+// the detail limit, merged from two operations so it has no common change ID; a suspicious file; and
+// operational events, which carry a reason but no paths.
 func templateSamples() []templateSample {
 	// This modification also gains a file capability and has its mtime moved back before its birth, so
 	// templates render attribute values and the backdating hint of a modified file.
@@ -137,6 +142,9 @@ func templateSamples() []templateSample {
 		sampleField(integrity.FieldMode, "33188", "0"),
 		sampleField(integrity.FieldMtime, "1792138600000000000", "0"))
 
+	suspicious := added
+	suspicious.Suspicions = []suspect.Finding{{Rule: "runs-request", Level: suspect.LevelHigh, Line: 1}}
+
 	grouped := make([]catalog.Detail, catalog.Message{}.DetailLimit()+1)
 	for index := range grouped {
 		actor, identifier := sampleActor, sampleChangeID
@@ -156,6 +164,9 @@ func templateSamples() []templateSample {
 			label:   fmt.Sprintf("%s events of more than %d paths", config.NotificationChange, len(grouped)-1),
 			message: sampleMessage(config.NotificationChange, "", "", grouped...),
 		},
+		{label: config.NotificationSuspicious + " events", message: sampleMessage(
+			config.NotificationSuspicious, sampleChangeID, "", suspicious,
+		)},
 		{label: config.NotificationError + " events", message: sampleMessage(
 			config.NotificationError, sampleChangeID, sampleReason,
 		)},
@@ -172,7 +183,7 @@ func sampleField(field, before, after string) catalog.FieldChange {
 func sampleDetail(path, kind, actor, identifier string, fields ...catalog.FieldChange) catalog.Detail {
 	return catalog.Detail{
 		ChangeID: identifier, Kind: kind, Actor: actor, Path: []byte(path),
-		Fields: fields, Observed: sampleObserved, BackdatedBy: 0,
+		Fields: fields, Observed: sampleObserved, BackdatedBy: 0, Suspicions: nil,
 	}
 }
 

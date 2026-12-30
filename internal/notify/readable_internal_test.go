@@ -30,7 +30,7 @@ const (
 func readableDetail(path, kind, actor string, fields ...catalog.FieldChange) catalog.Detail {
 	return catalog.Detail{
 		Path: []byte(path), Kind: kind, Actor: actor, ChangeID: "PBHEY4LZLTYDYX3O7OYWIBYK3H",
-		Observed: 1792138666102146517, Fields: fields, BackdatedBy: 0,
+		Observed: 1792138666102146517, Fields: fields, BackdatedBy: 0, Suspicions: nil,
 	}
 }
 

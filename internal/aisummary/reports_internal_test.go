@@ -59,11 +59,13 @@ func TestReportMetadataSelectionAndFallbackRedaction(t *testing.T) {
 			Fields:   []catalog.FieldChange{{Field: "hash", Before: "private value", After: "another private value"}},
 			ChangeID: "", Observed: 0,
 			BackdatedBy: 0,
+			Suspicions:  nil,
 		}, Head: "", Deferred: true},
 		{Detail: catalog.Detail{
 			Path: []byte("/excluded/private-path"), Kind: "added", Actor: "", Fields: nil,
 			ChangeID: "", Observed: 0,
 			BackdatedBy: 0,
+			Suspicions:  nil,
 		}, Head: "", Deferred: false},
 	}
 	for range 2 {

@@ -10,7 +10,16 @@ import (
 const displayACL = "acl"
 
 func displayDetail(kind string, fields ...catalog.FieldChange) catalog.Detail {
-	return catalog.Detail{Kind: kind, Fields: fields, ChangeID: "", Actor: "", Path: nil, Observed: 0, BackdatedBy: 0}
+	return catalog.Detail{
+		Kind:        kind,
+		Fields:      fields,
+		ChangeID:    "",
+		Actor:       "",
+		Path:        nil,
+		Observed:    0,
+		BackdatedBy: 0,
+		Suspicions:  nil,
+	}
 }
 
 func TestDisplayCodesUseObservedDifferences(t *testing.T) {

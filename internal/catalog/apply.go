@@ -191,6 +191,16 @@ func (store *Store) ignored(ctx context.Context, path []byte) bool {
 	return store.ignore.Match(string(path), filter.Actor(ctx, string(path)))
 }
 
+// suspiciousRoutes returns who hears about path if its content looks malicious, nobody when it is not inspected.
+func (store *Store) suspiciousRoutes(ctx context.Context, path []byte) []notificationRoute {
+	destinations := store.Notifications.Suspicious.Use
+	if len(destinations) == 0 || store.ignoreSuspect.Match(string(path), filter.Actor(ctx, string(path))) {
+		return nil
+	}
+
+	return store.routesTo(destinations)
+}
+
 // withoutDirectory turns a directory observation into the disappearance of whatever this repository
 // stored at that path when directories are not tracked: a stored directory is then retired silently,
 // while a file replaced by a directory is still reported as deleted.
@@ -262,6 +272,7 @@ func newDetail(previous, current integrity.Record, fields []string, actor string
 		Observed:    observed,
 		Fields:      changes,
 		BackdatedBy: existing.Backdated(),
+		Suspicions:  nil,
 	}, nil
 }
 
@@ -396,8 +407,9 @@ func (store *Store) announceChange(
 ) error {
 	report := store.reports.Enabled
 	notifyChange := store.notifies(config.NotificationChange)
+	suspicious := store.suspiciousRoutes(ctx, record.Path)
 
-	if !report && !notifyChange {
+	if !report && !notifyChange && len(suspicious) == 0 {
 		return nil
 	}
 
@@ -418,7 +430,7 @@ func (store *Store) announceChange(
 		}
 	}
 
-	if !notifyChange {
+	if !notifyChange && len(suspicious) == 0 {
 		return nil
 	}
 
@@ -428,6 +440,7 @@ func (store *Store) announceChange(
 		compared,
 		detail,
 		identifier,
-		!store.ignored(ctx, record.Path),
+		notifyChange && !store.ignored(ctx, record.Path),
+		suspicious,
 	)
 }

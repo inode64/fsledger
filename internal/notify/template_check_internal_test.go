@@ -3,12 +3,14 @@ package notify
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v4"
 
 	"github.com/inode64/fsledger/internal/config"
+	"github.com/inode64/fsledger/internal/suspect"
 )
 
 const (
@@ -23,6 +25,10 @@ func checkedConfig(definition config.Template, events ...string) *config.Config 
 
 	repository.Notifications.Use = []string{checkedNotifier}
 	repository.Notifications.Events = events
+
+	if slices.Contains(events, config.NotificationSuspicious) {
+		repository.Notifications.Suspicious.Use = []string{checkedNotifier}
+	}
 
 	cfg := &config.Config{}
 	cfg.Repositories = map[string]config.Repository{"system": repository}
@@ -59,6 +65,10 @@ func TestCheckTemplatesRejectsRenderFailures(t *testing.T) {
 		{
 			parsedTemplate(t, checkedSubject+"\n", "{{.Reason}}"),
 			config.NotificationRecovery, "", "line break",
+		},
+		{
+			parsedTemplate(t, checkedSubject, "{{range .Details}}{{range .Suspicions}}{{.Nope}}{{end}}{{end}}"),
+			config.NotificationSuspicious, "", "Nope",
 		},
 	} {
 		err := CheckTemplates(checkedConfig(test.definition, test.event))
@@ -103,7 +113,9 @@ func TestCheckTemplatesAcceptsShippedTemplates(t *testing.T) {
 
 	example := exampleTemplate(t)
 
-	events := []string{config.NotificationChange, config.NotificationError, config.NotificationRecovery}
+	events := []string{
+		config.NotificationChange, config.NotificationSuspicious, config.NotificationError, config.NotificationRecovery,
+	}
 	for _, definition := range []config.Template{
 		example,
 		parsedTemplate(t, defaultSubject, defaultBody),
@@ -176,6 +188,40 @@ func exampleDefinition(t *testing.T) (string, string) {
 	}
 
 	return definition.Subject, definition.Body
+}
+
+// A reader must see why each path is suspicious, also in summaries that leave out the fields.
+func TestSuspiciousAlertGivesItsReasons(t *testing.T) {
+	t.Parallel()
+
+	for _, sample := range templateSamples() {
+		if sample.message.Event == config.NotificationChange && !sample.message.Detailed() {
+			sample.message.Event = config.NotificationSuspicious
+			for index := range sample.message.Details {
+				sample.message.Details[index].Suspicions = []suspect.Finding{
+					{Rule: "hidden-php", Level: suspect.LevelLow, Line: 0},
+				}
+			}
+		}
+
+		rendered, err := renderTemplate(parsedTemplate(t, defaultSubject, defaultBody), sample.message)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		want := 0
+		if sample.message.Event == config.NotificationSuspicious {
+			want = len(sample.message.Details)
+		}
+
+		if got := strings.Count(rendered.body, "sospecha "); got != want {
+			t.Errorf("%s: %d reasons for %d paths", sample.label, got, want)
+		}
+
+		if got := strings.Contains(rendered.body, "Posible código malicioso"); got != (want > 0) {
+			t.Errorf("%s: notice shown: %t", sample.label, got)
+		}
+	}
 }
 
 // The shipped example presents itself as the built-in template, code legend included.

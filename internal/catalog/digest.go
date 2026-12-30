@@ -186,7 +186,7 @@ func (store *Store) exhaustDigest(deliveries []Delivery) error {
 }
 
 func digestible(event string) bool {
-	return event == config.NotificationChange
+	return event == config.NotificationChange || event == config.NotificationSuspicious
 }
 
 func newDigest(delivery Delivery) Digest {

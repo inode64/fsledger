@@ -29,6 +29,7 @@ func TestOversizedAttributesDisplayAsFailedRead(t *testing.T) {
 		Fields:      fields,
 		Observed:    0,
 		BackdatedBy: 0,
+		Suspicions:  nil,
 	}
 	want := FieldChange{Field: fieldAttributesStatus, Before: "—", After: integrity.AttributesTooLarge}
 

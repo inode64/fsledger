@@ -26,11 +26,13 @@ func displayMessage() catalog.Message {
 					{Field: displayInode, Before: "hidden-before", After: "hidden-after"},
 				},
 				BackdatedBy: 0,
+				Suspicions:  nil,
 			},
 			{
 				Path: []byte("/etc/two\n\xff"), Kind: "added", Actor: displayUnknown, Observed: 2,
 				ChangeID: "second", Fields: nil,
 				BackdatedBy: 0,
+				Suspicions:  nil,
 			},
 		},
 	}
