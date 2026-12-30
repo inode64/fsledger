@@ -35,6 +35,8 @@ Changes in behavior:
 - `notifications.suspicious.use` names who is told when an added or rewritten PHP file, image, `.htaccess`, `.user.ini`
   or `php.ini` looks like malicious code, with the reason and the line. `notifications.ignore` does not silence these
   alerts and `debounce` does not hold them. It is off by default.
+- AI summaries of commits and reports never include `.env`, `wp-config.php` or their copies, such as `.env.local` and
+  `wp-config.php.bak`, even if `ia_include` or `reports.ai.include` selects them. A broad pattern used to send them.
 
 Fixes:
 

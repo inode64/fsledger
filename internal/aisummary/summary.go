@@ -3,6 +3,8 @@ package aisummary
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -313,7 +315,17 @@ func maskedPatch(
 	return patch, false, false, nil
 }
 
+// withheldNames matches the files that hold the credentials of a website, and the copies that editors,
+// backups and deployments leave beside them.
+var withheldNames = regexp.MustCompile(`(?i)\.env([^a-z]|$)|wp-config`)
+
+// selected is the only way to a provider for a path. The withheld names come before the allowlist, because
+// a broad pattern such as /srv/** also covers them and redaction rules may not know their format.
 func (session *Session) selected(path string) bool {
+	if withheldNames.MatchString(filepath.Base(path)) {
+		return false
+	}
+
 	return slices.ContainsFunc(session.include, func(pattern string) bool {
 		matched, err := doublestar.Match(pattern, path)
 

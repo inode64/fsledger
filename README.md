@@ -700,6 +700,8 @@ ia_include: [/etc/ssh/sshd_config]
 
 OpenAI, Anthropic, and OpenAI-compatible endpoints are supported. Redaction rules
 are applied to paths and contents before building the diff sent to the provider.
+Files named `.env` or `wp-config.php`, and copies such as `.env.local` or
+`wp-config.php.bak`, are never sent, even if `ia_include` selects them.
 Each provider has a `timeout` of 5 seconds by default and at most 20 seconds. Preparation
 and all attempts share one deadline, the longest configured timeout or 5 seconds,
 whichever is greater. A provider response body over 64 KiB is rejected even if the

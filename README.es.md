@@ -722,13 +722,14 @@ ia_commit: [resumen]
 ia_include: [/etc/ssh/sshd_config]
 ```
 
-Admite OpenAI, Anthropic y endpoints compatibles con OpenAI. Las reglas de ocultación
-se aplican a las rutas y al contenido antes de construir el diff que se envía al
-proveedor. Cada perfil tiene un `timeout` de 5 segundos por defecto y 20 como máximo.
-La preparación y todos los intentos comparten un plazo igual al mayor de los tiempos
-configurados, con un mínimo de 5 segundos. Se rechaza la respuesta si el cuerpo HTTP
-supera los 64 KiB, aunque el resumen sea breve. Si fallan todos los intentos, el commit
-conserva su mensaje habitual.
+Admite OpenAI, Anthropic y endpoints compatibles con OpenAI. Las reglas de ocultación se
+aplican a las rutas y al contenido antes de construir el diff que se envía al proveedor.
+Los archivos `.env` y `wp-config.php`, y copias como `.env.local` o `wp-config.php.bak`,
+no se envían nunca, aunque `ia_include` los seleccione. Cada perfil tiene un `timeout`
+de 5 segundos por defecto y 20 como máximo. La preparación y todos los intentos
+comparten un plazo igual al mayor de los tiempos configurados, con un mínimo de 5
+segundos. Se rechaza la respuesta si el cuerpo HTTP supera los 64 KiB, aunque el resumen
+sea breve. Si fallan todos los intentos, el commit conserva su mensaje habitual.
 
 Los informes pueden activar `reports.ai` por separado. En ese caso se envían únicamente
 metadatos seleccionados, sin contenidos de archivos, valores de atributos ni comandos

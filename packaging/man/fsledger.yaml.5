@@ -762,6 +762,10 @@ As in exclusions, repeated slashes collapse and patterns with . or .. components
 are rejected. A pattern selects only the paths it matches, not the contents of
 a matching directory; a trailing slash names a directory and selects everything
 below it, as dir/** does.
+Files whose name contains .env not followed by a letter, or wp\-config, are never
+sent, whatever the patterns select: .env, .env.local, prod.env, wp\-config.php and
+wp\-config.php.bak are examples. Only the file name counts, so exclude or redact
+credentials that are kept under other names.
 Both lists must be nonempty to enable summaries; an empty selection leaves them
 disabled. There is no global inheritance. Multiple profiles
 are ordered alternatives. Their redaction rules are combined and applied to
@@ -860,7 +864,8 @@ Notification backlog remains a soft watermark, not a data-loss limit.
 reports.ai.enabled defaults to false. When true, profiles and include must both
 be nonempty. profiles references ordered alternatives from ai/. include takes
 absolute patterns with the same rules as ia_include: a trailing slash selects
-everything below a directory. input currently accepts only metadata (default).
+everything below a directory, and the names that ia_include never sends are left
+out here too. input currently accepts only metadata (default).
 Selection is independent of ia_commit and applies to Git and DB repositories.
 Only selected paths, change kinds, field names and deferred flags are
 sent, never source contents, attribute values or actor commands. The union of
