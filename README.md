@@ -617,7 +617,9 @@ There is no maximum delay, and the latest observed pending version survives rest
 `notifications.suspicious.use: [email-ops]` sends a separate alert when an added or rewritten
 PHP file, image, `.htaccess`, `.user.ini` or `php.ini` looks like malicious code, even if
 `notifications.ignore` silences that path. The alert gives the reason and the line, not the
-content, and does not wait for `debounce`. These are heuristics: a finding asks for a review,
+content, and does not wait for `notifications.debounce`. The file is read when its group of
+changes ends, after `commit.debounce` without another change or `commit.max_delay` at most;
+a file deleted before that is not inspected. These are heuristics: a finding asks for a review,
 and no finding does not prove that a file is clean. `notifications.suspicious.ignore` leaves
 out files that you have already reviewed.
 

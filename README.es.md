@@ -640,7 +640,9 @@ No tiene un plazo máximo y conserva la última versión observada pendiente ent
 `notifications.suspicious.use: [email-ops]` envía un aviso aparte cuando un fichero PHP, una
 imagen, un `.htaccess`, un `.user.ini` o un `php.ini` nuevo o reescrito parece código
 malicioso, aunque `notifications.ignore` silencie esa ruta. El aviso da el motivo y la línea,
-no el contenido, y no espera a `debounce`. Son indicios: un aviso pide una revisión, y que no
+no el contenido, y no espera a `notifications.debounce`. El fichero se lee cuando termina su
+grupo de cambios, tras `commit.debounce` sin otro cambio o `commit.max_delay` como mucho; si
+se borra antes, no se revisa. Son indicios: un aviso pide una revisión, y que no
 haya aviso no demuestra que un fichero esté limpio. `notifications.suspicious.ignore` deja
 fuera los ficheros que ya has revisado.
 

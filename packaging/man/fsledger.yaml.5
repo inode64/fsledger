@@ -719,11 +719,12 @@ verdict, and no finding does not prove that a file is clean. Files that do not
 change are not inspected, except in the first inventory, which records every
 file as added.
 .PP
-The file is read once the operation that observed the change ends, so a version
-replaced before that is not inspected. The alert gives the rule, its level (high
+The file is read when its group of changes ends, after commit.debounce without
+another change or commit.max_delay at most, in db repositories too. A version
+replaced or deleted before that is not inspected. The alert gives the rule, its level (high
 for what ordinary code does not do, low for what some legitimate code also
 contains) and the line, never the content. These alerts have their own
-batch_window and do not wait for debounce.
+batch_window and do not wait for notifications.debounce.
 .PP
 commit.defer waits without a deadline until a non-deferred Git change or an
 explicit
