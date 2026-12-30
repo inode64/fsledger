@@ -35,6 +35,8 @@ Changes in behavior:
 
 Fixes:
 
+- A file that a program rewrites in several steps every minute is no longer committed halfway through whenever
+  `commit.max_delay` expires during the rewrite. Such a commit was followed by another that undid it.
 - `restore --date` and MCP `history` reject local times skipped by a clock change. Such a time
   could silently select a commit from a different hour or day.
 - MCP `history` rejects `0001-01-01T00:00:00Z` like other dates before the Unix epoch. It used to

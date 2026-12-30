@@ -627,7 +627,9 @@ cambio, pero nunca más de `max_batch_window` desde el primero. Un perfil de rep
 puede fijar su propio `notifications.debounce`, o `0s` para desactivar el heredado.
 `commit.debounce` y `commit.max_delay`, que un perfil también puede redefinir, hacen lo mismo
 con los commits: los cambios de cada actor se confirman cuando pasan `debounce` sin otro, como
-mucho `max_delay` después del primero. Una reconciliación programada los espera.
+mucho `max_delay` después del primero. En la última décima parte de `max_delay` bastan dos
+segundos sin cambios, para no confirmar a medias un fichero que se reescribe cada minuto.
+Una reconciliación programada los espera.
 Todo correo, sea aviso o informe, termina con una firma con la versión de fsledger y
 la URL del proyecto; los mensajes de Slack no la llevan.
 `notifications.ignore` filtra avisos de cambios por usuario, comando o ruta; no altera

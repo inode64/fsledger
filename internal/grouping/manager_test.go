@@ -82,6 +82,74 @@ func TestDebounceAndMaximum(t *testing.T) {
 	}
 }
 
+// A program that rewrites a file in two steps every minute, as cron managers do, keeps the group from ever going
+// quiet, and a max_delay of whole minutes always expires while it writes: the first step was committed as a change.
+func TestPeriodicRewriteCommitsBetweenBursts(t *testing.T) {
+	t.Parallel()
+
+	const (
+		tick     = 250 * time.Millisecond
+		maxDelay = 5 * time.Minute
+	)
+
+	manager := grouping.New(policy(), maxDelay, maxDelay)
+	start := time.Now()
+	last, pending := time.Time{}, time.Time{}
+	commits := 0
+
+	for elapsed := time.Duration(0); elapsed < time.Hour; elapsed += tick {
+		now := start.Add(elapsed)
+
+		if second := elapsed % time.Minute; second == 0 || second == time.Second {
+			manager.Add(event.Raw{Path: "/crontab", Time: now})
+
+			last = now
+
+			if pending.IsZero() {
+				pending = now
+			}
+		}
+
+		if len(manager.DueWithAttributionDelay(now, false, 0)) == 0 {
+			continue
+		}
+
+		if now.Sub(last) < 2*time.Second || now.Sub(pending) > maxDelay {
+			t.Fatalf("committed %s after a write and %s after the first one", now.Sub(last), now.Sub(pending))
+		}
+
+		commits, pending = commits+1, time.Time{}
+	}
+
+	if commits != 12 {
+		t.Fatalf("commits in an hour: %d", commits)
+	}
+}
+
+// A lull ends the wait only when max_delay is about to expire, and not before the delayed attribution.
+func TestLullCommitsOnlyNearMaximumDelay(t *testing.T) {
+	t.Parallel()
+
+	manager := grouping.New(policy(), 5*time.Minute, 10*time.Minute)
+	start := time.Now()
+	manager.Add(event.Raw{Path: "/a", Time: start})
+	manager.Add(event.Raw{Path: "/a", Time: start.Add(8*time.Minute + 50*time.Second)})
+
+	for _, test := range []struct {
+		after, delay time.Duration
+		groups       int
+	}{
+		{after: 8*time.Minute + 59*time.Second, delay: 0, groups: 0},
+		{after: 9 * time.Minute, delay: 30 * time.Second, groups: 0},
+		{after: 9 * time.Minute, delay: 0, groups: 1},
+	} {
+		groups := manager.DueWithAttributionDelay(start.Add(test.after), false, test.delay)
+		if len(groups) != test.groups {
+			t.Fatalf("%d groups after %s with an attribution delay of %s", len(groups), test.after, test.delay)
+		}
+	}
+}
+
 func TestDelayedAttributionPreservesDeadlines(t *testing.T) {
 	t.Parallel()
 

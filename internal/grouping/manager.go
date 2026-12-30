@@ -12,7 +12,13 @@ import (
 	"github.com/inode64/fsledger/internal/pathindex"
 )
 
-const conflictingActors = "conflicting actors"
+const (
+	conflictingActors = "conflicting actors"
+	// In the last part of max_delay, one lullShare of it, a lull without events ends the wait of a group. A program
+	// that rewrites a file at regular intervals is likely to be halfway through when max_delay itself expires.
+	lull      = 2 * time.Second
+	lullShare = 10
+)
 
 // Manager is owned by a single repository event loop.
 type Manager struct {
@@ -51,7 +57,7 @@ func (m *Manager) DueWithAttributionDelay(now time.Time, all bool, delay time.Du
 
 	for key, group := range m.groups {
 		if all || now.Sub(group.First) >= max(m.timeLimit, delay) ||
-			(now.Sub(group.Last) >= m.debounce && attributionReady(group, now, delay)) {
+			(m.quiet(group, now) && attributionReady(group, now, delay)) {
 			result = append(result, *group)
 			for path := range group.Paths {
 				m.paths.Delete(path)
@@ -108,6 +114,13 @@ func (m *Manager) Pending() (int, int) {
 	}
 
 	return len(m.groups), paths
+}
+
+// quiet reports whether the group has gone without events for debounce, or for a lull near the end of max_delay.
+func (m *Manager) quiet(group *event.Group, now time.Time) bool {
+	idle := now.Sub(group.Last)
+
+	return idle >= m.debounce || (idle >= lull && now.Sub(group.First) >= m.timeLimit-m.timeLimit/lullShare)
 }
 
 func (m *Manager) place(raw event.Raw) *event.Group {
