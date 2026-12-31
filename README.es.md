@@ -644,12 +644,17 @@ No tiene un plazo máximo y conserva la última versión observada pendiente ent
 
 `notifications.suspicious.use: [email-ops]` envía un aviso aparte cuando un fichero PHP, una
 imagen, un `.htaccess`, un `.user.ini` o un `php.ini` nuevo o reescrito parece código
-malicioso, aunque `notifications.ignore` silencie esa ruta. El aviso da el motivo y la línea,
-no el contenido, y no espera a `notifications.debounce`. El fichero se lee cuando termina su
-grupo de cambios, tras `commit.debounce` sin otro cambio o `commit.max_delay` como mucho; si
-se borra antes, no se revisa. Son indicios: un aviso pide una revisión, y que no
-haya aviso no demuestra que un fichero esté limpio. `notifications.suspicious.ignore` deja
-fuera los ficheros que ya has revisado.
+malicioso, aunque `notifications.ignore` silencie esa ruta. El aviso indica el motivo y,
+cuando se conoce, el número de línea. Omite el contenido del fichero y se envía sin
+esperar a `notifications.debounce`. fsledger lee el fichero al cerrar el grupo de cambios,
+tras `commit.debounce` sin otro cambio o `commit.max_delay` como máximo. Si se borra antes,
+se omite. Un aviso pide una revisión. Un fichero puede ser peligroso aunque ninguna regla
+coincida. Usa `notifications.suspicious.ignore` para omitir ficheros ya revisados.
+
+La inspección cubre ficheros de hasta 8 MiB inclusive. Si superan ese límite, los ficheros
+PHP y de configuración generan un aviso de nivel bajo (`too-large`) y las imágenes se
+omiten sin aviso. Las extensiones de imagen que se revisan son `.jpg`, `.jpeg`, `.png`,
+`.gif`, `.ico`, `.bmp`, `.webp`, `.tif` y `.tiff`.
 
 `notifications.ignore_known_files` permite silenciar altas y bajas de archivos regulares
 con SHA256 y permisos conocidos. Cada regla requiere `paths`, `sha256` (64 dígitos

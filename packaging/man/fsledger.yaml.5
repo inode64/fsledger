@@ -714,12 +714,18 @@ notifications.ignore and ignore_known_files do not silence it: only
 notifications.suspicious.ignore, a list of rules like the ones above, leaves
 files out. A repository inherits both lists.
 .PP
-The inspection covers files with a PHP extension, images, .htaccess, .user.ini
-and php.ini. It looks for code that runs or decodes what a request sends, runs
+The inspection covers .htaccess, .user.ini, php.ini, PHP files and images.
+PHP extensions are .php (optionally followed by digits), .phtml, .pht, .phar,
+\&.phps and .inc. Image extensions are .jpg, .jpeg, .png, .gif, .ico, .bmp,
+\&.webp, .tif and .tiff.
+Files up to and including 8 MiB are inspected. Larger PHP and configuration
+files produce a low-level too-large finding. Larger images are skipped without
+a finding. Read errors produce a low-level unreadable finding.
+.PP
+The inspection looks for code that runs or decodes what a request sends, runs
 encoded code or opens a remote shell, marks and names of known webshells, PHP
 inside images, hidden or in upload directories, and directives that prepend a
-script or run other files as PHP. PHP files above 8 MiB and files that cannot be
-read are reported as such. A finding is a reason to review the file, not a
+script or run other files as PHP. A finding is a reason to review the file, not a
 verdict, and no finding does not prove that a file is clean. Files that do not
 change are not inspected, except in the first inventory, which records every
 file as added.
@@ -728,8 +734,9 @@ The file is read when its group of changes ends, after commit.debounce without
 another change or commit.max_delay at most, in db repositories too. A version
 replaced or deleted before that is not inspected. The alert gives the rule, its level (high
 for what ordinary code does not do, low for what some legitimate code also
-contains) and the line, never the content. These alerts have their own
-batch_window and do not wait for notifications.debounce.
+contains) and the source line number when available. It omits file contents.
+These alerts have their own batch_window and do not wait for
+notifications.debounce.
 .PP
 commit.defer waits without a deadline until a non-deferred Git change or an
 explicit

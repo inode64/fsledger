@@ -620,12 +620,17 @@ There is no maximum delay, and the latest observed pending version survives rest
 
 `notifications.suspicious.use: [email-ops]` sends a separate alert when an added or rewritten
 PHP file, image, `.htaccess`, `.user.ini` or `php.ini` looks like malicious code, even if
-`notifications.ignore` silences that path. The alert gives the reason and the line, not the
-content, and does not wait for `notifications.debounce`. The file is read when its group of
-changes ends, after `commit.debounce` without another change or `commit.max_delay` at most;
-a file deleted before that is not inspected. These are heuristics: a finding asks for a review,
-and no finding does not prove that a file is clean. `notifications.suspicious.ignore` leaves
-out files that you have already reviewed.
+`notifications.ignore` silences that path. The alert gives the reason and, when available,
+the source line number. It omits file contents and bypasses `notifications.debounce`.
+fsledger reads the file when its group of changes ends, after `commit.debounce` without
+another change or `commit.max_delay` at most. It skips files deleted before then.
+A finding calls for review. A file can still be unsafe even if no rule matches.
+Use `notifications.suspicious.ignore` to skip files you have already reviewed.
+
+Inspection covers files up to and including 8 MiB. Larger PHP and configuration files
+produce a low-level `too-large` finding. Larger images are skipped without a finding.
+The image extensions checked are `.jpg`, `.jpeg`, `.png`, `.gif`, `.ico`, `.bmp`, `.webp`,
+`.tif` and `.tiff`.
 
 `notifications.ignore_known_files` can suppress creations and deletions of regular files
 with an exact known SHA256 and permission mode. Each rule requires `paths`, `sha256`

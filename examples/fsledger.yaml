@@ -71,8 +71,9 @@ notifications:
   use: []
   # Filters suppress change alerts only, not operational alerts.
   ignore: []
-  # Notifiers told when an added or rewritten PHP file, image or .htaccess looks like malicious code,
-  # even if ignore silences its path. Empty: nothing is inspected.
+  # Inspect added or rewritten PHP files, supported images, .htaccess, .user.ini and php.ini.
+  # An empty use list disables inspection. The change filters above do not silence these alerts.
+  # Above 8 MiB, PHP and configuration files trigger a size alert and images are skipped.
   suspicious:
     use: []
     ignore: []
