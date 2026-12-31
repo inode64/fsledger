@@ -891,8 +891,11 @@ Selection is independent of ia_commit and applies to Git and DB repositories.
 Only selected paths, change kinds, field names and deferred flags are
 sent, never source contents, attribute values or actor commands. The union of
 profile redactions masks complete names before encoding and bounding the input.
-At most 32 observations per part are sent, within the smallest selected
-max_diff_bytes and never more than 64 KiB. AI failures produce deterministic text without delaying local commits;
+At most 32 observations per part are sent. The smallest selected max_diff_bytes
+limits the metadata to at most 64 KiB. The limit includes the encoded JSON
+records and one newline between consecutive records. A record that fills
+the remaining space exactly is included.
+AI failures produce deterministic text without delaying local commits;
 the total time follows the same rule as in commit summaries, and both share the
 budget of two simultaneous requests. SMTP retries do not call AI again.
 .PP

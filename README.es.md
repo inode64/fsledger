@@ -769,10 +769,26 @@ comparten un plazo igual al mayor de los tiempos configurados, con un mínimo de
 segundos. Se rechaza la respuesta si el cuerpo HTTP supera los 64 KiB, aunque el resumen
 sea breve. Si fallan todos los intentos, el commit conserva su mensaje habitual.
 
-Los informes pueden activar `reports.ai` por separado. En ese caso se envían únicamente
-metadatos seleccionados, sin contenidos de archivos, valores de atributos ni comandos
-de procesos. Ambas funciones están desactivadas por defecto. La configuración de perfiles
-y selección se describe en [fsledger.yaml(5)](packaging/man/fsledger.yaml.5).
+Ambos tipos de resumen están desactivados por defecto. Para resumir los informes
+independientemente de los commits, usa `reports.ai` en un perfil Git o DB.
+Este ejemplo requiere el notificador `email-ops` y el perfil de IA `resumen`.
+
+```yaml
+reports:
+  enabled: true
+  use: [email-ops]
+  ai:
+    enabled: true
+    profiles: [resumen]
+    include: [/etc/ssh/sshd_config]
+```
+
+Solo se envían los metadatos seleccionados, sin contenidos de archivos, valores de
+atributos ni comandos de procesos. Para resumir cada parte de un informe se envían
+hasta 32 observaciones. Tras aplicar las reglas de ocultación, los registros JSON y
+los saltos de línea que los separan deben caber en el menor `max_diff_bytes` de los
+perfiles seleccionados, con un máximo de 64 KiB. Consulta los ajustes de los perfiles
+en [fsledger.yaml(5)](packaging/man/fsledger.yaml.5).
 
 ### Deduplicación
 

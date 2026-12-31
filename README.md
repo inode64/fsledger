@@ -743,10 +743,25 @@ and all attempts share one deadline, the longest configured timeout or 5 seconds
 whichever is greater. A provider response body over 64 KiB is rejected even if the
 summary itself is short. If all attempts fail, the commit keeps its usual message.
 
-Reports can enable `reports.ai` separately. In that case, only selected metadata is sent,
-without file contents, attribute values, or process commands. Both features are disabled
-by default. Profile configuration and selection are described in
-[fsledger.yaml(5)](packaging/man/fsledger.yaml.5).
+Both kinds of summaries are disabled by default. To summarize reports independently
+of commits, use `reports.ai` in a Git or DB profile. This example requires the
+`email-ops` notifier and the `resumen` AI profile.
+
+```yaml
+reports:
+  enabled: true
+  use: [email-ops]
+  ai:
+    enabled: true
+    profiles: [resumen]
+    include: [/etc/ssh/sshd_config]
+```
+
+Only selected metadata is sent, without file contents, attribute values or
+process commands. Each report part can include up to 32 observations in the
+summary request. The masked JSON records and the newlines between them must fit
+the smallest `max_diff_bytes` of the selected profiles, up to 64 KiB.
+See [fsledger.yaml(5)](packaging/man/fsledger.yaml.5) for profile settings.
 
 ### Deduplication
 
