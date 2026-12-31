@@ -202,11 +202,25 @@ func (w *Watcher) watchParent() error {
 	parent := filepath.Dir(w.path)
 
 	identity, err := watcher.IdentifyPath(parent)
-	if err == nil {
-		err = w.native.Add(parent)
+	if err != nil {
+		return fault.Wrap("identify root parent", err)
 	}
 
-	w.parent = identity
+	// An ancestor move or overmount can leave the old watch listed under the new parent's name.
+	// Remove it before Add replaces the descriptor in fsnotify's bookkeeping.
+	if w.parent != (watcher.DirectoryIdentity{}) && identity != w.parent {
+		w.unreported = true
+
+		err = w.native.Remove(parent)
+		if err != nil && !staleWatch(err) {
+			return fault.Wrap("remove replaced parent watch", err)
+		}
+	}
+
+	err = w.native.Add(parent)
+	if err == nil {
+		w.parent = identity
+	}
 
 	return fault.Wrap("watch root parent", err)
 }
@@ -620,8 +634,7 @@ func (w *Watcher) restoreCoverage(ctx context.Context) {
 	}
 }
 
-// restoreParent watches the parent of the root again. fsnotify drops the watch of a deleted or moved directory, so
-// one without a watch is another directory than before.
+// fsnotify drops the watch of a moved or deleted parent, even if its inode number is reused.
 func (w *Watcher) restoreParent() error {
 	w.unreported = w.unreported || !slices.Contains(w.native.WatchList(), filepath.Dir(w.path))
 

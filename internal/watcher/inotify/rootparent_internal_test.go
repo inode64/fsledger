@@ -525,3 +525,56 @@ func eventually(condition func() bool) bool {
 
 	return true
 }
+
+func TestParentReplacedDuringCoverageLoss(t *testing.T) {
+	t.Parallel()
+	ancestor := filepath.Join(t.TempDir(), "ancestor")
+	parent := filepath.Join(ancestor, "parent")
+	root := filepath.Join(parent, "file")
+
+	err := os.MkdirAll(parent, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, root)
+	detector := newWatcher(t, root)
+
+	err = detector.watchParent()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector.loseCoverage()
+
+	moved := ancestor + ".old"
+
+	err = os.Rename(ancestor, moved)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.MkdirAll(parent, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, root)
+	detector.restoreCoverage(t.Context())
+
+	if !detector.ReconciliationPending() || detector.PollingRequired() {
+		t.Fatal("restoring a file root missed its new parent")
+	}
+
+	writeFile(t, filepath.Join(moved, "parent", "stale"))
+	writeFile(t, root)
+
+	select {
+	case native := <-detector.native.Events:
+		if native.Name != root {
+			t.Fatal("watch followed the old parent", native)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("replacement parent is not watched")
+	}
+}
