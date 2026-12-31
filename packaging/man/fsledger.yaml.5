@@ -247,10 +247,15 @@ reported: cp \-p over an existing file, and tar or rsync \-a on directories
 that already exist (unless integrity.directories is false).
 Alerts and reports mark any change of a version whose mtime predates its btime
 (Detail.BackdatedBy).
-The first scan of an empty catalog records every entry as created and, when
-change alerts or reports are enabled, announces all of them. To build it
-silently, run verify with the daemon stopped while the repository has
-notifications.use: [] and reports.enabled: false, then restore them.
+.PP
+The first scan of an empty catalog records every entry as created.
+To build it silently, stop the daemon and set notifications.use: [],
+notifications.suspicious.use: [] and reports.enabled: false for the repository.
+Run verify, then restore all three settings before restarting the daemon.
+An empty notifications.suspicious.use skips inspection. Re-enabling it leaves
+unchanged files uninspected. Keep its destinations enabled to receive findings
+from the first scan.
+.PP
 Attributes the filesystem does not provide are not recorded: atime only where
 the mount keeps access times current (not noatime or relatime, and not
 nodiratime for directories), btime only where statx returns it, and xattrs and

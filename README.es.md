@@ -599,10 +599,15 @@ ocultar un cambio de contenido.
 
 El primer inventario de un repositorio es el punto de partida de las comparaciones
 posteriores, así que revisa las fuentes antes de empezar a vigilarlas. El primer escaneo
-de un catálogo vacío registra cada entrada como creada y, si los avisos de cambios o los
-informes están activos, las anuncia todas. Para crearlo en silencio, detén el daemon, pon
-`notifications.use: []` y `reports.enabled: false` en ese repositorio, ejecuta `verify` y
-después restaura sus avisos e informes.
+de un catálogo vacío registra cada entrada como creada. Esto puede generar avisos de
+cambios e informes y activar la inspección independiente de contenido sospechoso.
+
+Para crear el inventario en silencio, detén el daemon y pon `notifications.use: []`,
+`notifications.suspicious.use: []` y `reports.enabled: false` en ese repositorio.
+Ejecuta `verify` y restaura los tres ajustes antes de volver a arrancar el daemon.
+Si vacías `notifications.suspicious.use`, omites la inspección. Al reactivarla, los
+archivos que sigan sin cambios quedarán sin revisar. Mantén los destinos activos si
+quieres recibir los hallazgos del primer escaneo.
 
 Con el daemon detenido, `verify` vuelve a escanear todas las fuentes, registra las
 diferencias en el catálogo y encola sus avisos, que el daemon envía cuando vuelve a

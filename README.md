@@ -577,10 +577,14 @@ collision can hide a content change.
 
 The first inventory of a repository is the starting point for later comparisons, so review
 the sources before you start monitoring them. The first scan of an empty catalog records
-every entry as created and, when change alerts or reports are enabled, announces all of
-them. To build it silently, stop the daemon, set `notifications.use: []` and
-`reports.enabled: false` for that repository, run `verify`, and then restore its alerts
-and reports.
+every entry as created. This can trigger change alerts, reports and a separate inspection
+for suspicious content.
+
+To build the inventory silently, stop the daemon and set `notifications.use: []`,
+`notifications.suspicious.use: []` and `reports.enabled: false` for that repository.
+Run `verify`, then restore all three settings before restarting the daemon. An empty
+`notifications.suspicious.use` skips inspection. Re-enabling it leaves unchanged files
+uninspected. Keep its destinations enabled if you want findings from the first scan.
 
 With the daemon stopped, `verify` rescans every source, records the differences in the
 catalog and queues their notifications, which the daemon sends when it runs again. It
