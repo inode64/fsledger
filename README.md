@@ -630,12 +630,16 @@ commits: each actor's changes are committed once they stay quiet for `debounce`,
 `max_delay` after the first one. In the last tenth of `max_delay`, two seconds without
 changes are enough, so that a file rewritten every minute is not committed halfway through.
 A scheduled reconciliation waits for them.
-Every email, alert or report, ends with a signature naming the fsledger version and
-the project URL; Slack messages carry none.
 
-For Slack, fsledger splits long messages at line breaks where possible. Each post holds
-up to 12,000 characters after escaping `&`, `<` and `>`. If a later part fails and the
-message text stays the same, the retry starts at the first unconfirmed part.
+Every email alert and report ends with a signature that includes the fsledger version
+and project URL. One blank line separates the body from the signature even if the
+template ends in several LF or CRLF line breaks. When grouping change alerts, fsledger
+allows up to 512 KiB for the subject and body including the signature, before MIME
+encoding. A single delivery over that limit goes out on its own.
+
+Slack messages have no signature. Long messages split at line breaks where possible.
+Each post holds up to 12,000 characters after escaping `&`, `<` and `>`. If a later part fails
+and the message text stays the same, the retry starts at the first unconfirmed part.
 
 `notifications.ignore` filters change alerts by user, command, or path; it does not alter
 the inventory or reports. `commit.defer` lets you defer commits

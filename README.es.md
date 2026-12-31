@@ -654,10 +654,14 @@ con los commits: los cambios de cada actor se confirman cuando pasan `debounce` 
 mucho `max_delay` después del primero. En la última décima parte de `max_delay` bastan dos
 segundos sin cambios, para no confirmar a medias un fichero que se reescribe cada minuto.
 Una reconciliación programada los espera.
-Todo correo, sea aviso o informe, termina con una firma con la versión de fsledger y
-la URL del proyecto; los mensajes de Slack no la llevan.
 
-Para Slack, fsledger divide los mensajes largos por los saltos de línea siempre que puede.
+Los avisos e informes por correo llevan una firma con la versión de fsledger y la URL
+del proyecto. Una sola línea en blanco separa el cuerpo de la firma aunque la plantilla
+termine con varios saltos de línea LF o CRLF. Para agrupar avisos de cambios, fsledger
+admite hasta 512 KiB entre el asunto y el cuerpo con la firma, antes de la codificación
+MIME. Si una sola entrega supera ese límite, se envía por separado.
+
+En Slack los mensajes van sin firma y se dividen por los saltos de línea siempre que se puede.
 Cada envío admite hasta 12.000 caracteres después de escapar `&`, `<` y `>`. Si falla una
 parte y el texto del mensaje sigue igual, el reintento empieza por la primera parte sin
 confirmar.

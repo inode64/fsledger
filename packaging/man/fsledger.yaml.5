@@ -363,7 +363,8 @@ Once connected, the server has two minutes to accept a message, which it may
 scan first.
 Every email body, from any template or report, ends with a signature after a
 "-- " delimiter line: "FSledger | " and the build version, the project slogan
-and the project URL. Slack messages carry no signature.
+and the project URL. One blank line separates the body from the delimiter,
+regardless of trailing LF or CRLF line breaks. Slack messages carry no signature.
 Slack: type: slack and url containing an HTTPS webhook. Redirects are disabled.
 Both may select a template by name. Templates have Host (server.name), Hostname
 (kernel hostname when the message was queued), Repository, Event, ChangeID,
@@ -397,8 +398,9 @@ identically.
 .PP
 Due change notices are grouped by repository, destination and event.
 Each detail retains its change ID. The sender groups up to 2000 paths and
-limits a group to 512 KiB of rendered email or 48,000 characters of Slack
-text before escaping. Remaining deliveries wait for a later sender tick.
+limits a group to 512 KiB of email (subject and body including the signature,
+before MIME encoding) or 48,000 characters of Slack text before escaping.
+Remaining deliveries wait for a later sender tick.
 A single delivery exceeding a group limit is sent on its own, in as many
 Slack posts as needed to preserve all the evidence.
 .PP
