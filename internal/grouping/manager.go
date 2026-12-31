@@ -130,14 +130,15 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 
 	key := m.key(raw.Actor)
 
-	collisions := m.collect(raw, key)
-	if collisions.duplicate {
-		return collisions.group
+	// A duplicate leaves path memberships intact. Collecting overlaps can detach them.
+	if group := m.duplicate(raw, key); group != nil {
+		group.Last = maxTime(raw.Time, group.Last)
+
+		return group
 	}
 
-	first, moved, conflict := collisions.first, collisions.moved, collisions.conflict
-
-	if conflict {
+	overlaps := m.collect(raw, key)
+	if overlaps.conflict {
 		key = event.Unknown
 		raw.Actor = event.Actor{}
 		raw.Reason = conflictingActors
@@ -145,7 +146,7 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 
 	group := m.groups[key]
 	if group == nil {
-		group = &event.Group{Actor: m.groupActor(raw.Actor), Paths: make(map[string]event.Raw), First: first}
+		group = &event.Group{Actor: m.groupActor(raw.Actor), Paths: make(map[string]event.Raw), First: overlaps.first}
 		m.groups[key] = group
 	}
 
@@ -153,7 +154,7 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 		group.Actor = event.Actor{}
 	}
 
-	for path, previous := range moved {
+	for path, previous := range overlaps.moved {
 		previous.Actor, previous.Reason = event.Actor{}, conflictingActors
 		group.Paths[path] = previous
 		m.paths.Set(path, key)
@@ -168,7 +169,7 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 	m.paths.Set(raw.Path, key)
 
 	group.Last = maxTime(raw.Time, group.Last)
-	group.First = minTime(first, group.First)
+	group.First = minTime(overlaps.first, group.First)
 
 	if raw.Reason != "" {
 		group.Reason = raw.Reason
@@ -178,11 +179,9 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 }
 
 type collisions struct {
-	first     time.Time
-	moved     map[string]event.Raw
-	group     *event.Group
-	conflict  bool
-	duplicate bool
+	first    time.Time
+	moved    map[string]event.Raw
+	conflict bool
 }
 
 func sameWrite(previous, raw event.Raw) bool {
@@ -276,18 +275,9 @@ func (m *Manager) groupActor(actor event.Actor) event.Actor {
 
 func (m *Manager) collect(raw event.Raw, key string) *collisions {
 	result := &collisions{
-		first:     raw.Time,
-		moved:     make(map[string]event.Raw),
-		conflict:  false,
-		duplicate: false,
-		group:     nil,
-	}
-
-	if group := m.duplicate(raw, key); group != nil {
-		group.Last = maxTime(raw.Time, group.Last)
-		result.duplicate, result.group = true, group
-
-		return result
+		first:    raw.Time,
+		moved:    make(map[string]event.Raw),
+		conflict: false,
 	}
 
 	var own []string
