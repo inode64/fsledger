@@ -56,26 +56,31 @@ func (settings Reports) validate() error {
 }
 
 func (c *Config) validateReports() error {
-	for repository := range c.Repositories {
-		settings := c.Repositories[repository].Reports
-		for _, name := range settings.Use {
-			notifier, exists := c.Notifiers[name]
-			if !exists || notifier.Type != NotifierEmail {
-				return fault.New("reports require an existing email notifier: " + name)
-			}
-		}
-
-		for _, name := range settings.AI.Profiles {
-			if _, exists := c.AI[name]; !exists {
-				return fault.New("unknown report AI profile: " + name)
-			}
-		}
-
-		_, err := CompileAIRedaction(c.AI, settings.AI.Profiles)
+	for _, name := range c.Names() {
+		err := c.validateReportSelection(c.Repositories[name].Reports)
 		if err != nil {
-			return fault.Wrap("report AI redaction", err)
+			return fault.Wrap("repository "+name, err)
 		}
 	}
 
 	return nil
+}
+
+func (c *Config) validateReportSelection(settings Reports) error {
+	for _, name := range settings.Use {
+		notifier, exists := c.Notifiers[name]
+		if !exists || notifier.Type != NotifierEmail {
+			return fault.New("reports require an existing email notifier: " + name)
+		}
+	}
+
+	for _, name := range settings.AI.Profiles {
+		if _, exists := c.AI[name]; !exists {
+			return fault.New("unknown report AI profile: " + name)
+		}
+	}
+
+	_, err := CompileAIRedaction(c.AI, settings.AI.Profiles)
+
+	return fault.Wrap("report AI redaction", err)
 }

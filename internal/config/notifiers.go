@@ -135,11 +135,12 @@ func validateMailQuery(query url.Values, scheme string) error {
 }
 
 func (c *Config) validateNotifiers() error {
-	for name, notifier := range c.Notifiers {
+	for _, name := range c.NotifierNames() {
 		if !validObjectName(name) {
 			return fault.New("invalid notifier name")
 		}
 
+		notifier := c.Notifiers[name]
 		if notifier.Template != "" {
 			if _, ok := c.Templates[notifier.Template]; !ok {
 				return fault.New("unknown notification template for " + name)

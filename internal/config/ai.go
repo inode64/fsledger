@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"maps"
 	"net"
 	"net/url"
 	"os"
@@ -85,18 +86,18 @@ func (loader *catalogLoader) aiProfiles(base string, cfg *Config) error {
 }
 
 func (c *Config) validateAI() error {
-	for name, profile := range c.AI {
+	for _, name := range slices.Sorted(maps.Keys(c.AI)) {
 		if !validObjectName(name) {
 			return fault.New("invalid AI profile name")
 		}
 
-		err := profile.validate()
+		err := c.AI[name].validate()
 		if err != nil {
 			return fault.Wrap("AI profile "+name, err)
 		}
 	}
 
-	for name := range c.Repositories {
+	for _, name := range c.Names() {
 		repo := c.Repositories[name]
 
 		err := c.validateAISelection(&repo)

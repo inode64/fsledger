@@ -279,3 +279,31 @@ func TestCatalogAliasesAndLimits(t *testing.T) {
 }
 
 const singleCatalog = "paths: {repositories: [repo.yaml]}"
+
+func TestCatalogDiagnosticsUseNameOrder(t *testing.T) {
+	t.Parallel()
+
+	const repositories = "paths: {repositories: [zulu.yaml, alpha.yaml]}"
+
+	for _, test := range []struct {
+		main, directory, body, want string
+	}{
+		{"paths: {notifiers: [mail]}", "mail", "type: unknown", "notifier alpha: unknown notifier type"},
+		{"{}", "ai", "provider: unknown", "AI profile alpha: unsupported AI provider"},
+		{repositories, "", "ia_commit: [absent]", "repository alpha: unknown or duplicate ia_commit profile"},
+		{repositories, "", "reports: {use: [absent]}", "repository alpha: reports require an existing email notifier"},
+		{repositories, "", "reports: {ai: {profiles: [absent]}}", "repository alpha: unknown report AI profile"},
+	} {
+		base := t.TempDir()
+		main := writeConfiguration(t, base, mainFile, test.main)
+
+		for _, name := range []string{"zulu.yaml", "alpha.yaml"} {
+			writeConfiguration(t, base, filepath.Join(test.directory, name), test.body)
+		}
+
+		_, err := config.Load(main)
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: want %q, got %v", test.body, test.want, err)
+		}
+	}
+}
