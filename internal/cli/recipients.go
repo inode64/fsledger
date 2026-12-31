@@ -45,12 +45,18 @@ func checkRecipients(ctx context.Context, stdout io.Writer, cfg *config.Config, 
 }
 
 func recipientResult(recipients, refused []string, err error) (string, bool) {
-	if err != nil {
-		return err.Error(), false
+	// A disconnect can leave earlier RCPT replies and the transport error together.
+	if len(refused) > 0 {
+		result := "refused " + strings.Join(refused, ", ")
+		if err != nil {
+			result += ". Check incomplete (" + err.Error() + ")"
+		}
+
+		return result, false
 	}
 
-	if len(refused) > 0 {
-		return "refused " + strings.Join(refused, ", "), false
+	if err != nil {
+		return err.Error(), false
 	}
 
 	return "accepted " + strings.Join(recipients, ", "), true
