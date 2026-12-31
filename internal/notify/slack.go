@@ -83,12 +83,7 @@ func (sender *Sender) slack(ctx context.Context, endpoint, body string) (time.Du
 
 func slackStatus(response *http.Response) (time.Duration, error) {
 	if response.StatusCode == http.StatusTooManyRequests {
-		seconds, parseErr := strconv.Atoi(response.Header.Get("Retry-After"))
-		if parseErr != nil || seconds < 1 {
-			seconds = 60
-		}
-
-		return time.Duration(min(seconds, maxRetrySeconds)) * time.Second, fault.New("Slack rate limit")
+		return slackRetryDelay(response.Header.Get("Retry-After")), fault.New("Slack rate limit")
 	}
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
@@ -96,6 +91,26 @@ func slackStatus(response *http.Response) (time.Duration, error) {
 	}
 
 	return 0, nil
+}
+
+func slackRetryDelay(value string) time.Duration {
+	seconds, err := strconv.Atoi(value)
+	if err == nil && seconds > 0 {
+		return time.Duration(min(seconds, maxRetrySeconds)) * time.Second
+	}
+
+	retryAt, err := http.ParseTime(value)
+	if err != nil {
+		return time.Minute
+	}
+
+	delay := time.Until(retryAt)
+	if delay <= 0 {
+		return time.Minute
+	}
+
+	// A date can be less than one second away, but the webhook still needs its usual interval.
+	return min(max(delay, slackMessageInterval), catalog.MaxDeliveryDelay)
 }
 
 func (sender *Sender) reserve(ctx context.Context, key string) (time.Duration, error) {

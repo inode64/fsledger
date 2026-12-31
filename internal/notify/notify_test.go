@@ -124,6 +124,29 @@ func TestSlackBodyReadDoesNotReplaceTheStatus(t *testing.T) {
 	})
 }
 
+func TestSlackRetryAfterDate(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now().UTC()
+
+		for _, fixture := range []struct {
+			date time.Time
+			want time.Duration
+		}{
+			{now.Add(5 * time.Minute), 5 * time.Minute},
+			{now.Add(2 * catalog.MaxDeliveryDelay), catalog.MaxDeliveryDelay},
+			{now.Add(-time.Minute), time.Minute},
+		} {
+			after := fixture.date.Format(http.TimeFormat)
+
+			delay, err := sendBrokenSlack(t, http.StatusTooManyRequests, after)
+			if err == nil || delay != fixture.want {
+				t.Errorf("Retry-After %q: delay %v, want %v, error %v", after, delay, fixture.want, err)
+			}
+		}
+	})
+}
+
 // sendBrokenSlack promises a body and closes before it arrives, so the client read fails after the status.
 func sendBrokenSlack(t *testing.T, status int, after string) (time.Duration, error) {
 	t.Helper()
