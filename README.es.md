@@ -562,8 +562,13 @@ integrity:
     full_scan_timezone: UTC
 ```
 
-El ejemplo realiza el recorrido y el hash completo a las 03:15 UTC. Los cron tienen
-cinco campos; también puedes elegir intervalos. Un recorrido programado observa el
+El ejemplo realiza el recorrido y el hash completo a las 03:15 UTC. Puedes elegir
+intervalos o expresiones cron de cinco campos. Para ejecutar ambos escaneos a las
+03:15 de Madrid, asigna `Europe/Madrid` a `watch.reconcile.timezone` y a
+`integrity.hash.full_scan_timezone`. Los informes usan su propia zona, `reports.timezone`.
+Las tres opciones usan UTC por defecto. No incluyas `TZ=` ni `CRON_TZ=` en el cron.
+
+Un recorrido programado observa el
 estado que existe al ejecutarse, por lo que no recoge cambios que aparezcan y desaparezcan
 entre escaneos. El [perfil nocturno completo](examples/services/web-polling.yaml)
 añade avisos e informes por correo.

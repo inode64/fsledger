@@ -542,8 +542,13 @@ integrity:
     full_scan_timezone: UTC
 ```
 
-This example scans the tree and computes full hashes at 03:15 UTC. Cron expressions
-have five fields; you can also choose intervals. A scheduled scan observes the state
+This example scans the tree and computes full hashes at 03:15 UTC. You can use
+intervals or five-field cron expressions. To run both scans at 03:15 Madrid time,
+set `watch.reconcile.timezone` and `integrity.hash.full_scan_timezone` to
+`Europe/Madrid`. Reports use their own `reports.timezone`. All three default to UTC.
+Keep `TZ=` and `CRON_TZ=` out of the cron expressions.
+
+A scheduled scan observes the state
 that exists when it runs, so it does not capture changes that appear and disappear
 between scans. The [complete nightly profile](examples/services/web-polling.yaml)
 adds email alerts and reports.

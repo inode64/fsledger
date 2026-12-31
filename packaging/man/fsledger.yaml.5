@@ -78,8 +78,10 @@ The next interval begins after reconciliation finishes, preventing continuously
 queued scans when a traversal takes longer than the interval.
 .TP
 .B watch.reconcile.schedule, watch.reconcile.timezone
-Optional five-field cron expression replacing interval; timezone defaults to
-UTC.
+Optional five-field cron expression replacing interval. Set the IANA time zone
+in watch.reconcile.timezone (default UTC). For example, schedule "15 3 * * *"
+with timezone Europe/Madrid runs at 03:15 local time.
+All schedules reject embedded TZ= and CRON_TZ= assignments.
 Explicit schedule replaces the inherited interval and explicit interval replaces
 the inherited schedule. Specifying both in the same document is an error.
 The existing scanner traverses the whole selected repository and reuses its
@@ -291,7 +293,8 @@ blake3 or xxhash64. on_event defaults true; full_scan_interval defaults 24h and
 continues even if ordinary watch reconciliation is disabled.
 full_scan_schedule and full_scan_timezone (UTC by default) provide a cron
 alternative to full_scan_interval with the same inheritance and exclusivity
-rules as watch.reconcile. The first inventory scan still requires full
+rules as watch.reconcile. Set full_scan_timezone separately even when both
+scans use the same local time. The first inventory scan still requires full
 hashing. Ordinary scans retain the existing metadata
 and on_event policy; no second scanner or inventory is created. With on_event
 false, a content edit that changes no other compared field is reported when
@@ -817,7 +820,8 @@ Explicit lists replace inherited lists. enabled defaults to false; schedule to
 "0 8 * * *"; timezone to UTC; use to []; send_empty to false.
 format is detailed (default) or summary.
 Use existing email notifier names in reports.use. Five-field cron expressions
-are supported, without seconds or descriptors such as @daily. Timezone names
+are supported, without seconds or descriptors such as @daily. Set the report
+time zone in reports.timezone independently of both scan time zones. Timezone names
 require installed IANA timezone data. Missing local times are skipped; repeated
 local times can run twice at different UTC instants. Restart to apply changes.
 .PP
