@@ -663,9 +663,9 @@ dedupe.min_free_percent, default 10, range 0 to 99, keeps space free for
 rewrites. Before each source shares its extents, the pass reads the free
 space of its filesystem; below this percentage of the filesystem's size, the
 group's files there stay unshared and count as low_space, and the daemon logs
-a warning. The subvolumes of a btrfs filesystem count as one. A filesystem
-whose driver has no extent sharing, such as ext4 or
-tmpfs, still counts as unsupported; XFS without reflink counts as low_space.
+a warning. The subvolumes of a btrfs filesystem count as one. Files on ext4,
+tmpfs and XFS without reflink count as unsupported even when space is low.
+If the XFS support check is inconclusive, the free space limit still applies.
 Free space that cannot be read counts as low, and its errno as an error. A
 shared extent needs new space when either file is rewritten, where XFS
 rewrites an unshared file in place: on a full filesystem such writes fail with
