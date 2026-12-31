@@ -21,7 +21,9 @@ var ErrIncomingBlobTooLarge = errors.New("incoming blob exceeds 64 MiB")
 // FetchBranch fetches only the configured branch, never the worktree or tags.
 // An empty result means the remote branch does not exist yet.
 func (r *Repository) FetchBranch(ctx context.Context, remote, branch string) (string, error) {
-	exists, err := r.remoteBranchExists(ctx, remote, branch)
+	ref := branchRefPrefix + branch
+
+	exists, err := r.remoteBranchExists(ctx, remote, ref)
 	if err != nil || !exists {
 		return "", err
 	}
@@ -30,7 +32,7 @@ func (r *Repository) FetchBranch(ctx context.Context, remote, branch string) (st
 	// pending operations are pinned separately and never depend on its previous value.
 	_, err = r.run(ctx, "-c", "core.hooksPath=/dev/null", "-c", "fetch.fsckObjects=true",
 		"fetch", "--no-tags", "--no-prune", "--no-prune-tags", "--no-recurse-submodules", "--no-auto-gc",
-		"--refmap=", "--", remote, "+refs/heads/"+branch+":"+incomingRef)
+		"--refmap=", "--", remote, "+"+ref+":"+incomingRef)
 	if err != nil {
 		return "", fault.New("Git fetch failed; check connectivity, credentials and branch access")
 	}
@@ -40,9 +42,7 @@ func (r *Repository) FetchBranch(ctx context.Context, remote, branch string) (st
 	return strings.TrimSpace(string(out)), err
 }
 
-func (r *Repository) remoteBranchExists(ctx context.Context, remote, branch string) (bool, error) {
-	ref := "refs/heads/" + branch
-
+func (r *Repository) remoteBranchExists(ctx context.Context, remote, ref string) (bool, error) {
 	out, err := r.run(ctx, "ls-remote", "--refs", "--", remote, ref)
 	if err != nil {
 		return false, fault.New("Git fetch failed; check connectivity, credentials and branch access")

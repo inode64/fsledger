@@ -6,6 +6,8 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 )
 
+const branchRefPrefix = "refs/heads/"
+
 // Publish sends a pinned commit to exactly one branch, without rewriting history.
 func (r *Repository) Publish(ctx context.Context, remote, branch, commit string) error {
 	// Restrict the refspec source to a full object ID, never caller-supplied refspec syntax.
@@ -16,7 +18,7 @@ func (r *Repository) Publish(ctx context.Context, remote, branch, commit string)
 	// The key embeds the remote, a path or URL that may hold an equals sign: it cannot go in a -c argument.
 	err := r.runSetting(ctx, "remote."+remote+".mirror", "false", "-c", "push.followTags=false",
 		"push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", remote,
-		commit+":refs/heads/"+branch)
+		commit+":"+branchRefPrefix+branch)
 	if err != nil {
 		// Git stderr can contain credentials emitted by administrator hooks/helpers.
 		return fault.New("Git publication failed; check connectivity, credentials and branch protection")
