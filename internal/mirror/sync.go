@@ -292,9 +292,13 @@ func (s *Sync) parents(path string) error {
 	return nil
 }
 
+func (s *Sync) confirmMounts() error {
+	return errors.Join(s.roots.Confirm(s.sources), integrity.CheckMounts(s.mounts))
+}
+
 func (s *Sync) remove(path string) error {
 	// A disappearance during copying must not prune a source lost with its filesystem.
-	err := s.roots.Confirm(s.sources)
+	err := s.confirmMounts()
 	if err != nil {
 		return err
 	}
@@ -627,7 +631,7 @@ func (s *Sync) reconcile(ctx context.Context, roots []string, mode copyMode) err
 	unstable, fatal := integrity.SplitUnstable(failure)
 
 	// A recorded filesystem unmounted during the walk left an empty mount point: prune nothing then.
-	err = errors.Join(ctx.Err(), s.roots.Confirm(s.sources), integrity.CheckMounts(s.mounts))
+	err = errors.Join(ctx.Err(), s.confirmMounts())
 	if err != nil || fatal != nil {
 		return errors.Join(err, failure)
 	}

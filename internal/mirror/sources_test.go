@@ -133,7 +133,8 @@ func TestReconcilePrunesNothingWhileARecordedFilesystemIsMissing(t *testing.T) {
 
 	source := t.TempDir()
 	repository := t.TempDir()
-	file := filepath.Join(source, "file")
+	volume := filepath.Join(source, "volume")
+	file := filepath.Join(volume, "file")
 	writeFiles(t, file)
 
 	allow, err := exclude.New()
@@ -152,8 +153,18 @@ func TestReconcilePrunesNothingWhileARecordedFilesystemIsMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	syncer.RememberMounts([]string{source})
+	syncer.RememberMounts([]string{volume})
 	must(t, os.Remove(file))
+
+	err = syncer.ApplyPaths(t.Context(), []string{file})
+	if !errors.Is(err, integrity.ErrUnavailable) || !mirrored(t, repository, file) {
+		t.Fatal("event removed a copy from a missing filesystem", err)
+	}
+
+	err = syncer.ApplyPaths(t.Context(), nil)
+	if !errors.Is(err, integrity.ErrUnavailable) {
+		t.Fatal("event group accepted a missing filesystem", err)
+	}
 
 	err = syncer.ReconcileContext(t.Context())
 	if !errors.Is(err, integrity.ErrUnavailable) || !mirrored(t, repository, file) {

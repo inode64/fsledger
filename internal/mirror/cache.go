@@ -236,7 +236,7 @@ func (s *Sync) ApplyPaths(ctx context.Context, paths []string) error {
 		}
 	}
 
-	return errors.Join(failure, s.SyncDirectories(), s.roots.Confirm(s.sources))
+	return errors.Join(failure, s.SyncDirectories(), s.confirmMounts())
 }
 
 func verifyCopiedContent(source *os.File, sig signature, count int64) error {
