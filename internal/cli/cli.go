@@ -65,9 +65,7 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 
 	debug := flags.Bool("debug", false, "run: debug logging")
 
-	effective := flags.Bool("effective", false, "check: show resolved configuration without credentials")
-	recipients := flags.Bool("recipients", false,
-		"check: ask each mail server whether it accepts the configured addresses")
+	effective, recipients := checkFlags(flags)
 	repository := flags.String("repository", "",
 		"repository name for flush, verify, dedupe, report preview and outbox clear")
 	forget := flags.Bool("forget-unmounted", false,
@@ -105,6 +103,14 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 	return dispatch(stdout, stderr, cfg, command, action, *repository, options{
 		debug: *debug, effective: *effective, recipients: *recipients, forgetUnmounted: *forget,
 	})
+}
+
+func checkFlags(flags *flag.FlagSet) (*bool, *bool) {
+	effective := flags.Bool("effective", false, "check: show resolved configuration without credentials")
+	recipients := flags.Bool("recipients", false,
+		"check: ask each mail server whether it accepts the configured addresses")
+
+	return effective, recipients
 }
 
 // options are the switches a command may accept; misplacedFlag rejects the others.

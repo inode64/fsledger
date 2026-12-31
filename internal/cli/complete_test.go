@@ -13,7 +13,10 @@ import (
 func TestCompletionOffersWhatTheUsageNames(t *testing.T) {
 	t.Parallel()
 
-	const clearAction = "clear"
+	const (
+		clearAction = "clear"
+		checkModes  = effectiveFlag + " " + recipientsFlag
+	)
 
 	root := t.TempDir()
 	inventoryRepository(t, root, "type: db\npaths: ["+root+"/source]\n")
@@ -23,7 +26,14 @@ func TestCompletionOffersWhatTheUsageNames(t *testing.T) {
 		{"re", "report restore"},
 		{"--", "--version"},
 		{"nothing ", ""},
-		{"check ", "--effective --recipients -c"},
+		{"check ", checkModes + " -c"},
+		{"check --effective ", effectiveFlag + " -c"},
+		{"check --recipients --e", ""},
+		{"check -effective=1 --", effectiveFlag},
+		{"check --recipients=false --", checkModes},
+		{"check --effective --effective=0 --", checkModes},
+		{"check --recipients=TRUE -c config.yaml --", recipientsFlag},
+		{"check -c --effective --", checkModes},
 		{"verify --f", "--forget-unmounted"},
 		{"outbox ", clearAction},
 		{"outbox clear ", "--repository -c"},

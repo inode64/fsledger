@@ -92,6 +92,10 @@ func candidates(before []string, current string) []string {
 	case typed.operandsOnly:
 		return nil
 	default:
+		if before[0] == commandCheck {
+			usage.restrictCheckOptions(before[1:])
+		}
+
 		return slices.Collect(maps.Keys(usage.options))
 	}
 }
@@ -134,6 +138,26 @@ func usageOf(command string) commandUsage {
 	}
 
 	return usage
+}
+
+// Parse completed words as check does: a repeated switch may turn a mode off,
+// and a word that looks like a switch may be the value of -c.
+func (usage *commandUsage) restrictCheckOptions(words []string) {
+	flags, _ := configurationFlags(commandCheck, io.Discard)
+	effective, recipients := checkFlags(flags)
+
+	err := flags.Parse(words)
+	if err != nil {
+		return
+	}
+
+	if *effective {
+		delete(usage.options, "--recipients")
+	}
+
+	if *recipients {
+		delete(usage.options, "--effective")
+	}
 }
 
 func (usage *commandUsage) add(fields []string) {
