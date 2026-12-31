@@ -158,10 +158,7 @@ func TestDirectiveRules(t *testing.T) {
 		{userINI, "auto_prepend_file = \"/srv/www/wordfence-waf.php\"/../../x.php\n", prepend},
 		{userINI, "auto_prepend_file = \"/srv/www/\"wordfence-waf.php ; firewall\n", ""},
 		{userINI, "auto_prepend_file = \"\" ; /tmp/x.php\nauto_append_file  =\n", ""},
-		{userINI, "auto_prepend_file = \"none\"\n", prepend},
-		{phpINI, "auto_append_file = 'None' ; disabled\n", prepend},
-		{userINI, "auto_prepend_file = \"no\"ne\n", prepend},
-		{userINI, "auto_prepend_file = NONE\t; \"none\"\n", ""},
+		{directives, "php_value auto_prepend_file off\n", prepend},
 		{directives, "php_value auto_prepend_file \"none\"\nphp_value auto_append_file None\n", ""},
 		{directives, "php_value auto_prepend_file \"/srv/www/wordfence-waf.php\"\n", ""},
 		{directives, "php_value auto_prepend_file no\"ne\"\n", prepend},
@@ -180,6 +177,31 @@ func TestDirectiveRules(t *testing.T) {
 	} {
 		if got := inspected(t, test.name, test.content); got != test.want {
 			t.Errorf("%s %q: got %q, want %q", test.name, test.content, got, test.want)
+		}
+	}
+}
+
+func TestEmptyINIWords(t *testing.T) {
+	t.Parallel()
+
+	const prepend = "high:prepended-php"
+
+	for _, test := range []struct{ value, want string }{
+		{"NONE\t; \"none\"", ""},
+		{"Off ; disabled", ""},
+		{"no", ""},
+		{"FALSE\t", ""},
+		{"null", ""},
+		{`"none"`, prepend},
+		{`'None' ; disabled`, prepend},
+		{`"no"ne`, prepend},
+		{`"off"`, prepend},
+		{"off.php", prepend},
+	} {
+		for _, name := range []string{"a/php.ini", "a/.user.ini"} {
+			if got := inspected(t, name, "auto_append_file = "+test.value+"\n"); got != test.want {
+				t.Errorf("%s %q: got %q, want %q", name, test.value, got, test.want)
+			}
 		}
 	}
 }

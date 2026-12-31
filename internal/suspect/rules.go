@@ -384,9 +384,12 @@ func apacheWord(text string) string {
 }
 
 // iniValue joins quoted and plain segments as PHP does, up to a semicolon outside quotes. A quote left open
-// may close on a later line. Only a plain none is empty: in quotes it names a file.
+// may close on a later line. The words that PHP reads as empty name a file when quoted.
 func iniValue(text string) string {
-	if plain, _, _ := strings.Cut(text, ";"); strings.Trim(plain, " \t") == "none" {
+	plain, _, _ := strings.Cut(text, ";")
+
+	switch strings.Trim(plain, " \t") {
+	case "none", "off", "no", "false", "null":
 		return ""
 	}
 
