@@ -80,3 +80,23 @@ func checkIndivisibleDigest(t *testing.T, body string) {
 		t.Fatal("template error was hidden", err)
 	}
 }
+
+func TestEmailDigestCountsTheDeliveredBody(t *testing.T) {
+	t.Parallel()
+
+	const subject = "Notice"
+
+	notifier := config.Notifier{Type: config.NotifierEmail, Template: "edge", DSN: "", From: "", To: nil, URL: ""}
+
+	for _, extra := range []int{0, 1} {
+		body := strings.Repeat("x", digestEmailBytes-len(subject)-len(withFooter(""))+extra)
+		sender := New(map[string]config.Template{"edge": parsedTemplate(t, subject, body+"\n")})
+
+		rendered, fits := sender.digestFits(notifier, catalog.Message{Event: config.NotificationChange})
+
+		size := len(rendered.subject) + len(withFooter(rendered.body))
+		if size != digestEmailBytes+extra || fits != (extra == 0) {
+			t.Errorf("email of %d bytes: fits=%t, limit=%d", size, fits, digestEmailBytes)
+		}
+	}
+}

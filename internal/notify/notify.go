@@ -529,12 +529,13 @@ func (sender *Sender) digestFits(
 		return rendered, false
 	}
 
-	text := rendered.subject + "\n" + rendered.body
 	if notifier.Type == config.NotifierSlack {
+		text := rendered.subject + "\n" + rendered.body
+
 		return rendered, utf8.RuneCountInString(text) <= digestSlackRunes
 	}
 
-	return rendered, len(text)+len(emailFooter()) <= digestEmailBytes
+	return rendered, len(rendered.subject)+len(withFooter(rendered.body)) <= digestEmailBytes
 }
 
 func firstPath(message catalog.Message) string {

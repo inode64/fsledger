@@ -13,7 +13,7 @@ func TestWithFooterSeparatesSignature(t *testing.T) {
 
 	signature := "\n-- \nFSledger | " + buildinfo.Release() + "\n" + emailSlogan + "\n" + projectURL + "\n"
 
-	for _, body := range []string{"Body", "Body\n", "Body\n\n\n"} {
+	for _, body := range []string{"Body", "Body\n", "Body\n\n\n", "Body\r\n", "Body\r\n\r\n", "Body\n\r\n"} {
 		if footed := withFooter(body); footed != "Body\n"+signature {
 			t.Fatalf("withFooter(%q) = %q", body, footed)
 		}

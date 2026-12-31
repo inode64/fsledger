@@ -31,7 +31,7 @@ func emailFooter() string {
 
 // withFooter leaves exactly one blank line between the body, however a template ends, and the signature.
 func withFooter(body string) string {
-	return strings.TrimRight(body, "\n") + "\n" + emailFooter()
+	return strings.TrimRight(body, "\r\n") + "\n" + emailFooter()
 }
 
 func (sender *Sender) prepareEmail(notifier config.Notifier) (*mail.Client, *mail.Msg, error) {
