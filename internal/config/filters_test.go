@@ -73,6 +73,32 @@ notifications: {suspicious: {use: [ops], ignore: [{paths: ['/one/known.php']}]}}
 	}
 }
 
+func TestKnownFileRequiresExplicitMode(t *testing.T) {
+	t.Parallel()
+
+	rule := "notifications:\n  ignore_known_files:\n    - paths: [/data/placeholder]\n      sha256: " +
+		strings.Repeat("a", 64) + "\n      "
+
+	for _, field := range []string{"", "mode: null", "mode: 0\n      typo: true", "mode: 0\n      mode: 0644"} {
+		_, err := config.Parse(strings.NewReader(rule + field))
+		if err == nil {
+			t.Errorf("accepted invalid known file rule with %q", field)
+		}
+	}
+
+	for field, want := range map[string]uint32{"mode: 0000": 0, "mode: 0644": 0o644, "<<: {mode: 04755}": 0o4755} {
+		cfg, err := config.Parse(strings.NewReader(rule + field))
+		if err != nil {
+			t.Fatal(field, err)
+		}
+
+		rules := cfg.Notifications.IgnoreKnownFiles
+		if len(rules) != 1 || rules[0].Mode != want {
+			t.Errorf("%s: got %+v, want mode %04o", field, rules, want)
+		}
+	}
+}
+
 func TestSuspiciousRejections(t *testing.T) {
 	t.Parallel()
 

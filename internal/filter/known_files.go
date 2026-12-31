@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"go.yaml.in/yaml/v4"
+
 	"github.com/inode64/fsledger/internal/exclude"
 	"github.com/inode64/fsledger/internal/fault"
 )
@@ -17,6 +19,16 @@ type KnownFile struct {
 	SHA256 string   `yaml:"sha256"`
 	Paths  []string `yaml:"paths"`
 	Mode   uint32   `yaml:"mode"`
+}
+
+// UnmarshalYAML leaves a missing or null mode outside the valid range so that
+// CompileKnownFiles can distinguish it from an explicit 0000.
+func (rule *KnownFile) UnmarshalYAML(node *yaml.Node) error {
+	type fields KnownFile
+
+	rule.Mode = KnownFileModeMask + 1
+
+	return fault.Wrap("decode known file", node.Load((*fields)(rule), yaml.WithV3Defaults(), yaml.WithKnownFields()))
 }
 
 type knownFile struct {
@@ -33,10 +45,14 @@ func CompileKnownFiles(rules []KnownFile) (*KnownFiles, error) {
 	result := &KnownFiles{}
 
 	for _, rule := range rules {
+		if rule.Mode > KnownFileModeMask {
+			return nil, fault.New("known file requires an explicit mode between 0000 and 07777")
+		}
+
 		digest, err := hex.DecodeString(rule.SHA256)
 		if err != nil || len(digest) != 32 || rule.SHA256 != strings.ToLower(rule.SHA256) ||
-			len(rule.Paths) == 0 || rule.Mode > KnownFileModeMask {
-			return nil, fault.New("known file requires paths, a lowercase SHA256 digest and a valid permission mode")
+			len(rule.Paths) == 0 {
+			return nil, fault.New("known file requires paths and a lowercase SHA256 digest")
 		}
 
 		paths, err := exclude.New(rule.Paths...)
