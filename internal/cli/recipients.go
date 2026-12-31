@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/inode64/fsledger/internal/config"
@@ -18,23 +16,19 @@ import (
 func checkRecipients(ctx context.Context, stdout io.Writer, cfg *config.Config, sender *notify.Sender) error {
 	failed := 0
 
-	for _, name := range slices.Sorted(maps.Keys(cfg.Notifiers)) {
+	for _, name := range cfg.NotifierNames() {
 		notifier := cfg.Notifiers[name]
-		result := "accepted " + strings.Join(notifier.To, ", ")
+		result := "not checked, type " + notifier.Type
 
 		if notifier.Type == config.NotifierEmail {
+			var accepted bool
+
 			refused, err := sender.RefusedRecipients(ctx, notifier)
 
-			switch {
-			case err != nil:
+			result, accepted = recipientResult(notifier.To, refused, err)
+			if !accepted {
 				failed++
-				result = err.Error()
-			case len(refused) > 0:
-				failed++
-				result = "refused " + strings.Join(refused, ", ")
 			}
-		} else {
-			result = "not checked, type " + notifier.Type
 		}
 
 		_, err := fmt.Fprintf(stdout, "Notifier %s: %s\n", name, result)
@@ -48,4 +42,16 @@ func checkRecipients(ctx context.Context, stdout io.Writer, cfg *config.Config, 
 	}
 
 	return nil
+}
+
+func recipientResult(recipients, refused []string, err error) (string, bool) {
+	if err != nil {
+		return err.Error(), false
+	}
+
+	if len(refused) > 0 {
+		return "refused " + strings.Join(refused, ", "), false
+	}
+
+	return "accepted " + strings.Join(recipients, ", "), true
 }

@@ -136,6 +136,11 @@ func (c *Config) Names() []string {
 	return slices.Sorted(maps.Keys(c.Repositories))
 }
 
+// NotifierNames keeps template and recipient checks in the same deterministic order.
+func (c *Config) NotifierNames() []string {
+	return slices.Sorted(maps.Keys(c.Notifiers))
+}
+
 // Matcher combines exclusions additively.
 func (c *Config) Matcher(name string) (*exclude.Matcher, error) {
 	matcher, err := exclude.New(slices.Concat(c.Exclude, c.Repositories[name].Exclude)...)

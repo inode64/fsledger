@@ -2,7 +2,6 @@ package notify
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -51,7 +50,7 @@ type templateSample struct {
 func CheckTemplates(cfg *config.Config) error {
 	samples := sync.OnceValue(templateSamples)
 
-	for _, name := range slices.Sorted(maps.Keys(cfg.Notifiers)) {
+	for _, name := range cfg.NotifierNames() {
 		notifier := cfg.Notifiers[name]
 		if notifier.Template == "" {
 			continue
