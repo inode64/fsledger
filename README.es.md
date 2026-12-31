@@ -711,7 +711,14 @@ Escribe los permisos en octal con un cero inicial. Por ejemplo, `fsledger check 
 muestra `0644` como `420` en decimal. Para un archivo sin permisos, usa `0000`. Si omites
 `mode` o le asignas `null`, la configuración se rechaza.
 
-Esta regla coincide con un archivo que solo contiene `placeholder` seguido de un salto de línea.
+Al menos un patrón de `paths` debe coincidir con la ruta completa del archivo. Por ejemplo,
+`/srv/www/cache/*` selecciona solo los archivos del primer nivel de la caché. Usa
+`/srv/www/cache/**` o `/srv/www/cache/` para incluir también los archivos de los
+subdirectorios con el mismo hash y los mismos permisos.
+
+Esta regla solo coincide con `/srv/www/cache/placeholder` si tiene los permisos
+indicados y contiene únicamente `placeholder` seguido de un salto de línea. Si esa
+ruta pasa a ser un directorio, los avisos de los archivos que contiene siguen activos.
 
 ```yaml
 notifications:

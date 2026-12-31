@@ -685,7 +685,13 @@ Write octal modes with a leading zero. For example, `fsledger check --effective`
 prints `0644` as decimal `420`. Use `0000` for no permissions. Omitting `mode` or
 setting it to `null` makes the configuration invalid.
 
-This rule matches a file containing just `placeholder` followed by a single newline.
+At least one pattern in `paths` must match the complete file path. For example, `/srv/www/cache/*`
+selects files directly inside the cache. Use `/srv/www/cache/**` or `/srv/www/cache/`
+to include nested files with the same hash and mode.
+
+This rule matches only `/srv/www/cache/placeholder` with the specified permissions
+and content (`placeholder` followed by a single newline). If that path becomes a
+directory, the rule leaves alerts for files inside it enabled.
 
 ```yaml
 notifications:

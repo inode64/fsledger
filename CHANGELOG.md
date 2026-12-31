@@ -8,6 +8,11 @@ All notable changes to fsledger are documented in this file. The format follows
 
 Changes in behavior:
 
+- `notifications.ignore_known_files` now requires a match on the file's own path. A match on a parent
+  directory alone used to silence alerts for nested files with the same SHA256 and mode. Use a trailing
+  slash or `/**` to select the entire directory tree.
+- A known birth time of zero now appears as the Unix epoch in alerts and counts when checking whether
+  a file's modification time predates its creation by more than one hour.
 - Routine scans that find no changes log their start and completion at debug level. The status and metrics
   still record every scan. Startup, retries, full scans, changes and unstable paths remain visible at info level.
 - `fsledger restore` refuses an empty `--destination` instead of restoring over the original path, removes its

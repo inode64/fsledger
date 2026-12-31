@@ -735,6 +735,9 @@ hexadecimal digits) and mode (permission bits, including setuid, setgid and
 sticky). Write octal modes with a leading zero. For example, check --effective
 prints 0644 as decimal 420. A mode of 0000 is valid. An omitted or null mode
 is an error. All fields must match a regular file.
+At least one pattern in paths must match the complete file path. A literal
+path selects that file alone. For example, /srv/www/cache/* selects direct
+children, while /srv/www/cache/** or /srv/www/cache/ includes nested files.
 Only creations and deletions with a known SHA256
 are suppressed; modifications, replacements, missing hashes and other hash
 algorithms still notify. A deleted file uses its last recorded hash and mode.
