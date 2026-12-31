@@ -579,7 +579,7 @@ adds email alerts and reports.
 Git and DB repositories maintain an inventory of hashes and attributes. Each observation
 is compared with the previous one: a difference in content hash, file type, symlink target,
 permissions, or ownership (`hash`, `type`, `target`, `mode`, `uid`, `gid`) is recorded as a
-change. Other attributes (size, timestamps, inode) are kept in the inventory but never
+change. Other attributes (size, `ctime`, `atime`, `btime`, inode) are kept in the inventory but never
 produce a change on their own. In web trees,
 `integrity.directories: false` leaves directory entries out of the inventory while
 the files inside are still monitored.
@@ -590,13 +590,16 @@ selects them with `integrity.xattrs: true` (this includes file capabilities set 
 not support a selected comparison, `doctor` warns about it, and the daemon logs it at
 start and keeps a warning in the repository status.
 
-A modification time moved more than one hour before the file's birth time (`btime`), as
-`touch -d` leaves it, is a change even when the content is the same. A copy that replaces
-a file and keeps its time (`tar`, `rsync -a`, `unzip`) creates a new file with a new
-`btime`, so it is only reported when something else differs. Restoring a time in place
-keeps the `btime` and is reported: `cp -p` over an existing file, and `tar` or `rsync -a`
-on directories that already exist (unless `integrity.directories` is false). Alerts and
-reports flag any change of a file whose `mtime` predates its `btime`.
+Changing only the modification time (`mtime`) of the same file triggers a `T` alert
+if the new time is **more than one hour** before its birth time (`btime`). An exact
+hour does not qualify. If the filesystem supplies no birth time, this check is skipped.
+A reported birth time of zero is the Unix epoch (1970-01-01 00:00 UTC).
+
+Restoring timestamps in place with `touch -d` or `cp -p` can trigger this rule.
+The same applies when `tar` or `rsync -a` restores times on existing directories
+unless `integrity.directories` is false. Replacing a file while preserving its timestamps
+(`tar`, `rsync -a`, `unzip`) only triggers a change if another compared field differs. Alerts
+and reports also flag the gap on other changes, including creations and deletions, when it exceeds one hour.
 
 `integrity.hash.algorithm` selects the hash, SHA256 by default. With `on_event: true`
 files are hashed as their events arrive, and `full_scan_interval` or `full_scan_schedule`

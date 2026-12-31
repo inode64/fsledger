@@ -2,8 +2,8 @@
 # Same as the built-in template. DisplayFields renders timestamps, sizes, modes,
 # UID/GID with local user/group names when available, symlink targets as text and xattrs/ACLs as
 # name="text" or name=0x<hex>. Numeric IDs always remain visible.
-# Fields without evidence for a reader are hidden; BackdatedBy flags an mtime earlier
-# than btime; ActorLines shows the actor evidence as lines; CommonDetection states the detection
+# Fields without evidence for a reader are hidden. BackdatedBy flags an mtime more than
+# one hour before a known btime. ActorLines lists actor evidence. CommonDetection states the detection
 # method once when every path shares it; DisplayReason prints Reason with control characters
 # escaped; Suspicions says why a suspicious event reports a path. Up to DetailLimit paths (Detailed)
 # every detail is listed; larger summaries group paths by actor without per-path fields. Stored

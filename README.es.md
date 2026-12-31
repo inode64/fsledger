@@ -600,7 +600,7 @@ añade avisos e informes por correo.
 Los repositorios Git y DB mantienen un inventario de hashes y atributos. Cada observación
 se compara con la anterior: una diferencia en el hash del contenido, el tipo de archivo, el
 destino de un enlace, los permisos o el propietario (`hash`, `type`, `target`, `mode`, `uid`,
-`gid`) se registra como cambio. Otros atributos (el tamaño, las marcas de tiempo, el inodo)
+`gid`) se registra como cambio. Otros atributos (el tamaño, `ctime`, `atime`, `btime`, el inodo)
 se guardan en el inventario pero nunca producen un cambio por sí solos. En árboles web,
 `integrity.directories: false` deja fuera del inventario las entradas de directorio
 y se siguen vigilando los archivos que contienen.
@@ -611,14 +611,17 @@ y las etiquetas de seguridad) e `integrity.acl: true`. Si el sistema de archivos
 fuente no admite una comparación pedida, `doctor` lo advierte, y el daemon lo registra al
 arrancar y deja un aviso en el estado del repositorio.
 
-Una fecha de modificación movida más de una hora antes del nacimiento del archivo
-(`btime`), como la deja `touch -d`, es un cambio aunque el contenido no cambie. Una copia
-que sustituye un archivo y conserva su fecha (`tar`, `rsync -a`, `unzip`) crea un archivo
-nuevo con otro `btime`, así que solo se notifica si algo más es distinto. Restaurar una
-fecha sobre el mismo archivo conserva el `btime` y sí se notifica: `cp -p` sobre un archivo
-que ya existe, y `tar` o `rsync -a` sobre directorios que ya existen (salvo con
-`integrity.directories: false`). Los avisos y los informes
-marcan cualquier cambio de un archivo cuyo `mtime` es anterior a su `btime`.
+Si solo cambia la fecha de modificación (`mtime`) del mismo archivo, se genera un aviso
+`T` cuando la nueva fecha queda **más de una hora** antes de la fecha de creación
+(`btime`). Una hora exacta no basta. Si el sistema de archivos no proporciona la fecha
+de creación, se omite esta comprobación. Si devuelve cero, corresponde al inicio de la
+época Unix (1970-01-01 00:00 UTC).
+
+Restaurar fechas sobre el mismo archivo con `touch -d` o `cp -p` puede activar esta regla.
+También se aplica si `tar` o `rsync -a` restaura las fechas de directorios existentes,
+salvo con `integrity.directories: false`. Si se sustituye el archivo conservando sus fechas
+(`tar`, `rsync -a`, `unzip`), solo se registra un cambio cuando difiere otro campo comparado.
+Los avisos e informes también señalan el desfase en otros cambios, incluidas las altas y bajas, si supera una hora.
 
 `integrity.hash.algorithm` elige el hash, SHA256 por defecto. Con `on_event: true` el
 hash de cada archivo se calcula al llegar sus eventos, y `full_scan_interval` o

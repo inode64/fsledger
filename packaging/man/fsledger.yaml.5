@@ -252,16 +252,17 @@ acl when integrity.xattrs and integrity.acl select them. A difference in any of
 them is a change; other recorded attributes (size, ctime, atime, btime, inode,
 device, nlink, and xattrs and acl unless selected) are kept in the inventory but
 never produce a change on their own. ctime is metadata change time. btime
-availability is stored explicitly.
-mtime is a change only when it moves more than one hour before the btime of
-the same file, as touch \-d or utimensat leave it; such a change is coded T.
+availability is stored explicitly. A known btime of zero is the Unix epoch.
+Without a known btime, changing mtime alone cannot trigger an alert.
+Changing only mtime on the same file produces code T when the new mtime
+precedes btime by more than one hour, as can happen with touch \-d or utimensat.
 A recreated file has a new btime, so a copy that replaces a file and keeps its
 time (tar, rsync \-a, unzip) is reported only when its content or another
 compared field differs. Restoring a time in place keeps the btime and is
 reported: cp \-p over an existing file, and tar or rsync \-a on directories
 that already exist (unless integrity.directories is false).
 Alerts and reports mark any change of a version whose mtime predates its btime
-(Detail.BackdatedBy).
+by more than one hour (Detail.BackdatedBy).
 .PP
 The first scan of an empty catalog records every entry as created.
 To build it silently, stop the daemon and set notifications.use: [],
@@ -420,7 +421,7 @@ Slack posts as needed to preserve all the evidence.
 The default and example change templates list Code and Path before detailed
 differences. Detail.Code is C (created), D (deleted), M (content/type/link
 target), P (permissions or attributes only), MP (content and permissions) or T
-(an mtime moved back before btime, with no other verified change). Permissions
+(an mtime changed to more than an hour before btime, with no other verified change). Permissions
 are mode, UID and GID, and xattrs and acl when selected. An em dash indicates
 insufficient evidence: a modification whose content could not be verified.
 Detail.VisibleFields omits inode. A modification carries only the compared
