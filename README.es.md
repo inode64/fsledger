@@ -672,7 +672,21 @@ omiten sin aviso. Las extensiones de imagen que se revisan son `.jpg`, `.jpeg`, 
 
 `notifications.ignore_known_files` permite silenciar altas y bajas de archivos regulares
 con SHA256 y permisos conocidos. Cada regla requiere `paths`, `sha256` (64 dígitos
-hexadecimales en minúsculas) y `mode` (por ejemplo, `0644`); deben coincidir los tres.
+hexadecimales en minúsculas) y `mode`. Deben coincidir los tres.
+Escribe los permisos en octal con un cero inicial. Por ejemplo, `fsledger check --effective`
+muestra `0644` como `420` en decimal. Para un archivo sin permisos, usa `0000`. Si omites
+`mode` o le asignas `null`, la configuración se rechaza.
+
+Esta regla coincide con un archivo que solo contiene `placeholder` seguido de un salto de línea.
+
+```yaml
+notifications:
+  ignore_known_files:
+    - paths: [/srv/www/cache/placeholder]
+      sha256: 2f73349cfc4630255319c6c8dfc1b46a8996ace9d14d8e07563b165915918ec2
+      mode: 0644
+```
+
 Las modificaciones de contenido, permisos y sustituciones de archivos existentes siguen
 avisando, incluso al restaurar el contenido conocido. Los hashes desconocidos y otros
 algoritmos no coinciden. El inventario y los informes conservan las observaciones.

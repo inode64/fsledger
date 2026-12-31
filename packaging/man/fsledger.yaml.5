@@ -705,8 +705,11 @@ notifications.ignore suppresses only change notifications. Inventory, errors
 and recovery are unaffected.
 .PP
 notifications.ignore_known_files lists rules with paths, sha256 (64 lowercase
-hexadecimal digits) and mode (permission bits, for example 0644). All fields
-must match a regular file. Only creations and deletions with a known SHA256
+hexadecimal digits) and mode (permission bits, including setuid, setgid and
+sticky). Write octal modes with a leading zero. For example, check --effective
+prints 0644 as decimal 420. A mode of 0000 is valid. An omitted or null mode
+is an error. All fields must match a regular file.
+Only creations and deletions with a known SHA256
 are suppressed; modifications, replacements, missing hashes and other hash
 algorithms still notify. A deleted file uses its last recorded hash and mode.
 Inventory and scheduled reports retain the observations. Use narrow paths and

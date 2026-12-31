@@ -648,6 +648,20 @@ The image extensions checked are `.jpg`, `.jpeg`, `.png`, `.gif`, `.ico`, `.bmp`
 `notifications.ignore_known_files` can suppress creations and deletions of regular files
 with an exact known SHA256 and permission mode. Each rule requires `paths`, `sha256`
 (64 lowercase hexadecimal digits) and `mode` (for example `0644`). All three must match.
+Write octal modes with a leading zero. For example, `fsledger check --effective`
+prints `0644` as decimal `420`. Use `0000` for no permissions. Omitting `mode` or
+setting it to `null` makes the configuration invalid.
+
+This rule matches a file containing just `placeholder` followed by a single newline.
+
+```yaml
+notifications:
+  ignore_known_files:
+    - paths: [/srv/www/cache/placeholder]
+      sha256: 2f73349cfc4630255319c6c8dfc1b46a8996ace9d14d8e07563b165915918ec2
+      mode: 0644
+```
+
 Content changes, permission changes and replacements of existing files still alert,
 including a replacement with the known content. Missing hashes and other hash algorithms
 do not match. Inventory and scheduled reports retain these observations. Use narrow paths
