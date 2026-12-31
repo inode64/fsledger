@@ -669,11 +669,16 @@ Los avisos de cambios de un repositorio y destino comparten una ventana de entre
 `notifications.debounce: 5m` un aviso espera además a que pasen cinco minutos sin otro
 cambio, pero nunca más de `max_batch_window` desde el primero. Un perfil de repositorio
 puede fijar su propio `notifications.debounce`, o `0s` para desactivar el heredado.
-`commit.debounce` y `commit.max_delay`, que un perfil también puede redefinir, hacen lo mismo
-con los commits: los cambios de cada actor se confirman cuando pasan `debounce` sin otro, como
-mucho `max_delay` después del primero. En la última décima parte de `max_delay` bastan dos
-segundos sin cambios, para no confirmar a medias un fichero que se reescribe cada minuto.
-Una reconciliación programada los espera.
+
+El perfil también puede fijar cuánto tiempo agrupa fsledger los cambios de cada actor
+antes de un commit. `commit.debounce` mide el tiempo sin cambios desde el evento más
+reciente del grupo. La espera máxima, `commit.max_delay`, se cuenta desde el más antiguo.
+Ambos plazos usan la hora de los eventos aunque los detectores los entreguen desordenados.
+Por ejemplo, con `commit.debounce: 1s` y `commit.max_delay: 10s`, dos eventos separados
+por 200 ms pueden confirmarse a los 1,2 segundos del primero. En la última décima parte
+de `max_delay` bastan dos segundos sin cambios para evitar confirmar a medias un fichero
+que se reescribe periódicamente. Una reconciliación programada espera a que se cierren
+los grupos pendientes.
 
 Los avisos e informes por correo llevan una firma con la versión de fsledger y la URL
 del proyecto. Una sola línea en blanco separa el cuerpo de la firma aunque la plantilla

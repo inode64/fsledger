@@ -642,11 +642,15 @@ Change alerts of one repository and destination share a delivery window
 `notifications.debounce: 5m` an alert also waits until five minutes pass without another
 change, but never longer than `max_batch_window` after the first one. A repository profile
 may set its own `notifications.debounce`, or `0s` to disable the inherited one.
-`commit.debounce` and `commit.max_delay`, which a profile may override too, do the same for
-commits: each actor's changes are committed once they stay quiet for `debounce`, at most
-`max_delay` after the first one. In the last tenth of `max_delay`, two seconds without
-changes are enough, so that a file rewritten every minute is not committed halfway through.
-A scheduled reconciliation waits for them.
+
+A profile can also set how long fsledger groups each actor's changes before a commit.
+`commit.debounce` measures quiet time from the latest event in the group. The maximum
+wait, `commit.max_delay`, runs from the earliest event. Both use event timestamps even
+when the detectors deliver events out of order. For example, with `commit.debounce: 1s`
+and `commit.max_delay: 10s`, two events 200 ms apart become eligible for commit 1.2 seconds
+after the first. In the last tenth of `max_delay`, two seconds without changes are enough
+to avoid committing a file halfway through a periodic rewrite. A scheduled reconciliation
+waits for pending groups to close.
 
 Every email alert and report ends with a signature that includes the fsledger version
 and project URL. One blank line separates the body from the signature even if the

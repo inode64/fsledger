@@ -47,6 +47,10 @@ Changes in behavior:
 
 Fixes:
 
+- Events delivered out of order no longer shorten the quiet interval before a commit or delay the start of
+  the `commit.max_delay` timer.
+- `fsledger status` no longer marks the count of missed scans as approximate when the daemon reached its
+  counting limit and had counted every missed scan.
 - Suspicious file alerts now recognize tabs in Apache directives and line breaks in nested PHP calls.
   An empty PHP setting followed by a comment or a different setting with a similar name no longer triggers an alert.
 - A file that a program rewrites in several steps every minute is no longer committed halfway through whenever
