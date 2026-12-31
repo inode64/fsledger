@@ -158,7 +158,7 @@ var (
 	phpNoEffect  = regexp.MustCompile(`(?i)<\?php|\?>|header\s*\([^;]*\)\s*;|\b(?:exit|die)\s*(?:\(\s*\))?\s*;`)
 	prependedPHP = regexp.MustCompile(
 		`(?im)^[ \t]*(?:php_value[ \t]+)?auto_(?:prepend|append)_file(?:[ \t]*=[ \t]*|[ \t]+)` +
-			`("[^"\r\n]*"?|'[^'\r\n]*'?|[^\s'"=]+)`,
+			`([^\s=][^\r\n]*)`,
 	)
 
 	uploadDirectory = regexp.MustCompile(
@@ -345,13 +345,11 @@ func inspectDirectives(name string, content []byte) []Finding {
 	}
 
 	for _, match := range prependedPHP.FindAllSubmatchIndex(content, -1) {
-		value := strings.ToLower(string(content[match[2]:match[3]]))
-		// A semicolon starts an INI comment only outside quotes. Apache accepts a value without its closing
-		// quote, and PHP lets one close on a later line.
-		if value[0] == '"' || value[0] == '\'' {
-			value = strings.Trim(value, value[:1])
-		} else if !apache {
-			value, _, _ = strings.Cut(value, ";")
+		text := strings.ToLower(string(content[match[2]:match[3]]))
+
+		value := iniValue(text)
+		if apache {
+			value = apacheWord(text)
 		}
 
 		// Wordfence installs its firewall this way; the file itself is inspected like any other.
@@ -367,6 +365,40 @@ func inspectDirectives(name string, content []byte) []Finding {
 	}
 
 	return findings
+}
+
+// apacheWord reads the first argument. Only a leading quote delimits it, and Apache accepts one left open.
+func apacheWord(text string) string {
+	if text[0] == '"' || text[0] == '\'' {
+		word, _, _ := strings.Cut(text[1:], text[:1])
+
+		return word
+	}
+
+	return text[:strings.IndexAny(text+" ", " \t")]
+}
+
+// iniValue joins quoted and plain segments as PHP does, up to a semicolon outside quotes. A quote left open
+// may close on a later line.
+func iniValue(text string) string {
+	value, quote := make([]byte, 0, len(text)), byte(0)
+
+	for index := range len(text) {
+		char := text[index]
+
+		switch {
+		case quote == 0 && char == ';':
+			return strings.Trim(string(value), " \t")
+		case quote == 0 && (char == '"' || char == '\''):
+			quote = char
+		case quote != 0 && char == quote:
+			quote = 0
+		default:
+			value = append(value, char)
+		}
+	}
+
+	return strings.Trim(string(value), " \t")
 }
 
 // foreignHandler returns the first line that hands PHP a file without a PHP extension, or 0. In a directory
