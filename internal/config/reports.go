@@ -56,8 +56,13 @@ func (settings Reports) validate() error {
 }
 
 func (c *Config) validateReports() error {
+	err := c.validateReportSelection(c.Reports)
+	if err != nil {
+		return fault.Wrap("global reports", err)
+	}
+
 	for _, name := range c.Names() {
-		err := c.validateReportSelection(c.Repositories[name].Reports)
+		err = c.validateReportSelection(c.Repositories[name].Reports)
 		if err != nil {
 			return fault.Wrap("repository "+name, err)
 		}
@@ -67,14 +72,28 @@ func (c *Config) validateReports() error {
 }
 
 func (c *Config) validateReportSelection(settings Reports) error {
+	seen := make(map[string]bool)
 	for _, name := range settings.Use {
+		if seen[name] {
+			return fault.New("duplicate report notifier: " + name)
+		}
+
+		seen[name] = true
+
 		notifier, exists := c.Notifiers[name]
 		if !exists || notifier.Type != NotifierEmail {
 			return fault.New("reports require an existing email notifier: " + name)
 		}
 	}
 
+	clear(seen)
+
 	for _, name := range settings.AI.Profiles {
+		if seen[name] {
+			return fault.New("duplicate report AI profile: " + name)
+		}
+
+		seen[name] = true
 		if _, exists := c.AI[name]; !exists {
 			return fault.New("unknown report AI profile: " + name)
 		}

@@ -71,3 +71,39 @@ reports: {enabled: false, use: [], ai: {enabled: false, include: []}}
 		t.Fatal("non-email report destination accepted")
 	}
 }
+
+func TestReportSelectionsValidateGlobalAndRepositoryReferences(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeConfiguration(t, root, "notifiers/digest.yaml", `type: email
+dsn: smtps://mail.example.org
+from: sender@example.org
+to: [receiver@example.org]
+`)
+	writeConfiguration(t, root, "ai/summary.yaml", `provider: openai-compatible
+endpoint: https://ai.example/v1
+model: selected-model
+`)
+
+	for _, test := range []struct{ global, local, want string }{
+		{"use: [absent]", "use: []", "absent"},
+		{"ai: {profiles: [absent]}", "ai: {profiles: []}", "absent"},
+		{"use: [digest,digest]", "use: []", "duplicate report notifier"},
+		{"ai: {profiles: [summary,summary]}", "ai: {profiles: []}", "duplicate report AI profile"},
+		{"", "use: [digest,digest]", "duplicate report notifier"},
+		{"", "ai: {profiles: [summary,summary]}", "duplicate report AI profile"},
+	} {
+		main := writeConfiguration(
+			t,
+			root,
+			mainFile,
+			"paths: {repositories: [repo.yaml], notifiers: [notifiers]}\nreports: {"+test.global+"}",
+		)
+		writeConfiguration(t, root, "repo.yaml", "paths: [/etc]\nreports: {"+test.local+"}")
+
+		_, err := config.Load(main)
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%v: %v", test, err)
+		}
+	}
+}
