@@ -53,7 +53,10 @@ func TestModeOnlyChangeIsNotOmitted(t *testing.T) {
 		t.Fatal("mode-only change reported as omitted", text, status)
 	}
 
-	session.include = []string{"/config", "/other"}
+	session, err := manager.compileSession(session.names, []string{"/config", "/other"})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	patches, err := session.prepare(t.Context(), repo, versions)
 	if err != nil {

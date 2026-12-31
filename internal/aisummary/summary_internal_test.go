@@ -349,10 +349,14 @@ func TestConcurrentBudgetSkipsWithoutBlockingCommit(t *testing.T) {
 func TestIncludesHaveNoImplicitSelections(t *testing.T) {
 	t.Parallel()
 
-	var session Session
+	session, err := includeSession("/etc/*.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	session.include = []string{"/etc/*.conf"}
-	for _, path := range []string{"/etc/file.conf/secret", "/private/.git/config", "/etc/secret.key"} {
+	for _, path := range []string{
+		"/etc/file.conf/secret", "/private/.git/config", "/etc/secret.key", "/other/../etc/file.conf",
+	} {
 		if session.selected(path) {
 			t.Fatal("unselected path permitted", path)
 		}
@@ -379,6 +383,7 @@ func TestIncludesNormalizeAsExclusions(t *testing.T) {
 	for pattern, paths := range map[string]map[string]bool{
 		// A trailing slash names a directory: what it holds is selected, as with "/**".
 		"/etc/":        {"/etc/hosts": true, "/etc/ssh/sshd_config": true, "/etcetera/hosts": false},
+		"/etc/nginx*/": {"/etc/nginx": true, "/etc/nginx-main/config": true, "/etc/other": false},
 		"//etc//app/":  {"/etc/app/app.conf": true, "/etc/app/conf.d/a.conf": true, "/etc/application/a": false},
 		"/**/conf.d/":  {"/etc/conf.d/net": true, "/etc/nginx/conf.d/x.conf": true, "/etc/conf.d.bak/net": false},
 		"/srv//a.conf": {"/srv/a.conf": true, "/srv/a.conf/b": false},

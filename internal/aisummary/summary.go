@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/aymanbagabas/go-udiff"
-	"github.com/bmatcuk/doublestar/v4"
+
+	"github.com/inode64/fsledger/internal/exclude"
+	"github.com/inode64/fsledger/internal/pathutil"
 
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
@@ -39,7 +41,7 @@ type Manager struct {
 type Session struct {
 	masker    *redact.Masker
 	manager   *Manager
-	include   []string
+	include   *exclude.Selector
 	cooldowns map[string]time.Time
 	names     []string
 }
@@ -59,7 +61,7 @@ func (manager *Manager) Session(repo *config.Repository) (*Session, error) {
 }
 
 func (manager *Manager) compileSession(names, patterns []string) (*Session, error) {
-	include, err := config.AIIncludePatterns(patterns)
+	include, err := config.AISelector(patterns)
 	if err != nil {
 		return nil, err
 	}
@@ -321,9 +323,5 @@ func (session *Session) selected(path string) bool {
 		return false
 	}
 
-	return slices.ContainsFunc(session.include, func(pattern string) bool {
-		matched, err := doublestar.Match(pattern, path)
-
-		return err == nil && matched
-	})
+	return pathutil.ValidAbsolute(path) && session.include.Match(path)
 }
