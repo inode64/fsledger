@@ -410,3 +410,54 @@ func TestSourceRootLostDuringCopyPreservesMirror(t *testing.T) {
 
 	checkMirrorContent(t, syncer, previous, "previous")
 }
+
+// Two binds of the same directory give the same mount point a new mount ID without reusing the old ID.
+func TestKernelMirrorRejectsRemountInsideOperation(t *testing.T) {
+	t.Parallel()
+
+	if os.Getenv("FSLEDGER_KERNEL_MOUNT") != "1" {
+		t.Skip("opt in with FSLEDGER_KERNEL_MOUNT=1 under unshare -rm")
+	}
+
+	syncer, hot, _ := unstableMirror(t, false)
+	data, root := filepath.Dir(hot), t.TempDir()
+	bind := func() {
+		t.Helper()
+
+		err := unix.Mount(data, root, "", unix.MS_BIND, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() {
+			unmountErr := unix.Unmount(root, 0)
+			if unmountErr != nil {
+				t.Error(unmountErr)
+			}
+		})
+	}
+	bind()
+	syncer.SetSources([]string{root})
+
+	err := syncer.ReconcileContext(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bind()
+
+	err = syncer.remove(filepath.Join(root, "hot"))
+	if !errors.Is(err, integrity.ErrUnavailable) {
+		t.Fatal("removal accepted a new mount", err)
+	}
+
+	err = syncer.reconcile(t.Context(), syncer.sources, copyEvent)
+	if !errors.Is(err, integrity.ErrUnavailable) {
+		t.Fatal("subtree walk accepted a new mount", err)
+	}
+
+	err = syncer.ReconcileContext(t.Context())
+	if err != nil {
+		t.Fatal("next operation refused remount", err)
+	}
+}

@@ -294,7 +294,7 @@ func (s *Sync) parents(path string) error {
 
 func (s *Sync) remove(path string) error {
 	// A disappearance during copying must not prune a source lost with its filesystem.
-	err := s.roots.Check(s.sources)
+	err := s.roots.Confirm(s.sources)
 	if err != nil {
 		return err
 	}
@@ -598,7 +598,13 @@ func (s *Sync) reconcile(ctx context.Context, roots []string, mode copyMode) err
 		return fault.Wrap("mirror cancelled", err)
 	}
 
-	err = s.roots.Check(s.sources)
+	// Only the top-level walk can accept a remount. Event and forced copies already pinned the roots.
+	if mode == copyCached {
+		err = s.roots.Check(s.sources)
+	} else {
+		err = s.roots.Confirm(s.sources)
+	}
+
 	if err != nil {
 		return err
 	}
