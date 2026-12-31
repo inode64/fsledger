@@ -87,7 +87,7 @@ func TestKnownFilesRequireRegularHashedContentAndMatchingMode(t *testing.T) {
 
 	original := workloadRecord(0)
 
-	for _, variant := range []string{"unknown-hash", "other-algorithm", "symlink", "other-path", "other-mode"} {
+	for _, variant := range []string{"unknown-hash", "other-algorithm", "symlink", "other-path", "child", "other-mode"} {
 		t.Run(variant, func(t *testing.T) {
 			t.Parallel()
 			cfg := testStoreConfig(t)
@@ -106,6 +106,8 @@ func TestKnownFilesRequireRegularHashedContentAndMatchingMode(t *testing.T) {
 				record.Type = integrity.TypeSymlink
 			case "other-path":
 				record.Path = []byte("/other")
+			case "child":
+				record.Path = []byte(filepath.Join(string(original.Path), "child"))
 			case "other-mode":
 				record.Mode = 0o644
 			}

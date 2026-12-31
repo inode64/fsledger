@@ -11,9 +11,7 @@ import (
 // metacharacters are the doublestar syntax; patterns without them are literal.
 const metacharacters = `*?[]{}\`
 
-// rules evaluates every pattern against one candidate. Match visits each ancestor,
-// so a simple "P/**" contributes only its directory form P: whatever "P/**"
-// matches has an ancestor or itself matched by P. Simple shapes are decided with
+// rules evaluates every pattern against one candidate. Simple shapes are decided with
 // string operations; doublestar remains the reference for every other pattern.
 type rules struct {
 	// names holds "**/name": the last component.
@@ -34,7 +32,7 @@ type fallback struct {
 	trailing, absolute         bool
 }
 
-func compile(patterns []string) *rules {
+func compile(patterns []string, checksAncestors bool) *rules {
 	result := &rules{
 		names: make(map[string]struct{}), suffixes: nil, globs: nil,
 		absolute: make(map[string]struct{}), children: make(map[string][][]string), fallback: nil,
@@ -42,7 +40,8 @@ func compile(patterns []string) *rules {
 
 	for _, pattern := range slices.Concat(patterns, absoluteForms(patterns)) {
 		directory, trailing := strings.CutSuffix(pattern, "/**")
-		if !result.add(directory) {
+		// Reducing P/** to P is valid only when the caller also visits ancestors.
+		if (trailing && !checksAncestors) || !result.add(directory) {
 			result.fallback = append(result.fallback, fallback{
 				pattern: pattern, directory: directory, trailing: trailing,
 				absolute: strings.HasPrefix(pattern, "/"),

@@ -32,7 +32,7 @@ func New(patterns ...string) (*Matcher, error) {
 		normalized = append(normalized, clean)
 	}
 
-	return &Matcher{rules: compile(normalized), protected: nil}, nil
+	return &Matcher{rules: compile(normalized, true), protected: nil}, nil
 }
 
 // normalize collapses empty components and reports an unescaped trailing slash.
@@ -80,6 +80,31 @@ func Selection(pattern string) (string, error) {
 	}
 
 	return clean, nil
+}
+
+// Selector matches complete paths without inheriting exclusions from ancestors.
+type Selector struct{ rules *rules }
+
+// NewSelector validates and compiles patterns using Selection's directory semantics.
+func NewSelector(patterns ...string) (*Selector, error) {
+	normalized := make([]string, len(patterns))
+	for index, pattern := range patterns {
+		clean, err := Selection(pattern)
+		if err != nil {
+			return nil, err
+		}
+
+		normalized[index] = clean
+	}
+
+	return &Selector{rules: compile(normalized, false)}, nil
+}
+
+// Match reports whether a pattern selects the path itself.
+func (s *Selector) Match(path string) bool {
+	matched, _ := s.rules.matchAndParent(filepath.Clean(path))
+
+	return matched
 }
 
 // components splits at separators. A backslash escapes the next byte, so an

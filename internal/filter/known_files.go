@@ -32,7 +32,7 @@ func (rule *KnownFile) UnmarshalYAML(node *yaml.Node) error {
 }
 
 type knownFile struct {
-	paths *exclude.Matcher
+	paths *exclude.Selector
 	hash  string
 	mode  uint32
 }
@@ -55,7 +55,7 @@ func CompileKnownFiles(rules []KnownFile) (*KnownFiles, error) {
 			return nil, fault.New("known file requires paths and a lowercase SHA256 digest")
 		}
 
-		paths, err := exclude.New(rule.Paths...)
+		paths, err := exclude.NewSelector(rule.Paths...)
 		if err != nil {
 			return nil, err
 		}
