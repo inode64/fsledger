@@ -264,7 +264,7 @@ func (w *worker) settlePartialFullScan() {
 // Cron polling retries at a configured slot rather than repeatedly walking a
 // large tree outside its window. Explicit administrative work remains explicit.
 func (w *worker) deferScheduledFailure() {
-	if w.scheduledPolling() && !w.forceCommit {
+	if w.scheduledPolling() && !w.forceCommit && !w.incomingActive() {
 		w.dirty, w.fullScanRequested = false, false
 		w.retryAt = time.Time{}
 	}

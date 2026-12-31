@@ -11,6 +11,7 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/event"
 	"github.com/inode64/fsledger/internal/grouping"
+	"github.com/inode64/fsledger/internal/inbound"
 )
 
 func TestScanClockSkipsMissedSlotsAndLeavesIntervalAfterCompletion(t *testing.T) {
@@ -375,5 +376,18 @@ func TestReconciliationReasonTellsRoutineScansFromLosses(t *testing.T) {
 		if got := gitOutput(t, runner, "log", "-1", "--format=%B"); !strings.Contains(got, "Reason: "+test.reason) {
 			t.Errorf("commit without the reason %q:\n%s", test.reason, got)
 		}
+	}
+}
+
+func TestCronPollingRetriesActiveIncomingPlan(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+	runner.cfg.Watch.Backend = event.Polling
+	runner.cfg.Watch.Reconcile.Schedule = "0 3 * * *"
+	runner.incoming = new(inbound.Plan)
+	runner.failedReconciliation(os.ErrPermission)
+
+	if !runner.dirty || runner.retryAt.IsZero() {
+		t.Fatal("scheduled scan deferred recovery of the incoming plan")
 	}
 }
