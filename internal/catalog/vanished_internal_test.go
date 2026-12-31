@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -64,5 +65,54 @@ func TestObserveNewFileVanishedBeforeHash(t *testing.T) {
 		if currentErr != nil || exists != want {
 			t.Fatal("unexpected inventory after vanished new file", path, exists, currentErr)
 		}
+	}
+}
+
+func TestObserveNewFileBecameDirectoryBeforeHash(t *testing.T) {
+	t.Parallel()
+	cfg := testStoreConfig(t)
+	cfg.Integrity.Hash.OnEvent = false
+	store := openTestStore(t, t.TempDir(), cfg.Integrity, cfg.Notifications)
+	root := t.TempDir()
+	path := filepath.Join(root, "new")
+	child := filepath.Join(path, "child")
+
+	err := os.WriteFile(path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store.BindCopiedHashes(func(record integrity.Record, _ string) (string, int64, bool) {
+		if string(record.Path) == path {
+			replaceErr := errors.Join(os.Remove(path), os.Mkdir(path, 0o700), os.WriteFile(child, nil, 0o600))
+			if replaceErr != nil {
+				t.Fatal(replaceErr)
+			}
+		}
+
+		return "", 0, false
+	})
+
+	matcher, err := exclude.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = store.Observe(
+		t.Context(),
+		integrity.NewScanner(1, 1),
+		[]string{path},
+		[]string{root},
+		matcher,
+		"actor",
+		"replacement",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, exists, err := store.Current(t.Context(), []byte(child))
+	if err != nil || !exists {
+		t.Fatal("replacement directory was not scanned", err)
 	}
 }

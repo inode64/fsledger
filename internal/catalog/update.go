@@ -492,10 +492,6 @@ func (store *Store) readAffected(
 		return mutation{}, false, err
 	}
 
-	if record.Type == integrity.TypeDirectory {
-		return mutation{}, true, nil
-	}
-
 	update := mutation{
 		record:      record,
 		deleted:     false,
@@ -505,13 +501,13 @@ func (store *Store) readAffected(
 	}
 	if !store.policy.Hash.OnEvent {
 		update.record, update.previous, err = store.prepare(ctx, scanner, record, false)
-		// prepare observes a new file again to hash it; it may have vanished meanwhile.
+		// A new file may vanish or become a directory before the hashing observation.
 		if integrity.Missing(err) {
 			return deletion([]byte(path), false), false, nil
 		}
 	}
 
-	return update, false, err
+	return update, update.record.Type == integrity.TypeDirectory, err
 }
 
 // deletion records that path no longer exists; an excluded one is retired without an announcement.
