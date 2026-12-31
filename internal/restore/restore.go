@@ -303,10 +303,6 @@ func (s *run) entry(reader io.Reader, header *tar.Header, relative string) (acti
 		return outcome, reason
 	}
 
-	if kind == fs.ModeDir && existing != nil {
-		return actionNone, "" // Existing directories are reused silently.
-	}
-
 	if s.options.DryRun {
 		return actionRestore, ""
 	}
@@ -347,23 +343,19 @@ func (s *run) decide(parent int, name string, kind fs.FileMode) (fs.FileInfo, ac
 		return nil, actionFail, err.Error()
 	}
 
-	if existing.Mode().Type() != kind {
+	switch {
+	case existing.Mode().Type() != kind:
 		return nil, actionFail, "type conflict"
-	}
-
-	if kind == fs.ModeDir || s.options.Policy == Always {
+	case kind == fs.ModeDir:
+		// An existing directory is reused without counting it as restored or skipped.
+		return nil, actionNone, ""
+	case s.options.Policy == Always, s.options.Policy == Newer && s.options.Committed.After(existing.ModTime()):
 		return existing, actionRestore, ""
-	}
-
-	if s.options.Policy == Newer {
-		if s.options.Committed.After(existing.ModTime()) {
-			return existing, actionRestore, ""
-		}
-
+	case s.options.Policy == Newer:
 		return nil, actionSkip, "destination is newer"
+	default:
+		return nil, actionSkip, "exists"
 	}
-
-	return nil, actionSkip, "exists"
 }
 
 // lstat describes name without following it. The O_PATH descriptor opens nothing, not even a
