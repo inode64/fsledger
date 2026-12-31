@@ -74,3 +74,19 @@ func TestBoundariesOfARootInNoMountTable(t *testing.T) {
 		t.Fatalf("boundaries %+v", boundaries)
 	}
 }
+
+func TestResolveUsesVisibleBaseRegardlessOfMountOrder(t *testing.T) {
+	t.Parallel()
+
+	mounts := []mountinfo.Mount{
+		{ID: 3, Parent: 2, Point: boundaryRoot, Type: "nfs"},
+		{ID: 1, Point: "/", Type: "ext4"},
+		{ID: 2, Parent: 1, Point: boundaryRoot, Type: "autofs"},
+	}
+	for _, root := range []string{boundaryRoot, boundaryRoot + "/child"} {
+		boundaries := mountinfo.Boundaries(root, mounts, func(string) bool { return false })
+		if len(boundaries) != 1 || boundaries[0].Mount != mounts[0] || !mountinfo.OnRemote(root, mounts) {
+			t.Fatal("covered base selected", boundaries)
+		}
+	}
+}

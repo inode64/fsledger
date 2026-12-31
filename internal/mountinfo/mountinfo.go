@@ -134,7 +134,9 @@ func Resolve(path string, mounts []Mount) []Mount {
 	)
 
 	for _, mount := range mounts {
-		if pathutil.Contains(mount.Point, path) && len(mount.Point) >= len(base.Point) {
+		// The kernel can list the upper mount first after a move. Only ties need a stack lookup.
+		if pathutil.Contains(mount.Point, path) && (len(mount.Point) > len(base.Point) ||
+			mount.Point == base.Point && !covered(mount, mounts)) {
 			base = mount
 		}
 
