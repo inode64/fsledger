@@ -761,7 +761,8 @@ func (s *Sync) prune(ctx context.Context, roots []string, seen map[string]bool, 
 			return skipDirectory(entry)
 		}
 
-		if protected || !staleEntry(path, roots, seen, full) {
+		// An unseen directory may still hold an unstable copy if it vanished after listing.
+		if !staleEntry(path, roots, seen, full) || overlapsRoots("/"+path, unstable) {
 			return nil
 		}
 

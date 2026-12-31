@@ -98,3 +98,16 @@ func TestGitMetadataFileDoesNotSkipPruningSiblings(t *testing.T) {
 		t.Fatal("metadata file was removed", err)
 	}
 }
+
+func TestPruneKeepsUnseenAncestorsOfUnstableCopies(t *testing.T) {
+	t.Parallel()
+	syncer, directory, child := unstableMirror(t, true)
+	seen := map[string]bool{strings.TrimPrefix(filepath.Dir(directory), "/"): true}
+
+	err := syncer.prune(t.Context(), syncer.sources, seen, []string{child})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkMirrorContent(t, syncer, child, "previous")
+}
