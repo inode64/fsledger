@@ -105,18 +105,18 @@ func (clock *scanClock) advance(now time.Time, consumed bool) {
 }
 
 func (clock *scanClock) countSkipped(now time.Time, consumed bool) {
-	// A suspended machine must not spend unbounded time enumerating missed minutes.
-	const countLimit = 1024
+	// Bound work after a long suspension. The first deadline is already known.
+	const maxAdditionalSlots = 1024
 
-	for count := 0; clock.reached(now); count++ {
-		if !consumed || count != 0 {
-			clock.skipped++
-		}
-
-		if count == countLimit {
+	for slot := 0; clock.reached(now); slot++ {
+		if slot > maxAdditionalSlots {
 			clock.approximate = true
 
 			return
+		}
+
+		if !consumed || slot != 0 {
+			clock.skipped++
 		}
 
 		clock.next = clock.calendar.Next(clock.next)

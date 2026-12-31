@@ -45,6 +45,36 @@ func TestScanClockSkipsMissedSlotsAndLeavesIntervalAfterCompletion(t *testing.T)
 	}
 }
 
+func TestScanClockOnlyMarksTruncatedCountsApproximate(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, time.September, 21, 0, 0, 0, 0, time.UTC)
+
+	for _, test := range []struct {
+		elapsed     time.Duration
+		counted     uint64
+		approximate bool
+	}{
+		{1024 * time.Minute, 1024, false},
+		{1025 * time.Minute, 1025, false},
+		{1026 * time.Minute, 1025, true},
+	} {
+		clock, err := newScanClock(start, 0, "* * * * *", "UTC")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		finished := start.Add(test.elapsed)
+		clock.advance(finished, false)
+
+		if clock.skipped != test.counted || clock.approximate != test.approximate ||
+			!clock.next.Equal(finished.Add(time.Minute)) {
+			t.Errorf("after %s: skipped %d, approximate %t, next %s",
+				test.elapsed, clock.skipped, clock.approximate, clock.next)
+		}
+	}
+}
+
 // A slot computed while the clock was ahead must not hold back the schedule until that date.
 func TestScanClockResumesAfterTheClockIsSetBack(t *testing.T) {
 	t.Parallel()
