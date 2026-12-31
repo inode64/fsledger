@@ -37,7 +37,7 @@ type Change struct {
 // History returns the commits of HEAD that a query selects.
 func (r *Repository) History(ctx context.Context, query HistoryQuery) ([]Revision, error) {
 	args := []string{
-		"log", "-z", "--no-renames", "--name-status", "--format=" + revisionMark + "%H %ct %s",
+		"log", "-z", "--no-renames", "--name-status", "--format=" + revisionMark + commitFormat + " %s",
 		"--max-count=" + strconv.Itoa(query.Commits),
 	}
 
@@ -63,10 +63,21 @@ func (r *Repository) History(ctx context.Context, query HistoryQuery) ([]Revisio
 }
 
 const (
+	// Restore and history both select by committer time, which can differ from author time.
+	commitFormat = "%H %ct"
 	// revisionMark tells the line of a commit from the one-letter status that precedes each path.
 	revisionMark   = "commit "
 	revisionFields = 3
 )
+
+func parseCommitTime(stamp string) (time.Time, error) {
+	seconds, err := strconv.ParseInt(stamp, 10, 64)
+	if err != nil {
+		return time.Time{}, fault.Wrap("parse commit date", err)
+	}
+
+	return time.Unix(seconds, 0), nil
+}
 
 // revisionWriter parses the log while Git writes it: an initial commit can name every file of a tree.
 type revisionWriter struct {
@@ -134,13 +145,13 @@ func (w *revisionWriter) accept(token []byte) error {
 		return fault.New("unexpected Git log output")
 	}
 
-	seconds, err := strconv.ParseInt(fields[1], 10, 64)
+	committed, err := parseCommitTime(fields[1])
 	if err != nil {
-		return fault.Wrap("parse commit date", err)
+		return err
 	}
 
 	w.revisions = append(w.revisions, Revision{
-		Time: time.Unix(seconds, 0).UTC(), Commit: fields[0], Summary: fields[2], Changes: []Change{}, Changed: 0,
+		Time: committed.UTC(), Commit: fields[0], Summary: fields[2], Changes: []Change{}, Changed: 0,
 	})
 
 	return nil

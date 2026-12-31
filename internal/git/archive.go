@@ -18,7 +18,7 @@ func (r *Repository) CommitBefore(ctx context.Context, when time.Time) (string, 
 		return "", time.Time{}, err
 	}
 
-	out, err := r.run(ctx, "log", "-1", "--format=%H %ct", before, "HEAD", "--")
+	out, err := r.run(ctx, "log", "-1", "--format="+commitFormat, before, "HEAD", "--")
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -33,12 +33,12 @@ func (r *Repository) CommitBefore(ctx context.Context, when time.Time) (string, 
 		return "", time.Time{}, fault.New("unexpected Git log output")
 	}
 
-	seconds, err := strconv.ParseInt(stamp, 10, 64)
+	committed, err := parseCommitTime(stamp)
 	if err != nil {
-		return "", time.Time{}, fault.Wrap("parse commit date", err)
+		return "", time.Time{}, err
 	}
 
-	return commit, time.Unix(seconds, 0), nil
+	return commit, committed, nil
 }
 
 // beforeOption limits git log to the commits whose committer date is at or before when.
