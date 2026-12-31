@@ -78,13 +78,9 @@ func MailURL(dsn string) (*url.URL, error) {
 		return nil, fault.New("email DSN requires smtp or smtps")
 	}
 
-	if endpoint.Port() != "" {
-		const maximumPort = 65535
-
-		port, portErr := strconv.Atoi(endpoint.Port())
-		if portErr != nil || port < 1 || port > maximumPort {
-			return nil, fault.New("email port must be between 1 and 65535")
-		}
+	err = validateEndpointPort(endpoint, "email")
+	if err != nil {
+		return nil, err
 	}
 
 	query, err := url.ParseQuery(endpoint.RawQuery)
@@ -98,6 +94,22 @@ func MailURL(dsn string) (*url.URL, error) {
 	}
 
 	return endpoint, nil
+}
+
+// url.Parse checks the digits of a port but accepts values outside the TCP range.
+func validateEndpointPort(endpoint *url.URL, service string) error {
+	const maximumPort = 65535
+
+	if endpoint.Port() == "" {
+		return nil
+	}
+
+	port, err := strconv.Atoi(endpoint.Port())
+	if err != nil || port < 1 || port > maximumPort {
+		return fault.New(service + " port must be between 1 and 65535")
+	}
+
+	return nil
 }
 
 func validateMailQuery(query url.Values, scheme string) error {
@@ -185,7 +197,7 @@ func validateSlack(notifier Notifier) error {
 		return fault.New("Slack notifier contains email options")
 	}
 
-	return nil
+	return validateEndpointPort(endpoint, "Slack webhook")
 }
 
 // NotifierVersion detects destination replacement without persisting the secret itself.

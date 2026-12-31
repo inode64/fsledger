@@ -176,7 +176,7 @@ func validateAIEndpoint(raw string) error {
 		return fault.New("AI endpoint requires HTTPS; HTTP is allowed only for loopback IPs")
 	}
 
-	return nil
+	return validateEndpointPort(endpoint, "AI endpoint")
 }
 
 // AIEnabled requires an explicit provider selection and a nonempty path allowlist.

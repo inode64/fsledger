@@ -66,7 +66,7 @@ func validateRemote(remote string) error {
 		}
 	}
 
-	return nil
+	return validateEndpointPort(endpoint, "Git remote")
 }
 
 // validateLocalRemotes keeps path remotes out of state and away from every repository's sources:
