@@ -352,8 +352,13 @@ func inspectDirectives(name string, content []byte) []Finding {
 			value = apacheWord(text)
 		}
 
+		// The Apache module drops none even in quotes.
+		if apache && value == "none" {
+			continue
+		}
+
 		// Wordfence installs its firewall this way; the file itself is inspected like any other.
-		if value != "" && value != "none" && path.Base(value) != "wordfence-waf.php" {
+		if value != "" && path.Base(value) != "wordfence-waf.php" {
 			findings = append(findings, Finding{rulePrependedPHP, LevelHigh, lineOf(content, match[2])})
 		}
 	}
@@ -379,8 +384,12 @@ func apacheWord(text string) string {
 }
 
 // iniValue joins quoted and plain segments as PHP does, up to a semicolon outside quotes. A quote left open
-// may close on a later line.
+// may close on a later line. Only a plain none is empty: in quotes it names a file.
 func iniValue(text string) string {
+	if plain, _, _ := strings.Cut(text, ";"); strings.Trim(plain, " \t") == "none" {
+		return ""
+	}
+
 	value, quote := make([]byte, 0, len(text)), byte(0)
 
 	for index := range len(text) {
