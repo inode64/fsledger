@@ -524,7 +524,7 @@ func collectAttributes(path string, record *Record) error {
 	}
 
 	if err != nil {
-		return fault.Wrap("list extended attributes", err)
+		return fault.Wrap("list extended attributes", attributeReadError(size, maxAttributesBytes, err))
 	}
 
 	if size > maxAttributesBytes {
