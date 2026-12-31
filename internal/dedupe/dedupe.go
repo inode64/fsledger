@@ -264,10 +264,27 @@ func (work *pass) lowOnSpace(source *member) bool {
 		return false
 	}
 
-	// A request without destinations or length shares nothing, and fails only where the filesystem's driver
-	// has no extent sharing, such as ext4 or tmpfs: its files then go on to count as unsupported, not as low
-	// on space.
-	return !cannotShare(work.ioctl(descriptor, &unix.FileDedupeRange{}))
+	return work.canShare(descriptor, stat.Type == unix.XFS_SUPER_MAGIC)
+}
+
+// Most drivers without sharing reject even a request with no destinations. XFS always
+// provides remap_file_range and checks the reflink feature only inside it. Requesting
+// one byte at the same offset of the same file reaches that check without sharing data.
+func (work *pass) canShare(descriptor int, xfs bool) bool {
+	var probe unix.FileDedupeRange
+	if xfs {
+		probe.Src_length = 1
+		probe.Info = make([]unix.FileDedupeRangeInfo, 1)
+		probe.Info[0].Dest_fd = int64(descriptor)
+	}
+
+	err := work.ioctl(descriptor, &probe)
+	if !xfs {
+		return !cannotShare(err)
+	}
+
+	// Overlap, permission and alignment errors are inconclusive. Keep the low-space guard.
+	return !errors.Is(err, unix.EOPNOTSUPP) && probe.Info[0].Status != -int32(unix.EOPNOTSUPP)
 }
 
 // skip leaves the members on the source's filesystem unshared and returns those elsewhere, which form a

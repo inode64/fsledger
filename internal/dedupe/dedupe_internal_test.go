@@ -391,13 +391,17 @@ func sized(t *testing.T, directory string) {
 	}
 }
 
-// probed answers requests without destinations, which ask whether a filesystem low on space can share at
-// all, with probe and counts them; it passes other requests to kernel.
+func isProbe(source int, value *unix.FileDedupeRange) bool {
+	return len(value.Info) == 0 || (len(value.Info) == 1 && value.Info[0].Dest_fd == int64(source) &&
+		value.Src_offset == value.Info[0].Dest_offset && value.Src_length == 1)
+}
+
+// probed counts capability probes and passes other requests to kernel.
 func probed(
 	kernel func(int, *unix.FileDedupeRange) error, probe error, probes *int,
 ) func(int, *unix.FileDedupeRange) error {
 	return func(source int, value *unix.FileDedupeRange) error {
-		if len(value.Info) == 0 {
+		if isProbe(source, value) {
 			*probes++
 
 			return probe
@@ -735,8 +739,8 @@ func TestCancelDuringLowSpaceProbe(t *testing.T) {
 	defer cancel()
 
 	probes := 0
-	kernel := func(_ int, request *unix.FileDedupeRange) error {
-		if len(request.Info) != 0 {
+	kernel := func(source int, request *unix.FileDedupeRange) error {
+		if !isProbe(source, request) {
 			t.Fatal("attempted to share files on a full filesystem")
 		}
 
@@ -814,6 +818,29 @@ func TestRunRegroupsTargetsOfIncompatibleSource(t *testing.T) {
 		summary, err := runOnce(t, records, []string{root}, kernel)
 		if err != nil || summary.Files != 1 || summary.Unsupported != 1 || len(calls) != 1 {
 			t.Errorf("summary %+v for %v: %v", summary, refusal, err)
+		}
+	}
+}
+
+func TestXFSProbeReachesReflinkCheckWithoutSharing(t *testing.T) {
+	t.Parallel()
+
+	for status, want := range map[int32]bool{
+		-int32(unix.EOPNOTSUPP): false, -int32(unix.EINVAL): true, -int32(unix.EPERM): true, 0: true,
+	} {
+		work := new(pass)
+
+		work.ioctl = func(source int, value *unix.FileDedupeRange) error {
+			if !isProbe(source, value) || len(value.Info) == 0 {
+				t.Fatal("probe must reach the driver with an overlapping destination")
+			}
+
+			value.Info[0].Status = status
+
+			return nil
+		}
+		if work.canShare(5, true) != want {
+			t.Errorf("wrong XFS support for status %d", status)
 		}
 	}
 }
