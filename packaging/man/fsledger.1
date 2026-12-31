@@ -325,6 +325,10 @@ Override logging.level with debug for run. Does not change logging.file.
 With check, print the resolved settings and the current sources of every
 repository instead of the summary line.
 .TP
+.B \-\-recipients
+With check, ask each mail relay about the configured addresses without
+sending a message. Run separately from \-\-effective.
+.TP
 .BI \-\-repository " name"
 Repository for flush, verify, dedupe, report preview, outbox clear and restore.
 .TP
@@ -336,7 +340,12 @@ With verify, forget the recorded mount points nothing is mounted at, so their
 sources are scanned as they are now.
 .TP
 .BR \-h , " \-\-help"
-Display help. Use after a command for its option help.
+Print the synopsis on standard output. After a command, print only its
+supported options on standard error. For example,
+.B fsledger verify \-\-help
+lists the repository selector and
+.B fsledger status \-\-help
+omits it. Neither form reads the configuration.
 .TP
 .B \-\-version
 Print the version, Git commit and Go toolchain on standard output and exit

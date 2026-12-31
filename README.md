@@ -845,6 +845,12 @@ See [fsledger.yaml(5)](packaging/man/fsledger.yaml.5) for details.
 
 ## Everyday use
 
+Run `fsledger --help` for the command list on standard output. Place `--help` after
+a command to see its options on standard error. For example, `fsledger status --help`
+lists no repository selector because status covers all repositories. Use
+`fsledger verify --help` to see the options for checking one repository.
+Neither form reads the configuration.
+
 Run these commands as a user who can read the configuration and access the repository
 state. The default installation restricts access to `/etc/fsledger/fsledger.yaml` to root.
 

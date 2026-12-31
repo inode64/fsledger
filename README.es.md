@@ -878,6 +878,13 @@ mismo sistema de archivos copie. Los detalles están en
 
 ## Uso diario
 
+Ejecuta `fsledger --help` para ver la lista de comandos en la salida estándar.
+Si escribes `--help` después del comando, sus opciones se muestran por la salida
+de error. Por ejemplo, `fsledger status --help` omite el selector de repositorio
+porque el estado abarca todos los repositorios. Con `fsledger verify --help` puedes
+consultar las opciones para verificar uno solo. Ambas formas funcionan sin leer
+la configuración.
+
 Ejecuta estos comandos con un usuario que pueda leer la configuración y acceder al estado
 de los repositorios. En la instalación predeterminada solo root puede acceder a
 `/etc/fsledger/fsledger.yaml`.
