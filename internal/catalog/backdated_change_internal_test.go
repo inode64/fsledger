@@ -54,6 +54,22 @@ func TestBackdatedVersionsAreChangesWithEvidence(t *testing.T) {
 	}
 }
 
+func TestBackdatedFromKnownEpochBirth(t *testing.T) {
+	t.Parallel()
+
+	original := workloadRecord(0)
+	original.Btime, original.HasBtime, original.Mtime = 0, true, 0
+
+	changed := original
+	changed.Mtime = -int64(backdatedGap)
+	changed.Ctime++
+
+	detail := observeStagedChange(t, testStore(t), original, changed)
+	if detail.Code() != "T" || detail.BackdatedBy != backdatedGap {
+		t.Fatalf("code %q, backdated by %v", detail.Code(), detail.BackdatedBy)
+	}
+}
+
 // A selected attribute comparison makes a new file capability a permission change.
 func TestSelectedXattrsChangeIsPermissions(t *testing.T) {
 	t.Parallel()

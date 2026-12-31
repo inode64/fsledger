@@ -208,12 +208,12 @@ func displayTime(name, value string) string {
 		return value
 	}
 
-	// Every existing version has these times, so zero is the epoch (touch -d @0).
-	if name == fieldMtime || name == fieldCtime {
-		return humanize.Instant(nanoseconds)
+	// Only access time uses zero for a timestamp the mount does not keep.
+	if name == fieldAtime {
+		return humanize.Time(nanoseconds)
 	}
 
-	return humanize.Time(nanoseconds)
+	return humanize.Instant(nanoseconds)
 }
 
 func displaySize(value string) string {

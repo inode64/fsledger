@@ -217,6 +217,7 @@ func TestDisplayFieldsShowEpochTimesOfExistingVersions(t *testing.T) {
 		{"retimed", displayDetail("modified", displayField("mtime", "1792230241202511342", "0")), true, true},
 		{"created", displayDetail("added", displayField("mtime", "0", "0")), false, true},
 		{"deleted", displayDetail("deleted", displayField("ctime", "0", "0")), true, false},
+		{"known birth", displayDetail("added", displayField("btime", "0 (known=false)", "0 (known=true)")), false, true},
 		{"access time not kept", displayDetail("modified", displayField("atime", "0", "0")), false, false},
 	} {
 		shown := fixture.detail.DisplayFields()
