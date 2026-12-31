@@ -14,7 +14,7 @@ require (
 	github.com/moby/sys/mountinfo v0.8.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/prometheus/procfs v0.23.0
-	github.com/tmc/langchaingo v0.1.18
+	github.com/tmc/langchaingo v0.1.22
 	github.com/wneessen/go-mail v0.8.2
 	github.com/zeebo/blake3 v0.3.0
 	go.yaml.in/yaml/v4 v4.0.0
