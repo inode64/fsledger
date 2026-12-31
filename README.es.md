@@ -948,6 +948,10 @@ Con el paquete `bash-completion`, el tabulador completa los comandos, sus opcion
 de los repositorios, que solo obtiene quien puede leer la configuración. Sin ese paquete, o con un
 binario instalado a mano, añade `source <(fsledger completion bash)` a `~/.bashrc`.
 
+Si pulsas el tabulador tras `fsledger check --r`, se completa `--recipients`.
+Con `--effective` activo, fsledger deja de sugerir `--recipients` porque los dos
+modos se ejecutan por separado. Con `--recipients` activo, deja de sugerir `--effective`.
+
 Para completar nombres de repositorios de otra configuración, escribe `-c` y la ruta antes
 de `--repository`. Con los perfiles de ejemplo, si pulsas el tabulador al final de
 `fsledger dedupe -c /etc/fsledger/dedupe.yaml --repository s`, se completa `srv`.

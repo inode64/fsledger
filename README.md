@@ -909,6 +909,10 @@ With the `bash-completion` package, the Tab key completes the commands, their op
 names of the repositories, which only a user that can read the configuration gets. Without the
 package, or with a binary installed by hand, add `source <(fsledger completion bash)` to `~/.bashrc`.
 
+Pressing Tab after `fsledger check --r` completes `--recipients`. With `--effective`
+enabled, fsledger leaves `--recipients` out of the suggestions because the two modes
+require separate commands. When `--recipients` is enabled, it leaves out `--effective`.
+
 To complete repository names from another configuration, put `-c` and its path before
 `--repository`. With the example profiles, pressing Tab after
 `fsledger dedupe -c /etc/fsledger/dedupe.yaml --repository s` completes `srv`.
