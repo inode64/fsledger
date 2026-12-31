@@ -43,7 +43,7 @@ type scanSchedule struct {
 func newScanClock(now time.Time, interval time.Duration, expression, zone string) (scanClock, error) {
 	clock := scanClock{
 		interval:    interval,
-		next:        now.Add(interval),
+		next:        time.Time{},
 		checked:     now.Round(0),
 		calendar:    nil,
 		skipped:     0,
@@ -57,23 +57,37 @@ func newScanClock(now time.Time, interval time.Duration, expression, zone string
 		if err != nil {
 			return scanClock{}, err
 		}
-
-		clock.next = clock.calendar.Next(now)
 	}
 
+	clock.setNext(now)
+
 	return clock, nil
+}
+
+func (clock *scanClock) setNext(now time.Time) {
+	if clock.calendar == nil {
+		clock.next = now.Add(clock.interval)
+
+		return
+	}
+
+	clock.next = clock.calendar.Next(now)
+}
+
+func (clock *scanClock) reached(now time.Time) bool {
+	return !clock.next.IsZero() && !clock.next.After(now)
 }
 
 func (clock *scanClock) due(now time.Time) bool {
 	// Until the date of a slot computed while the clock was ahead there would be no scans. Only an earlier tick tells
 	// that the clock was set back: the one that waited for a long scan is older than the slot computed at its end.
 	if clock.calendar != nil && now.Before(clock.checked) {
-		clock.next = clock.calendar.Next(now)
+		clock.setNext(now)
 	}
 
 	clock.checked = now.Round(0)
 
-	if now.Before(clock.next) || clock.next.IsZero() {
+	if !clock.reached(now) {
 		return false
 	}
 
@@ -83,32 +97,30 @@ func (clock *scanClock) due(now time.Time) bool {
 }
 
 func (clock *scanClock) advance(now time.Time, consumed bool) {
-	if clock.calendar == nil {
-		clock.next = now.Add(clock.interval)
-
-		return
+	if clock.calendar != nil {
+		clock.countSkipped(now, consumed)
 	}
 
+	clock.setNext(now)
+}
+
+func (clock *scanClock) countSkipped(now time.Time, consumed bool) {
 	// A suspended machine must not spend unbounded time enumerating missed minutes.
 	const countLimit = 1024
 
-	for count := 0; !clock.next.IsZero() && !clock.next.After(now); count++ {
-		if !consumed {
+	for count := 0; clock.reached(now); count++ {
+		if !consumed || count != 0 {
 			clock.skipped++
 		}
-
-		consumed = false
 
 		if count == countLimit {
 			clock.approximate = true
 
-			break
+			return
 		}
 
 		clock.next = clock.calendar.Next(clock.next)
 	}
-
-	clock.next = clock.calendar.Next(now)
 }
 
 func (w *worker) prepareScanSchedule(now time.Time) error {
