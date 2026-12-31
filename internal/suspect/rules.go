@@ -73,11 +73,17 @@ type signature struct {
 	words      [][]string
 }
 
-const requestVariable = `\$_(?:POST|GET|REQUEST|COOKIE)`
+const (
+	requestVariable = `\$_(?:POST|GET|REQUEST|COOKIE)`
+	filesVariable   = `\$_FILES`
+	// PHP identifiers can include any non-ASCII byte, so a word boundary alone is insufficient.
+	variableEnd = `(?:$|[^\w\x80-\x{10FFFF}])`
+)
 
 //nolint:gochecknoglobals // Compiled once and only read after initialization.
 var (
-	requestWords = []string{"$_post", "$_get", "$_request", "$_cookie", "$_files", "$_server"}
+	requestWords   = []string{"$_post", "$_get", "$_request", "$_cookie", "$_files", "$_server"}
+	filesReference = regexp.MustCompile(filesVariable + variableEnd)
 
 	signatures = []signature{
 		{
@@ -91,14 +97,14 @@ var (
 			}},
 		},
 		{
-			regexp.MustCompile(`(?i)\b(?:eval|assert|create_function|system|passthru|shell_exec|exec|popen|proc_open|` +
-				`pcntl_exec)\s*\(\s*(?:@\s*)?(?:(?:stripslashes|trim|base64_decode|urldecode)\s*\(\s*)?` +
-				`\$_(?:POST|GET|REQUEST|COOKIE|FILES|SERVER\s*\[\s*['"]HTTP_)`),
+			regexp.MustCompile(`\b(?i:eval|assert|create_function|system|passthru|shell_exec|exec|popen|proc_open|` +
+				`pcntl_exec)\s*\(\s*(?:@\s*)?(?:(?i:stripslashes|trim|base64_decode|urldecode)\s*\(\s*)?` +
+				`(?:(?:` + requestVariable + `|` + filesVariable + `)` + variableEnd + `|\$_SERVER\s*\[\s*['"]HTTP_)`),
 			ruleRunsRequest, LevelHigh,
 			[][]string{requestWords, {"eval", "assert", "create_function", "system", "passthru", "exec", "open"}},
 		},
 		{
-			regexp.MustCompile(`(?i)` + requestVariable + `\s*\[\s*['"]?[\w-]{1,40}['"]?\s*\]\s*\(`),
+			regexp.MustCompile(requestVariable + `\s*\[\s*['"]?[\w-]{1,40}['"]?\s*\]\s*\(`),
 			ruleCallsRequest, LevelHigh,
 			[][]string{requestWords},
 		},
@@ -118,13 +124,14 @@ var (
 			[][]string{{"/dev/tcp/", "proc_open", "fsockopen"}},
 		},
 		{
-			regexp.MustCompile(`(?i)\b(?:include|include_once|require|require_once)\b\s*\(?\s*` + requestVariable),
+			regexp.MustCompile(`\b(?i:include|include_once|require|require_once)\b\s*\(?\s*` +
+				requestVariable + variableEnd),
 			ruleIncludesRequest, LevelLow,
 			[][]string{requestWords, {"include", "require"}},
 		},
 		{
-			regexp.MustCompile(`(?i)\b(?:base64_decode|str_rot13|gzinflate|gzuncompress|hex2bin)\s*\(\s*` +
-				requestVariable),
+			regexp.MustCompile(`\b(?i:base64_decode|str_rot13|gzinflate|gzuncompress|hex2bin)\s*\(\s*` +
+				requestVariable + variableEnd),
 			ruleDecodesRequest, LevelLow,
 			[][]string{requestWords, {"base64_decode", "str_rot13", "gzinflate", "gzuncompress", "hex2bin"}},
 		},
@@ -232,7 +239,7 @@ func inspectCode(name string, content []byte) []Finding {
 	}
 
 	if len(content) < smallScript && bytes.Contains(lower, []byte("move_uploaded_file")) &&
-		bytes.Contains(lower, []byte("$_files")) {
+		filesReference.Match(content) {
 		findings = append(findings, Finding{ruleSmallUploader, LevelLow, 0})
 	}
 

@@ -72,6 +72,31 @@ func TestCodeRules(t *testing.T) {
 	}
 }
 
+func TestRequestVariables(t *testing.T) {
+	t.Parallel()
+
+	const runs = "high:runs-request"
+
+	for _, test := range []struct{ content, want string }{
+		{`<?php assert($_GETTING);`, ""},
+		{`<?php assert($_GETé);`, ""},
+		{`<?php assert($_get['flag']);`, ""},
+		{`<?php $_cookie['method']();`, ""},
+		{`<?php include $_REQUEST_PATH;`, ""},
+		{`<?php include $_COOKIE2;`, ""},
+		{`<?php base64_decode($_POSTAL);`, ""},
+		{`<?php move_uploaded_file($_FILESYSTEM, 'x');`, ""},
+		{`<?php assert($_FILESYSTEM);`, ""},
+		{`<?php ASSERT($_FILES['upload']);`, runs},
+		{`<?php assert($_SERVER['HTTP_ACCEPT']);`, runs},
+		{`<?php include $_REQUEST`, "low:includes-request"},
+	} {
+		if got := inspected(t, plainScript, test.content); got != test.want {
+			t.Errorf("%q: got %q, want %q", test.content, got, test.want)
+		}
+	}
+}
+
 func TestPlaceRules(t *testing.T) {
 	t.Parallel()
 
