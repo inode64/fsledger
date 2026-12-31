@@ -13,6 +13,8 @@ import (
 func TestCompletionOffersWhatTheUsageNames(t *testing.T) {
 	t.Parallel()
 
+	const clearAction = "clear"
+
 	root := t.TempDir()
 	inventoryRepository(t, root, "type: db\npaths: ["+root+"/source]\n")
 	configuration := filepath.Join(root, fixtureMainYaml)
@@ -23,9 +25,18 @@ func TestCompletionOffersWhatTheUsageNames(t *testing.T) {
 		{"nothing ", ""},
 		{"check ", "--effective --recipients -c"},
 		{"verify --f", "--forget-unmounted"},
-		{"outbox ", "clear"},
+		{"outbox ", clearAction},
 		{"outbox clear ", "--repository -c"},
-		{"outbox -c " + configuration + " cl", "clear"},
+		{"outbox -c " + configuration + " cl", clearAction},
+		{"outbox -- cl", clearAction},
+		{"outbox -- clear ", ""},
+		{"restore -- --", ""},
+		{"restore -- --overwrite=a", ""},
+		{"restore -- --overwrite ", ""},
+		{"restore --destination -- --da", dateFlag},
+		{"restore --destination -- --overwrite=a", "--overwrite=always"},
+		{"status -c " + configuration + " --repository=inv", ""},
+		{"flush -c " + configuration + " -- --repository=inv", ""},
 		{"restore ", ""},
 		{"restore -", "--date --destination --dry-run --overwrite --repository -c"},
 		{"restore --overwrite a", "always"},

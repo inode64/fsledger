@@ -77,7 +77,7 @@ func candidates(before []string, current string) []string {
 	switch {
 	case typed.pending != "":
 		return usage.values(typed.pending, typed.configuration)
-	case assigned:
+	case assigned && !typed.operandsOnly:
 		found := usage.values(name, typed.configuration)
 		for index, value := range found {
 			found[index] = name + "=" + value
@@ -86,6 +86,8 @@ func candidates(before []string, current string) []string {
 		return found
 	case !strings.HasPrefix(current, "-") && typed.operands < len(usage.operands):
 		return literals(usage.operands[typed.operands])
+	case typed.operandsOnly:
+		return nil
 	default:
 		return slices.Collect(maps.Keys(usage.options))
 	}
@@ -159,20 +161,26 @@ func (usage *commandUsage) add(fields []string) {
 type typedWords struct {
 	configuration string
 	// pending is the option whose value comes next.
-	pending  string
-	operands int
+	pending      string
+	operands     int
+	operandsOnly bool
 }
 
 func (usage *commandUsage) read(words []string) typedWords {
-	typed := typedWords{configuration: config.DefaultPath, pending: "", operands: 0}
+	typed := typedWords{configuration: config.DefaultPath, pending: "", operands: 0, operandsOnly: false}
 
-	for _, word := range words {
+	for index, word := range words {
 		name, value, assigned := strings.Cut(word, "=")
 
 		switch {
 		case typed.pending != "":
 			name, value, assigned = typed.pending, word, true
 			typed.pending = ""
+		case word == "--":
+			typed.operandsOnly = true
+			typed.operands += len(words) - index - 1
+
+			return typed
 		case !strings.HasPrefix(word, "-"):
 			typed.operands++
 		case !assigned && usage.options[name] != "":
@@ -188,7 +196,7 @@ func (usage *commandUsage) read(words []string) typedWords {
 }
 
 func (usage *commandUsage) values(option, configuration string) []string {
-	if option != optionRepository {
+	if option != optionRepository || usage.options[option] == "" {
 		return literals(usage.options[option])
 	}
 
