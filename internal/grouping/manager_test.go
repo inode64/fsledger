@@ -298,3 +298,26 @@ func TestClearReleasesPathMemberships(t *testing.T) {
 		t.Fatalf("cleared paths affected the new group: %+v", groups)
 	}
 }
+
+func TestSyntheticCreatesNeverInheritWriters(t *testing.T) {
+	t.Parallel()
+
+	writer := actor(12, 1, 1000)
+	synthetic := event.Raw{Path: "/config", Backend: event.Inotify, Operation: event.Create, Reason: "parent replaced"}
+	create := event.Raw{Path: synthetic.Path, Backend: event.Fanotify, Operation: event.Create, Actor: writer}
+	ordinary := event.Raw{Path: synthetic.Path, Backend: event.Inotify, Operation: event.Create}
+
+	for _, events := range [][]event.Raw{{synthetic}, {synthetic, create}, {create, synthetic}, {synthetic, ordinary}} {
+		manager := grouping.New(policy(), time.Second, time.Minute)
+		for _, raw := range events {
+			manager.Add(raw)
+		}
+
+		manager.Enrich(func(event.Raw) event.Actor { return writer })
+
+		groups := manager.DueWithAttributionDelay(time.Now(), true, 0)
+		if len(groups) != 1 || groups[0].Actor.Known || groups[0].Paths[synthetic.Path].Actor.Known {
+			t.Errorf("synthetic event inherited a writer: %+v", groups)
+		}
+	}
+}

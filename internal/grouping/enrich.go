@@ -61,7 +61,7 @@ func takeEnriched(group *event.Group, resolve func(event.Raw) event.Actor) []pen
 	var enriched []pendingEnrichment
 
 	for path, raw := range group.Paths {
-		if raw.Actor.Known || raw.Reason == conflictingActors {
+		if raw.Actor.Known || raw.Reason != "" {
 			continue
 		}
 

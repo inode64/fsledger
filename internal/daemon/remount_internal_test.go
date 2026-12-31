@@ -52,6 +52,10 @@ func TestRemountRequestIsNotFanotifyCoverage(t *testing.T) {
 	if runner.nativeCovers(event.Raw{Backend: event.Inotify, Path: mounted, Reason: inotify.RemountReason}) {
 		t.Fatal("the remount request was dropped as a duplicate of fanotify's events")
 	}
+
+	if runner.nativeCovers(event.Raw{Backend: event.Inotify, Path: mounted, Reason: inotify.ParentReason}) {
+		t.Fatal("the parent replacement request was dropped as a duplicate")
+	}
 }
 
 // The request reconciles the remounted directory: none of the files the new filesystem shows raised an event.

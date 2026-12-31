@@ -84,7 +84,7 @@ func attributionReady(group *event.Group, now time.Time, delay time.Duration) bo
 	}
 
 	for _, raw := range group.Paths {
-		if !raw.Actor.Known && raw.Reason != conflictingActors && now.Sub(raw.Time) < delay {
+		if !raw.Actor.Known && raw.Reason == "" && now.Sub(raw.Time) < delay {
 			return false
 		}
 	}
@@ -161,9 +161,9 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 		m.paths.Set(path, key)
 	}
 
-	// A path in conflict stays so: with a later event of its own, Audit could name one of its writers.
-	if group.Paths[raw.Path].Reason == conflictingActors {
-		raw.Reason = conflictingActors
+	// Neither a conflict nor a synthetic change can be attributed by a later event on the same path.
+	if reason := group.Paths[raw.Path].Reason; reason != "" {
+		raw.Actor, raw.Reason = event.Actor{}, reason
 	}
 
 	group.Paths[raw.Path] = raw
@@ -197,7 +197,8 @@ func sameWrite(previous, raw event.Raw) bool {
 	const duplicateWindow = 250 * time.Millisecond
 
 	delta := previous.Time.Sub(raw.Time)
-	if previous.Path != raw.Path || delta < -duplicateWindow || delta > duplicateWindow {
+	if previous.Path != raw.Path || delta < -duplicateWindow ||
+		delta > duplicateWindow {
 		return false
 	}
 
@@ -215,7 +216,7 @@ func sameWrite(previous, raw event.Raw) bool {
 }
 
 func knownDuplicate(group *event.Group, previous, raw event.Raw) bool {
-	return sameWrite(previous, raw) && group.Actor.Known && raw.Backend == event.Inotify &&
+	return raw.Reason == "" && sameWrite(previous, raw) && group.Actor.Known && raw.Backend == event.Inotify &&
 		previous.Backend == event.Fanotify && !createAfterWrite(previous, raw)
 }
 
@@ -226,10 +227,9 @@ func createAfterWrite(previous, raw event.Raw) bool {
 }
 
 func canEnrich(previous, raw event.Raw) bool {
-	return sameWrite(previous, raw) && raw.Actor.Known && raw.Backend == event.Fanotify &&
+	return previous.Reason == "" && sameWrite(previous, raw) && raw.Actor.Known && raw.Backend == event.Fanotify &&
 		previous.Backend == event.Inotify &&
-		!createAfterWrite(raw, previous) &&
-		previous.Reason != conflictingActors
+		!createAfterWrite(raw, previous)
 }
 
 func (m *Manager) key(actor event.Actor) string {
