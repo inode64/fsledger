@@ -862,6 +862,11 @@ separado. Consulta a cada servidor de correo si acepta el remitente y los destin
 y cierra la sesión antes de enviar el mensaje. Los webhooks de Slack aparecen como
 `not checked`.
 
+Si el servidor rechaza alguna dirección y después se desconecta, el comando
+conserva los rechazos con sus códigos SMTP, muestra `Check incomplete` y termina
+con código 1. Puede haber destinatarios fuera de la lista para los que aún no
+hubo respuesta. Repite la comprobación cuando el servidor esté disponible.
+
 `status` reúne repositorios, detectores, escaneos, cambios pendientes y publicación Git.
 `flush` solicita
 de forma asíncrona procesar los cambios Git aplazados; consulta después `status` para

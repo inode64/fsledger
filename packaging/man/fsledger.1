@@ -74,7 +74,11 @@ resolved repository settings with DSN and webhook credentials removed.
 and asks whether it accepts the sender and each address in to. The session ends
 before any message data, so nothing is sent. Refused addresses are printed with
 their SMTP code and the command fails; a 4xx code is temporary, such as
-greylisting. A server that accepts an address may still reject the message
+greylisting. If the connection fails after one or more refusals, the command
+prints those addresses and codes followed by Check incomplete and exits with
+status 1. The server may not have answered for the remaining addresses.
+Repeat the check when the server is available.
+A server that accepts an address may still reject the message
 later. Slack webhooks are listed as not checked, because asking them would post
 a message. It cannot be combined with --effective.
 .TP

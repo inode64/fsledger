@@ -830,6 +830,11 @@ redacted. After changing an email address, run `check --recipients` separately. 
 contacts each configured mail server to check the sender and recipients, then ends
 the session before sending a message. Slack webhooks are listed as `not checked`.
 
+If the mail server rejects an address and then disconnects, the command keeps
+the refusals and their SMTP codes, prints `Check incomplete` and exits with
+status 1. A recipient missing from that list may still be waiting for a reply.
+Run the check again once the server is available.
+
 `status` brings together repositories, detectors, scans, pending changes and Git
 publication. `flush`
 asynchronously requests processing of deferred Git changes; check `status` afterward
