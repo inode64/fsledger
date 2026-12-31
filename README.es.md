@@ -512,8 +512,19 @@ notifications:
   use: []
 ```
 
-El nombre del archivo da nombre al repositorio. Las rutas de los directorios de perfiles
-son relativas al YAML principal; las fuentes son rutas absolutas o patrones sobre ellas.
+Las rutas de los perfiles son relativas al YAML principal. En un directorio, fsledger
+solo carga los archivos `.yaml` y `.yml` del primer nivel. Tanto `system.yaml` como
+`system.yml` dan nombre al repositorio `system`, por lo que conservar ambos produce
+un error de nombre duplicado. Puedes indicar expresamente un archivo con otro sufijo.
+Por ejemplo, `repositories: [services/system.conf]` carga el archivo YAML con el
+nombre `system.conf`.
+
+Ejecuta `fsledger check` tras cada corrección. Una vez cargados los archivos, fsledger
+valida los notificadores y los perfiles de IA por orden de nombre dentro de cada grupo.
+También recorre los repositorios por nombre al validar sus ajustes de IA e informes.
+Si un informe apunta a un destino inexistente, el error identifica al repositorio y al destino.
+
+Las fuentes son rutas absolutas o patrones sobre ellas.
 Las entradas ausentes se omiten sin error y se incorporan cuando aparecen en una nueva
 reconciliación. Una entrada o un patrón que no se puede leer (permiso denegado, error de E/S,
 handle obsoleto, bucle de symlinks) también se omite, pero nunca se toma por borrado: el demonio

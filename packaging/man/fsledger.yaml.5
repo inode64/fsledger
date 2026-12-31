@@ -134,14 +134,20 @@ Prefer a known login UID for grouping, default true.
 .B paths.repositories, paths.notifiers, paths.excludes
 Lists of files or directories containing named objects. A directory loads its
 immediate .yaml/.yml files in sorted order. Explicit files may have other
-suffixes.
-The filename minus .yaml/.yml supplies the name; do not repeat it inside the
-file. The names of repositories, notifiers and AI profiles, and server.name,
+suffixes. For example, system.yaml and system.yml both name the same
+repository, system. Loading both is an error. An explicitly listed
+services/system.conf must contain YAML and keeps the name system.conf.
+Do not repeat the name inside the file.
+The names of repositories, notifiers and AI profiles, and server.name,
 start with a letter or digit and hold only letters, digits, dots, underscores
 and hyphens.
 Relative catalog paths resolve from the main configuration. Repeated files,
 duplicate names, missing files and invalid YAML are errors. Maximum 256 files
 and 4 MiB including templates. Files must be regular.
+Once the files load, validation checks notifiers and AI profiles in name
+order within each group. Checks of AI and report settings visit repositories
+in name order. Errors in report destinations and AI profile references
+identify the affected repository. Run fsledger check again after each fix.
 .TP
 .B paths.templates
 YAML file or directory of immediate .yaml/.yml files. The filename minus its

@@ -492,8 +492,18 @@ notifications:
   use: []
 ```
 
-The file name determines the repository name. Profile directory paths are relative
-to the main YAML file; sources use absolute paths or patterns over them.
+Profile paths are relative to the main YAML file. In a directory, fsledger loads only
+`.yaml` and `.yml` files directly inside it. Both `system.yaml` and `system.yml` name the
+repository `system`, so keeping both produces a duplicate name error. You can list a file
+with a different suffix explicitly. For example, `repositories: [services/system.conf]`
+loads the YAML file as `system.conf`.
+
+Run `fsledger check` after each correction. Once the files load, fsledger checks
+notifiers and AI profiles in name order within each group. It also checks repositories
+in name order when validating their AI and report settings. If a report references
+a missing destination, the error names both the repository and the destination.
+
+Sources use absolute paths or patterns over them.
 Missing entries are skipped without error and included when they appear in a subsequent
 reconciliation. An entry or pattern that cannot be read (permission denied, I/O error, stale
 handle, symlink loop) is skipped too, but never taken as deleted: the daemon keeps what it
