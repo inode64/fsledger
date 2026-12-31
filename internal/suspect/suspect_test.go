@@ -116,6 +116,9 @@ func TestDirectiveRules(t *testing.T) {
 		{directives, "php_value \\\n auto_prepend_file x.gif\n", prepend},
 		{phpINI, "auto_prepend_file =\nauto_append_file = none\n; auto_prepend_file = x\n", ""},
 		{phpINI, "auto_prepend_file = ; no override\nauto_append_file = none; disabled\n", ""},
+		{phpINI, "; example path \\\nauto_prepend_file = init.php\n", prepend},
+		{userINI, "; example path \\\r\nauto_append_file = init.php\r\n", prepend},
+		{userINI, "auto_pre\\\npend_file = init.php\n", ""},
 		{phpINI, "auto_prepend_file_suffix = off\n", ""},
 		{userINI, "auto_prepend_file = 'a;b.php'\n", prepend},
 		{userINI, "auto_prepend_file = \"/path/wordfence-waf.php;extra\"\n", prepend},
@@ -135,6 +138,24 @@ func TestDirectiveRules(t *testing.T) {
 		if got := inspected(t, test.name, test.content); got != test.want {
 			t.Errorf("%s %q: got %q, want %q", test.name, test.content, got, test.want)
 		}
+	}
+}
+
+func TestDirectiveSourceLines(t *testing.T) {
+	t.Parallel()
+
+	name := filepath.Join(t.TempDir(), ".htaccess")
+	content := "Options \\\r\n -Indexes\r\nphp_value \\\n auto_append_file init.php\n" +
+		"AddHandl\\\ner application/x-httpd-php jpg\n"
+
+	err := os.WriteFile(name, []byte(content), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := suspect.File(name)
+	if len(got) != 2 || got[0].Line != 3 || got[1].Line != 5 {
+		t.Fatalf("want directives on source lines 3 and 5, got %+v", got)
 	}
 }
 

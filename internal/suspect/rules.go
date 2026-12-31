@@ -167,7 +167,6 @@ var (
 	hiddenName = regexp.MustCompile(`^\.(?:php[-_]cs|phpstorm|phpunit|php-version|env\b|atoum|bootstrap\.atoum)`)
 
 	phpExtension   = regexp.MustCompile(`^\.(?:php\d*|phtml|pht|phar|phps|inc)$`)
-	continuedLine  = regexp.MustCompile(`\\\r?\n`)
 	otherExtension = regexp.MustCompile(`\b(?:jpe?g|png|gif|ico|txt|bmp|webp|svg|html?)\b`)
 
 	imageExtensions = []string{".jpg", ".jpeg", ".png", ".gif", ".ico", ".bmp", ".webp", ".tif", ".tiff"}
@@ -299,13 +298,44 @@ func hasEncodedBlock(content []byte) bool {
 	return false
 }
 
+// Apache joins continued lines. Keep their newlines after the complete directive so
+// both checks report its first source line and later directives retain their positions.
+func joinApacheLines(content []byte) []byte {
+	if !bytes.Contains(content, []byte("\\")) {
+		return content
+	}
+
+	joined := make([]byte, 0, len(content))
+	pending := 0
+
+	for line := range bytes.Lines(content) {
+		part := bytes.TrimSuffix(line, []byte("\\\n"))
+		part = bytes.TrimSuffix(part, []byte("\\\r\n"))
+		joined = append(joined, part...)
+
+		if len(part) < len(line) {
+			pending++
+
+			continue
+		}
+
+		for range pending {
+			joined = append(joined, '\n')
+		}
+
+		pending = 0
+	}
+
+	return joined
+}
+
 func inspectDirectives(name string, content []byte) []Finding {
 	var findings []Finding
 
 	apache := path.Base(name) == ".htaccess"
-
-	// Apache joins them, so a directive may hide between two. Line numbers then refer to the joined text.
-	content = continuedLine.ReplaceAll(content, nil)
+	if apache {
+		content = joinApacheLines(content)
+	}
 
 	for _, match := range prependedPHP.FindAllSubmatchIndex(content, -1) {
 		value := strings.ToLower(string(content[match[2]:match[3]]))
