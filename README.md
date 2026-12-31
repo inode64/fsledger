@@ -569,10 +569,14 @@ Scans and reports use the same cron syntax. The following examples use UTC.
 Run `fsledger check` before restarting. It rejects ranges starting with a wildcard
 such as `*-5` and lists with missing values such as `5,,15`.
 
-A scheduled scan observes the state
-that exists when it runs, so it does not capture changes that appear and disappear
-between scans. The [complete nightly profile](examples/services/web-polling.yaml)
+A scheduled scan observes the state when it runs. It cannot capture changes that
+appear and disappear between scans. The [complete nightly profile](examples/services/web-polling.yaml)
 adds email alerts and reports.
+
+In `fsledger status`, `scan.skipped` counts missed cron occurrences for both ordinary
+and full scans since the daemon started. After a long pause, the daemon limits how
+many past occurrences it counts. If `scan.skipped_approximate` is true, treat the
+total as a lower bound until the next restart. Interval schedules do not add to it.
 
 ### Integrity
 

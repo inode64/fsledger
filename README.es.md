@@ -590,10 +590,16 @@ Los escaneos y los informes usan la misma sintaxis cron. Estos ejemplos usan UTC
 Ejecuta `fsledger check` antes de reiniciar. Rechaza los rangos que empiezan por
 un comodín, como `*-5`, y las listas con valores ausentes, como `5,,15`.
 
-Un recorrido programado observa el
-estado que existe al ejecutarse, por lo que no recoge cambios que aparezcan y desaparezcan
+Un recorrido programado observa el estado que existe al ejecutarse, por lo que
+no recoge cambios que aparezcan y desaparezcan
 entre escaneos. El [perfil nocturno completo](examples/services/web-polling.yaml)
 añade avisos e informes por correo.
+
+En `fsledger status`, `scan.skipped` suma las ejecuciones de cron omitidas en los
+escaneos ordinarios y completos desde el arranque del daemon. Tras una pausa larga,
+el daemon limita cuántas ejecuciones pasadas cuenta. Si `scan.skipped_approximate`
+vale `true`, el total indica un mínimo hasta el próximo reinicio. Los escaneos
+por intervalos no se suman a este contador.
 
 ### Integridad
 

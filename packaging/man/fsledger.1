@@ -118,7 +118,12 @@ scan describes the current daemon's scan times, duration, result, observed
 entries,
 hashes computed by the catalog scan and upcoming ordinary/full schedules.
 scan.result is waiting, running, complete, partial, interrupted or failed, and
-scan.skipped counts the cron occurrences missed since the daemon started.
+scan.skipped counts missed ordinary and full scan cron occurrences since
+the daemon started. Interval schedules do not contribute to this counter.
+After a long pause the daemon bounds the work of counting past occurrences.
+If any were left uncounted, scan.skipped_approximate stays true until restart
+and scan.skipped gives a lower bound. The next deadlines are scan.next and
+scan.next_full.
 catalog.last_full_scan persists the last complete scan across restarts.
 A full scan whose result is partial because of unstable_paths does not update
 it, and scan.initialized remains false until a full scan completes.
