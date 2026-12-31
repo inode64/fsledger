@@ -2,7 +2,6 @@ package config
 
 import (
 	"github.com/inode64/fsledger/internal/fault"
-	"github.com/inode64/fsledger/internal/redact"
 	"github.com/inode64/fsledger/internal/reportclock"
 )
 
@@ -66,17 +65,13 @@ func (c *Config) validateReports() error {
 			}
 		}
 
-		var rules []redact.Rule
-
 		for _, name := range settings.AI.Profiles {
 			if _, exists := c.AI[name]; !exists {
 				return fault.New("unknown report AI profile: " + name)
 			}
-
-			rules = append(rules, c.AI[name].Redact...)
 		}
 
-		_, err := redact.Compile(rules)
+		_, err := CompileAIRedaction(c.AI, settings.AI.Profiles)
 		if err != nil {
 			return fault.Wrap("report AI redaction", err)
 		}

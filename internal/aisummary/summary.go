@@ -64,12 +64,7 @@ func (manager *Manager) compileSession(names, patterns []string) (*Session, erro
 		return nil, err
 	}
 
-	var rules []redact.Rule
-	for _, name := range names {
-		rules = append(rules, manager.profiles[name].Redact...)
-	}
-
-	masker, err := redact.Compile(rules)
+	masker, err := config.CompileAIRedaction(manager.profiles, names)
 	if err != nil {
 		return nil, err
 	}

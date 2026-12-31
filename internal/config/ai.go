@@ -115,17 +115,13 @@ func (c *Config) validateAISelection(repo *Repository) error {
 
 	seen := make(map[string]bool)
 
-	var rules []redact.Rule
-
 	for _, name := range repo.IACommit {
-		profile, exists := c.AI[name]
+		_, exists := c.AI[name]
 		if !exists || seen[name] {
 			return fault.New("unknown or duplicate ia_commit profile: " + name)
 		}
 
 		seen[name] = true
-
-		rules = append(rules, profile.Redact...)
 	}
 
 	err := ValidateAIIncludes(repo.IAInclude)
@@ -133,9 +129,19 @@ func (c *Config) validateAISelection(repo *Repository) error {
 		return fault.Wrap("ia_include", err)
 	}
 
-	_, err = redact.Compile(rules)
+	_, err = CompileAIRedaction(c.AI, repo.IACommit)
 
 	return err
+}
+
+// CompileAIRedaction preserves profile order because each rule sees the previous rule's output.
+func CompileAIRedaction(profiles map[string]AIProfile, names []string) (*redact.Masker, error) {
+	var rules []redact.Rule
+	for _, name := range names {
+		rules = append(rules, profiles[name].Redact...)
+	}
+
+	return redact.Compile(rules)
 }
 
 func (profile AIProfile) validate() error {
