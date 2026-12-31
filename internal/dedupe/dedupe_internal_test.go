@@ -756,3 +756,36 @@ func TestCancelDuringLowSpaceProbe(t *testing.T) {
 		t.Fatalf("the interrupted pass forgot an unvisited pair: %+v", resumed)
 	}
 }
+
+func TestRunRechecksChangedSourceOnDestinationRefusals(t *testing.T) {
+	t.Parallel()
+
+	for _, statuses := range [][]int32{
+		{-int32(unix.EINVAL), -int32(unix.EINVAL)},
+		{unix.FILE_DEDUPE_RANGE_DIFFERS, unix.FILE_DEDUPE_RANGE_DIFFERS, -int32(unix.EXDEV)},
+	} {
+		root := t.TempDir()
+		records := duplicates(t, root, "file-", len(statuses)+1, integrity.MinimumSharedSize, "x")
+
+		var calls []request
+
+		sharing := fakeKernel(t, map[string]int32{"file-3": -int32(unix.EXDEV)}, &calls)
+		kernel := func(source int, value *unix.FileDedupeRange) error {
+			if filepath.Base(pathOf(t, int64(source))) != blamedSource {
+				return sharing(source, value)
+			}
+
+			for index, status := range statuses {
+				value.Info[index].Status = status
+			}
+
+			return os.Truncate(filepath.Join(root, blamedSource), 0)
+		}
+
+		summary, err := runOnce(t, records, []string{root}, kernel)
+		if err != nil || summary.Changed != 1 || summary.Files != 1 || summary.Unsupported != 0 ||
+			summary.Differs != 0 {
+			t.Errorf("summary %+v for %v: %v", summary, statuses, err)
+		}
+	}
+}

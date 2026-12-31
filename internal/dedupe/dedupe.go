@@ -436,7 +436,7 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 			return leftover, false, err
 		}
 
-		if work.sourceAtFault(source, whole, statuses) {
+		if work.sourceAtFault(source, statuses) {
 			for _, target := range active {
 				leftover = append(leftover, target.record)
 			}
@@ -535,16 +535,18 @@ func (work *pass) ask(
 // sourceAtFault counts the source, once, when the request failed because of it: it changed since it was
 // hashed, or several targets all differ from it. Blaming the targets instead would keep them from sharing
 // with each other, on every pass while that source sorts first in its group.
-func (work *pass) sourceAtFault(source *member, whole bool, statuses []error) bool {
-	differ := !slices.ContainsFunc(statuses, func(status error) bool { return !errors.Is(status, errDiffers) })
-	if !whole && !differ {
+func (work *pass) sourceAtFault(source *member, statuses []error) bool {
+	// A source can change between the kernel's initial size check and a destination comparison.
+	if !slices.ContainsFunc(statuses, func(status error) bool { return status != nil }) {
 		return false
 	}
 
 	switch {
 	case errors.Is(integrity.CheckVersion(source.file, source.record), integrity.ErrUnstable):
 		work.summary.Changed++
-	case differ && len(statuses) > 1:
+	case len(statuses) > 1 && !slices.ContainsFunc(statuses, func(status error) bool {
+		return !errors.Is(status, errDiffers)
+	}):
 		work.summary.Differs++
 	default:
 		return false
