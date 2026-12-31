@@ -325,13 +325,20 @@ not announced again, and its recovery follows once the repository works. A
 restart resets only the volatile window size;
 queued evidence remains in Pebble and is delivered on its own schedule.
 max_pending defaults 10000.
-Delivery retries persist. Each failed attempt doubles the retry delay, from
-two seconds up to about 68 minutes, or longer when Slack asks for it. After 32
-failed attempts, about a day, a
-delivery stops retrying: it stays queued with its evidence without delaying
-other deliveries or the Slack pace, is logged once as a warning, and is
-counted in catalog.exhausted_notifications, which adds a status warning. A
-daemon restart, which configuration and template changes require anyway,
+Delivery retries persist. Each failed attempt doubles the usual retry delay,
+from two seconds up to about 68 minutes. On HTTP 429, fsledger pauses
+posts to that Slack webhook. Retry-After accepts a positive number of
+seconds or a future HTTP date. For example, Retry-After: 300 requests five
+minutes.
+The pause ranges from one second to 24 hours and defaults to one minute
+if the header is missing, invalid or expired. The queue uses the longer
+of this pause and the usual retry delay.
+.PP
+Retries stop after 32 failed attempts, usually about a day unless Slack
+requests longer pauses. The delivery stays queued with its evidence and
+does not delay other deliveries or the Slack pace. The daemon logs a warning
+once and counts it in catalog.exhausted_notifications, which adds a status
+warning. A daemon restart, which configuration and template changes require anyway,
 retries it from the first attempt while its notifier is unchanged; outbox
 clear discards it. Notifications grouped in a partly sent Slack message resume
 together; if one exhausts its retries, the whole group stays queued until restart.

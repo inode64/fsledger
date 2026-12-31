@@ -666,6 +666,11 @@ Cada envío admite hasta 12.000 caracteres después de escapar `&`, `<` y `>`. S
 parte y el texto del mensaje sigue igual, el reintento empieza por la primera parte sin
 confirmar.
 
+Si un webhook de Slack devuelve HTTP 429, fsledger pausa los envíos a ese webhook
+durante el plazo de `Retry-After`, hasta un máximo de 24 horas. El valor puede ser
+una fecha HTTP futura o un número de segundos. Por ejemplo, `Retry-After: 300` pide
+una pausa de cinco minutos. Si la espera habitual de la cola es mayor, se mantiene.
+
 `notifications.ignore` filtra avisos de cambios por usuario, comando o ruta; no altera
 el inventario ni los informes. `commit.defer` permite
 aplazar commits de rutas o actores concretos hasta otro cambio no aplazado o un `flush`.
@@ -931,11 +936,13 @@ fsledger report preview --repository web-polling
 
 También con el daemon detenido, `outbox clear` descarta sin enviarlos todos los avisos
 encolados de un repositorio, por ejemplo cuando su relay de correo no puede aceptarlos.
-Un aviso que sigue fallando deja de reintentarse tras un día aproximadamente: `status`
-lo advierte y sigue encolado hasta que un reinicio del daemon lo reintente o `outbox clear`
-lo descarte. Si el servidor de correo rechaza definitivamente un destinatario, `status` lo
-advierte desde el primer fallo. Los avisos agrupados en un mensaje de Slack parcialmente enviado se reintentan
-juntos; si uno agota sus reintentos, todo el grupo queda encolado hasta el reinicio.
+Los reintentos automáticos se detienen tras 32 intentos fallidos. Suelen tardar un día
+y pueden alargarse si Slack pide pausas mayores. `status` advierte de que el aviso sigue
+en cola. Al reiniciar el daemon se vuelve a intentar el envío si el notificador sigue
+igual.
+Si el servidor de correo rechaza definitivamente un destinatario, `status` lo advierte
+desde el primer fallo. Los avisos agrupados en un mensaje de Slack parcialmente enviado
+se reintentan juntos. Si uno agota sus reintentos, todo el grupo sigue en cola hasta el reinicio.
 Los cambios registrados se conservan en el catálogo:
 
 ```sh

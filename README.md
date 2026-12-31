@@ -641,6 +641,11 @@ Slack messages have no signature. Long messages split at line breaks where possi
 Each post holds up to 12,000 characters after escaping `&`, `<` and `>`. If a later part fails
 and the message text stays the same, the retry starts at the first unconfirmed part.
 
+If a Slack webhook returns HTTP 429, fsledger pauses that webhook for the time in
+`Retry-After` (up to 24 hours). The value can be a future HTTP date or a number of
+seconds. For example, `Retry-After: 300` requests a five-minute pause. The queue
+keeps its usual retry delay if that is longer.
+
 `notifications.ignore` filters change alerts by user, command, or path; it does not alter
 the inventory or reports. `commit.defer` lets you defer commits
 for specific paths or actors until another non-deferred change or a `flush`.
@@ -895,10 +900,11 @@ fsledger report preview --repository web-polling
 
 Also with the daemon stopped, `outbox clear` discards every notification queued by a
 repository without sending it, for example when its mail relay cannot accept them.
-A notification that keeps failing stops retrying after about a day: `status` warns about
-it, and it stays queued until a daemon restart retries it or `outbox clear` discards it.
+Automatic retries stop after 32 failed attempts, usually about a day. Longer pauses
+requested by Slack can extend that period. `status` warns about the queued notification.
+Restarting the daemon retries it if the notifier is unchanged.
 If the mail server refuses a recipient for good, `status` warns from the first failure.
-Notifications grouped in a partly sent Slack message resume together; if one exhausts
+Notifications grouped in a partly sent Slack message resume together. If one exhausts
 its retries, the whole group stays queued until restart.
 Recorded changes stay in the catalog:
 
