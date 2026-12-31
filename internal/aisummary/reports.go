@@ -60,11 +60,12 @@ func (session *Session) reportInput(items []catalog.ReportItem) string {
 			continue
 		}
 
-		if size+len(data)+1 > limit || len(records) >= maxFiles {
+		if size+len(data) > limit || len(records) >= maxFiles {
 			break
 		}
 
 		records = append(records, string(data))
+		// Join adds a separator only if another record follows.
 		size += len(data) + 1
 	}
 

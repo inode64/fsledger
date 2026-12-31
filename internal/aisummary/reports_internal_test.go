@@ -13,6 +13,11 @@ import (
 	"github.com/inode64/fsledger/internal/redact"
 )
 
+const (
+	primaryName  = "primary"
+	fallbackName = "fallback"
+)
+
 //nolint:gocognit,funlen // One mock lifecycle verifies filtering, redaction, cooldown and immutable evidence.
 func TestReportMetadataSelectionAndFallbackRedaction(t *testing.T) {
 	t.Parallel()
@@ -40,11 +45,11 @@ func TestReportMetadataSelectionAndFallbackRedaction(t *testing.T) {
 	primary, fallback := testProfile(first.URL), testProfile(second.URL)
 	primary.Redact = []redact.Rule{{Pattern: "secret\nname", Replacement: "[MASKED]"}}
 	fallback.Redact = []redact.Rule{{Pattern: "second-secret", Replacement: "[OTHER]"}}
-	manager := New(map[string]config.AIProfile{"primary": primary, "fallback": fallback})
+	manager := New(map[string]config.AIProfile{primaryName: primary, fallbackName: fallback})
 	settings := config.ReportAI{
 		Enabled:  true,
 		Input:    metadataFixture,
-		Profiles: []string{"primary", "fallback"},
+		Profiles: []string{primaryName, fallbackName},
 		Include:  []string{"/etc/**"},
 	}
 
@@ -70,7 +75,7 @@ func TestReportMetadataSelectionAndFallbackRedaction(t *testing.T) {
 	}
 	for range 2 {
 		summary, status := session.SummarizeReport(t.Context(), items)
-		if summary == "" || status != "summarized:fallback" {
+		if summary == "" || status != "summarized:"+fallbackName {
 			t.Fatal(summary, status)
 		}
 
@@ -88,6 +93,38 @@ func TestReportMetadataSelectionAndFallbackRedaction(t *testing.T) {
 
 	if failures.Load() != 1 || string(items[0].Detail.Path) != "/etc/secret\nname/second-secret" {
 		t.Fatal("provider not cooled down or evidence mutated")
+	}
+}
+
+func TestReportInputCountsOnlySeparatorsBetweenRecords(t *testing.T) {
+	t.Parallel()
+
+	var item catalog.ReportItem
+
+	item.Detail.Path = []byte("/config")
+	item.Detail.Kind = "added"
+	items := []catalog.ReportItem{item, item}
+
+	data, err := widestSession(t).reportRecord(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	one := string(data)
+	two := one + "\n" + one
+
+	for limit, want := range map[int]string{
+		len(one) - 1: "", len(one): one, len(two) - 1: one, len(two): two,
+	} {
+		primary := testProfile("https://unused.invalid")
+		fallback := primary
+		fallback.MaxDiffBytes = limit
+		manager := New(map[string]config.AIProfile{primaryName: primary, fallbackName: fallback})
+		session := testSession(t, manager, primaryName, fallbackName)
+
+		if got := session.reportInput(items); got != want {
+			t.Errorf("limit %d: got %q, want %q", limit, got, want)
+		}
 	}
 }
 
