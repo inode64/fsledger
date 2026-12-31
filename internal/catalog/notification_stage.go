@@ -10,6 +10,7 @@ import (
 
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
+	"github.com/inode64/fsledger/internal/filter"
 	"github.com/inode64/fsledger/internal/integrity"
 	"github.com/inode64/fsledger/internal/suspect"
 )
@@ -265,8 +266,6 @@ func (store *Store) publishStagedChanges(entries []stagedChangeEntry) error {
 }
 
 func (store *Store) knownFileChange(staged *stagedChange, kind string) bool {
-	const permissionsMask = 0o7777
-
 	var record *integrity.Record
 
 	switch kind {
@@ -280,7 +279,7 @@ func (store *Store) knownFileChange(staged *stagedChange, kind string) bool {
 	}
 
 	return record != nil && record.Type == integrity.TypeRegular && record.Algorithm == config.HashSHA256 &&
-		store.ignoreKnown.Match(string(staged.Path), record.Hash, record.Mode&permissionsMask)
+		store.ignoreKnown.Match(string(staged.Path), record.Hash, record.Mode&filter.KnownFileModeMask)
 }
 
 func (staged *stagedChange) netChange(policy config.Integrity) (Detail, error) {

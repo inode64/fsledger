@@ -9,6 +9,9 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 )
 
+// KnownFileModeMask includes the special permission bits but excludes the file type.
+const KnownFileModeMask = 0o7777
+
 // KnownFile identifies generated content whose creation or deletion needs no alert.
 type KnownFile struct {
 	SHA256 string   `yaml:"sha256"`
@@ -32,7 +35,7 @@ func CompileKnownFiles(rules []KnownFile) (*KnownFiles, error) {
 	for _, rule := range rules {
 		digest, err := hex.DecodeString(rule.SHA256)
 		if err != nil || len(digest) != 32 || rule.SHA256 != strings.ToLower(rule.SHA256) ||
-			len(rule.Paths) == 0 || rule.Mode > 0o7777 {
+			len(rule.Paths) == 0 || rule.Mode > KnownFileModeMask {
 			return nil, fault.New("known file requires paths, a lowercase SHA256 digest and a valid permission mode")
 		}
 
