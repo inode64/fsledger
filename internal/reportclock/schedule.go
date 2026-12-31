@@ -25,8 +25,16 @@ func Parse(expression, zone string) (*Schedule, error) {
 		return nil, fault.New("set the timezone separately from the cron schedule")
 	}
 
-	if len(strings.Fields(expression)) != 5 || zone == "" || strings.ContainsAny(zone, " \t\n\r") {
+	fields := strings.Fields(expression)
+	if len(fields) != 5 || zone == "" || strings.ContainsAny(zone, " \t\n\r") {
 		return nil, fault.New("a five-field cron schedule and an explicit timezone are required")
+	}
+
+	for _, field := range fields {
+		err := validateField(field)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	location, err := time.LoadLocation(zone)
@@ -43,6 +51,21 @@ func Parse(expression, zone string) (*Schedule, error) {
 	}
 
 	return &Schedule{calendar: calendar, location: location}, nil
+}
+
+// The cron parser drops empty list items and treats a range like *-5 as the entire field.
+func validateField(field string) error {
+	for item := range strings.SplitSeq(field, ",") {
+		if item == "" {
+			return fault.New("cron lists cannot contain empty items")
+		}
+
+		if strings.HasPrefix(item, "*-") || strings.HasPrefix(item, "?-") {
+			return fault.New("a cron range cannot start with a wildcard")
+		}
+	}
+
+	return nil
 }
 
 // Next returns the next absolute instant; nonexistent local times are skipped, and repeated ones occur twice. It

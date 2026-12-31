@@ -108,6 +108,30 @@ func TestInvalidSchedules(t *testing.T) {
 	}
 }
 
+func TestCronRangesAndLists(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		expression string
+		valid      bool
+	}{
+		{"*-5 3 * * *", false},
+		{"15 3 * * ?-FRI", false},
+		{"10,*-5 3 * * *", false},
+		{"5,,15 3 * * *", false},
+		{"5, 3 * * *", false},
+		{"15 3 * * ,MON", false},
+		{"0-5 3 * * *", true},
+		{"*/5 3 * * *", true},
+		{"5,15 3 * * MON-FRI", true},
+	} {
+		_, err := reportclock.Parse(test.expression, "UTC")
+		if (err == nil) != test.valid {
+			t.Errorf("schedule %q: valid=%v error=%v", test.expression, test.valid, err)
+		}
+	}
+}
+
 func TestTabSeparatedSchedule(t *testing.T) {
 	t.Parallel()
 
