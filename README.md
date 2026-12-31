@@ -434,9 +434,12 @@ sudo fsledger check -c /etc/fsledger/fsledger.yaml
 sudo fsledger doctor -c /etc/fsledger/fsledger.yaml
 ```
 
-`check` validates the options and selected paths. `doctor` checks the environment's
-capabilities and shows the available detectors. For an initial foreground run,
-with the service stopped:
+`check` validates the options and selected paths. If you specify a port in a mail DSN,
+Slack webhook, AI endpoint or Git URL, it must be between 1 and 65535. A successful
+check does not establish that the remote service is reachable.
+
+`doctor` checks the environment's capabilities and shows the available detectors.
+For an initial foreground run with the service stopped:
 
 ```sh
 sudo fsledger run -c /etc/fsledger/fsledger.yaml
@@ -783,10 +786,13 @@ fsledger status
 fsledger flush --repository system
 ```
 
-`check --effective` shows the resolved configuration without credentials. `check --recipients`
-asks the mail server of each email notifier whether it accepts the sender and the recipients,
-without sending anything: run it after changing an address. `status` brings
-together repositories, detectors, scans, pending changes, and Git publication. `flush`
+`check --effective` shows the resolved configuration with mail DSNs and webhook URLs
+redacted. After changing an email address, run `check --recipients` separately. It
+contacts each configured mail server to check the sender and recipients, then ends
+the session before sending a message. Slack webhooks are listed as `not checked`.
+
+`status` brings together repositories, detectors, scans, pending changes and Git
+publication. `flush`
 asynchronously requests processing of deferred Git changes; check `status` afterward
 to confirm the result. A repository that fails is retried automatically while the others
 keep running. Options a command does not use, such as `--repository` with `status`, are

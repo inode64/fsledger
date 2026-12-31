@@ -63,6 +63,8 @@ locations are writable; fanotify and Audit require additional privileges.
 .TP
 .B check
 Validate strict YAML, source patterns, exclusions and location conflicts.
+Check that explicit ports in mail DSNs, Slack webhooks, AI endpoints and Git
+URLs are between 1 and 65535. This does not test connectivity.
 Render notification templates as described in fsledger.yaml(5).
 Report how many sources are present, absent or skipped; absent ones are valid.
 Does not create files, log destinations or repositories. --effective prints

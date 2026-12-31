@@ -4,6 +4,8 @@ fsledger.yaml \- fsledger configuration
 .SH DESCRIPTION
 The default file is /etc/fsledger/fsledger.yaml. Use -c to select another file.
 Each file contains one YAML document, with strict keys and no duplicates.
+An explicit port in a mail DSN, Slack webhook, AI endpoint or Git URL must
+be between 1 and 65535, inclusive. Omit the port to use the service default.
 Source and state paths must be clean and absolute. Restart to apply changes;
 only the on-disk meaning of repository paths is re-read while running.
 .SH SETTINGS

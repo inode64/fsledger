@@ -454,9 +454,12 @@ sudo fsledger check -c /etc/fsledger/fsledger.yaml
 sudo fsledger doctor -c /etc/fsledger/fsledger.yaml
 ```
 
-`check` valida las opciones y las rutas seleccionadas. `doctor` comprueba las capacidades
-del entorno y muestra los detectores disponibles. Para una primera ejecución en primer
-plano, con el servicio detenido:
+`check` valida las opciones y las rutas seleccionadas. Si indicas un puerto en el DSN
+de correo, el webhook de Slack, el endpoint de IA o la URL de Git, debe estar entre
+1 y 65535. Una validación correcta no garantiza que el servicio remoto esté accesible.
+
+`doctor` comprueba las capacidades del entorno y muestra los detectores disponibles.
+Para una primera ejecución en primer plano, con el servicio detenido:
 
 ```sh
 sudo fsledger run -c /etc/fsledger/fsledger.yaml
@@ -812,10 +815,14 @@ fsledger status
 fsledger flush --repository system
 ```
 
-`check --effective` muestra la configuración resuelta sin credenciales. `check --recipients`
-pregunta al servidor de correo de cada notificador de email si acepta el remitente y los
-destinatarios, sin enviar nada: úsalo después de cambiar una dirección. `status` reúne
-repositorios, detectores, escaneos, cambios pendientes y publicación Git. `flush` solicita
+`check --effective` muestra la configuración resuelta y oculta los DSN de correo y las
+URL de los webhooks. Después de cambiar una dirección, ejecuta `check --recipients` por
+separado. Consulta a cada servidor de correo si acepta el remitente y los destinatarios
+y cierra la sesión antes de enviar el mensaje. Los webhooks de Slack aparecen como
+`not checked`.
+
+`status` reúne repositorios, detectores, escaneos, cambios pendientes y publicación Git.
+`flush` solicita
 de forma asíncrona procesar los cambios Git aplazados; consulta después `status` para
 comprobar el resultado. Un repositorio que falla se reintenta automáticamente mientras los
 demás siguen funcionando. Las opciones que un comando no usa, como `--repository` con
