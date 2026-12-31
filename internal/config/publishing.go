@@ -50,10 +50,18 @@ func (c *Config) validatePublishing() error {
 }
 
 func validateRemote(remote string) error {
+	if strings.ContainsRune(remote, 0) {
+		return fault.New("Git remote must not contain a NUL byte")
+	}
+
 	if remote == "" || validObjectName(remote) || filepath.IsAbs(remote) {
 		return nil
 	}
 
+	return validateRemoteURL(remote)
+}
+
+func validateRemoteURL(remote string) error {
 	endpoint, err := url.Parse(remote)
 	if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "ssh" && endpoint.Scheme != httpsScheme) ||
 		endpoint.RawQuery != "" || endpoint.Fragment != "" {
@@ -65,6 +73,10 @@ func validateRemote(remote string) error {
 		if password || endpoint.Scheme == httpsScheme {
 			return fault.New("Git remote credentials must be configured outside the URL")
 		}
+	}
+
+	if endpoint.Scheme == "ssh" && endpoint.Path == "" {
+		return fault.New("SSH Git remote requires a repository path")
 	}
 
 	return validateEndpointPort(endpoint, "Git remote")

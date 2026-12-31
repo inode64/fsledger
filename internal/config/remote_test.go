@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,30 @@ import (
 
 	"github.com/inode64/fsledger/internal/config"
 )
+
+func TestGitRemotePaths(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		remote string
+		valid  bool
+	}{
+		{"ssh://git.example", false},
+		{"ssh://git@git.example:2222", false},
+		{"ssh://git@git.example:2222/project.git", true},
+		{"ssh://git.example/", true},
+		{"https://git.example", true},
+		{"/srv/repo\x00.git", false},
+		{"/srv/repo.git", true},
+	} {
+		doc := fmt.Sprintf("storage: {git: {remote: %q}}", test.remote)
+
+		_, err := config.Parse(strings.NewReader(doc))
+		if (err == nil) != test.valid {
+			t.Errorf("remote %q: valid=%v error=%v", test.remote, test.valid, err)
+		}
+	}
+}
 
 // Every push writes into a path remote: watched, it would be recorded again after each publication.
 func TestLocalRemoteStaysOutsideSourcesAndState(t *testing.T) {
