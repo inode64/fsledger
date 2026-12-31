@@ -38,8 +38,14 @@ func (w *worker) loop(ctx context.Context) error {
 		case now := <-tick.C:
 			w.checkScanSchedule(now)
 			w.flush(ctx, now)
-			w.syncRemote(ctx, now)
-			w.deduplicate(ctx)
+
+			if ctx.Err() == nil {
+				w.syncRemote(ctx, now)
+			}
+
+			if ctx.Err() == nil {
+				w.deduplicate(ctx)
+			}
 		case <-statusTick.C:
 			requestErr := w.checkFlushRequest()
 			if requestErr != nil {
@@ -159,8 +165,13 @@ func (w *worker) stopDeadline() time.Time {
 	return time.Unix(0, requested).Add(shutdownGrace)
 }
 
-func (w *worker) flush(ctx context.Context, now time.Time) {
-	ctx, cancel := operationContext(ctx)
+func (w *worker) flush(parent context.Context, now time.Time) {
+	// The grace period lets the current operation finish. Only a live parent can start another.
+	if parent.Err() != nil {
+		return
+	}
+
+	ctx, cancel := operationContext(parent)
 	defer cancel()
 
 	w.announceError(ctx)
@@ -176,8 +187,31 @@ func (w *worker) flush(ctx context.Context, now time.Time) {
 		w.settleScheduledReconciliation(now)
 	}
 
+	w.flushGroups(ctx, parent, now)
+
+	if parent.Err() != nil {
+		return
+	}
+
+	w.flushReconciliation(ctx, now)
+
+	if parent.Err() != nil {
+		return
+	}
+
+	err := w.settleRecovery(ctx, now)
+	if err != nil {
+		w.logger.Warn("cannot queue repository recovery", "error", err)
+	}
+}
+
+func (w *worker) flushGroups(ctx, parent context.Context, now time.Time) {
 	for _, group := range w.manager.DueWithAttributionDelay(now, w.dirty, w.auditDelay()) {
 		w.checkLosses()
+
+		if parent.Err() != nil {
+			return
+		}
 
 		if w.contaminated {
 			break
@@ -192,13 +226,6 @@ func (w *worker) flush(ctx context.Context, now time.Time) {
 			w.contaminated = true
 			w.dirty = true
 		}
-	}
-
-	w.flushReconciliation(ctx, now)
-
-	err := w.settleRecovery(ctx, now)
-	if err != nil {
-		w.logger.Warn("cannot queue repository recovery", "error", err)
 	}
 }
 

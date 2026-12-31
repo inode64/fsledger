@@ -263,3 +263,37 @@ func TestDroppedMarkerOutlivesOlderQueuedEvents(t *testing.T) {
 		}
 	}
 }
+
+type stoppingDetector struct {
+	*queuedDetector
+
+	stop context.CancelFunc
+}
+
+func (detector *stoppingDetector) Dirty() bool {
+	detector.stop()
+
+	return false
+}
+
+func TestStopDuringFlushStartsNoScanOrDedupe(t *testing.T) {
+	t.Parallel()
+	runner := makeWorker(t)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	runner.cfg.Watch.Reconcile.OnStop = false
+	runner.watchers = []watcher.Watcher{
+		&stoppingDetector{queuedDetector: &queuedDetector{Queue: watcher.NewQueue(1)}, stop: cancel},
+	}
+	runner.dirty, runner.dedupeDue = true, true
+	runner.scans = new(scanSchedule)
+	previous := new(DedupeStatus)
+	runner.status.Dedupe = previous
+
+	err := runner.loop(ctx)
+	if err != nil || !runner.status.Scan.Started.IsZero() || runner.status.Dedupe != previous {
+		t.Fatal("stop started another pass", runner.status.Scan, runner.status.Dedupe, err)
+	}
+}
