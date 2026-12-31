@@ -238,6 +238,46 @@ func TestOutOfOrderNotificationsDoNotShortenDebounce(t *testing.T) {
 	}
 }
 
+func TestOutOfOrderDetectorDeadlines(t *testing.T) {
+	t.Parallel()
+
+	first := time.Now()
+	last := first.Add(200 * time.Millisecond)
+	inotify := event.Raw{Path: replacedPath, Backend: event.Inotify, Operation: event.Write}
+	fanotify := event.Raw{Path: replacedPath, Backend: event.Fanotify, Operation: event.Write, Actor: actor(1, 1, 1000)}
+	other := fanotify
+	other.Actor = actor(2, 2, 1001)
+
+	for _, test := range []struct {
+		name           string
+		earlier, later event.Raw
+		maxDelay       time.Duration
+		wantKnown      bool
+	}{
+		{"enrichment keeps debounce", fanotify, inotify, 10 * time.Second, true},
+		{"duplicate keeps maximum delay", inotify, fanotify, time.Second, true},
+		{"conflict keeps debounce", fanotify, other, 10 * time.Second, false},
+	} {
+		manager := grouping.New(policy(), time.Second, test.maxDelay)
+		test.earlier.Time, test.later.Time = first, last
+		manager.Add(test.later)
+		manager.Add(test.earlier)
+
+		deadline := first.Add(min(test.maxDelay, last.Sub(first)+time.Second))
+		if early := manager.DueWithAttributionDelay(deadline.Add(-time.Nanosecond), false, 0); len(early) != 0 {
+			t.Errorf("%s: flushed early", test.name)
+
+			continue
+		}
+
+		groups := manager.DueWithAttributionDelay(deadline, false, 0)
+		if len(groups) != 1 || groups[0].Actor.Known != test.wantKnown ||
+			!groups[0].First.Equal(first) || !groups[0].Last.Equal(last) {
+			t.Errorf("%s: groups at deadline: %+v", test.name, groups)
+		}
+	}
+}
+
 func TestClearReleasesPathMemberships(t *testing.T) {
 	t.Parallel()
 

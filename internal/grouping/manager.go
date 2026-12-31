@@ -132,6 +132,7 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 
 	// A duplicate leaves path memberships intact. Collecting overlaps can detach them.
 	if group := m.duplicate(raw, key); group != nil {
+		group.First = minTime(raw.Time, group.First)
 		group.Last = maxTime(raw.Time, group.Last)
 
 		return group
@@ -168,8 +169,8 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 	group.Paths[raw.Path] = raw
 	m.paths.Set(raw.Path, key)
 
-	group.Last = maxTime(raw.Time, group.Last)
 	group.First = minTime(overlaps.first, group.First)
+	group.Last = maxTime(overlaps.last, group.Last)
 
 	if raw.Reason != "" {
 		group.Reason = raw.Reason
@@ -180,8 +181,16 @@ func (m *Manager) place(raw event.Raw) *event.Group {
 
 type collisions struct {
 	first    time.Time
+	last     time.Time
 	moved    map[string]event.Raw
 	conflict bool
+}
+
+// Detectors can deliver overlapping events out of order. Moving a path must
+// preserve both the start of the wait and the most recent activity.
+func (c *collisions) includeTimes(group *event.Group) {
+	c.first = minTime(group.First, c.first)
+	c.last = maxTime(group.Last, c.last)
 }
 
 func sameWrite(previous, raw event.Raw) bool {
@@ -276,6 +285,7 @@ func (m *Manager) groupActor(actor event.Actor) event.Actor {
 func (m *Manager) collect(raw event.Raw, key string) *collisions {
 	result := &collisions{
 		first:    raw.Time,
+		last:     raw.Time,
 		moved:    make(map[string]event.Raw),
 		conflict: false,
 	}
@@ -329,7 +339,7 @@ func (m *Manager) release(result *collisions, key string, paths []string) {
 		m.paths.Delete(path)
 	}
 
-	result.first = minTime(group.First, result.first)
+	result.includeTimes(group)
 
 	if len(group.Paths) == 0 {
 		delete(m.groups, key)
@@ -343,7 +353,7 @@ func (c *collisions) inspect(group *event.Group, path string, raw event.Raw) {
 		c.moved[path] = previous
 	}
 
-	c.first = minTime(group.First, c.first)
+	c.includeTimes(group)
 
 	delete(group.Paths, path)
 }
