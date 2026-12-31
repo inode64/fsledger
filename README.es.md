@@ -640,6 +640,12 @@ segundos sin cambios, para no confirmar a medias un fichero que se reescribe cad
 Una reconciliación programada los espera.
 Todo correo, sea aviso o informe, termina con una firma con la versión de fsledger y
 la URL del proyecto; los mensajes de Slack no la llevan.
+
+Para Slack, fsledger divide los mensajes largos por los saltos de línea siempre que puede.
+Cada envío admite hasta 12.000 caracteres después de escapar `&`, `<` y `>`. Si falla una
+parte y el texto del mensaje sigue igual, el reintento empieza por la primera parte sin
+confirmar.
+
 `notifications.ignore` filtra avisos de cambios por usuario, comando o ruta; no altera
 el inventario ni los informes. `commit.defer` permite
 aplazar commits de rutas o actores concretos hasta otro cambio no aplazado o un `flush`.

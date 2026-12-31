@@ -616,6 +616,11 @@ changes are enough, so that a file rewritten every minute is not committed halfw
 A scheduled reconciliation waits for them.
 Every email, alert or report, ends with a signature naming the fsledger version and
 the project URL; Slack messages carry none.
+
+For Slack, fsledger splits long messages at line breaks where possible. Each post holds
+up to 12,000 characters after escaping `&`, `<` and `>`. If a later part fails and the
+message text stays the same, the retry starts at the first unconfirmed part.
+
 `notifications.ignore` filters change alerts by user, command, or path; it does not alter
 the inventory or reports. `commit.defer` lets you defer commits
 for specific paths or actors until another non-deferred change or a `flush`.
