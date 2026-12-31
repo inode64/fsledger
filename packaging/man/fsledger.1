@@ -256,8 +256,10 @@ Existing entries are kept with
 .B always
 keeping their mode and owner, or replaced only when the commit is newer with
 .BR newer .
-Restored files and symbolic links take the commit's modification time, so newer
-can advance a previously restored version.
+Restored files and symbolic links take the commit's timestamp.
+With \-\-overwrite newer, repeating the restore while that timestamp is
+unchanged reports skipped with the reason "same modification time".
+This comparison does not check the contents.
 An existing file kept by the overwrite policy counts as skipped.
 Type conflicts, missing sources and inaccessible destinations count as failed.
 The command tries the remaining sources and exits with status 1 if any failed.

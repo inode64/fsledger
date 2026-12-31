@@ -968,9 +968,14 @@ sudo fsledger restore --repository system --date 2026-10-25T02:30:00+02:00 \
 ```
 
 With `--overwrite off` (the default) existing files are left alone. `always`
-replaces them keeping their mode and owner; `newer` replaces them only when the chosen
-commit is later than the file. Restored files and symlinks take the commit's modification
-time, so `newer` can advance a previously restored version. Symlinks are never followed: a destination directory that
+replaces them keeping their mode and owner. `newer` replaces a file or symlink only
+when the chosen commit is later than the destination's modification time.
+Restored files and symlinks take the commit's timestamp. Repeating the same restore
+with `--overwrite newer` therefore reports `skipped` with `same modification time`
+if that timestamp is unchanged. This check compares timestamps only. The contents
+can still differ.
+
+Symlinks are never followed: a destination directory that
 is or lies below one is refused, and entries below a symlink or a failed directory fail.
 `--dry-run` prints the plan without writing. Git records no permissions besides the executable
 bit: files that did not exist are created with mode 0644 or 0755 and directories with 0755, so

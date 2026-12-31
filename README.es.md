@@ -1010,9 +1010,13 @@ sudo fsledger restore --repository system --date 2026-10-25T02:30:00+02:00 \
 ```
 
 Con `--overwrite off` (por defecto) no se tocan los archivos existentes.
-`always` los sustituye conservando modo y propietario; `newer` solo si el commit elegido
-es posterior al archivo. Los archivos y enlaces restaurados toman la fecha de modificación
-del commit, para que `newer` pueda actualizar una versión recuperada anteriormente.
+`always` los sustituye conservando modo y propietario. `newer` solo sustituye un
+archivo o enlace simbólico si el commit elegido es posterior a la fecha de modificación
+del destino. Los archivos y enlaces restaurados toman la fecha del commit. Si repites
+la restauración con `--overwrite newer` y esa fecha sigue intacta, aparece `skipped`
+con el motivo `same modification time`. Solo se comparan las fechas. El contenido
+puede ser distinto.
+
 Nunca se siguen enlaces simbólicos: se rechaza un directorio
 destino que sea un enlace o esté bajo uno, y fallan las entradas bajo un enlace o bajo un
 directorio que falló. `--dry-run` muestra el plan sin escribir. Git no guarda más permisos
