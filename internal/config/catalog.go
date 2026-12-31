@@ -182,15 +182,14 @@ func configurationPath(path string) (string, error) {
 	return canonical, nil
 }
 
-func objectName(path string) string {
+// Directories select only YAML files. An explicitly listed file may have any suffix.
+func objectName(path string) (string, bool) {
 	name := filepath.Base(path)
-
-	extension := filepath.Ext(name)
-	if extension == ".yaml" || extension == ".yml" {
-		name = strings.TrimSuffix(name, extension)
+	if stem, found := strings.CutSuffix(name, ".yaml"); found {
+		return stem, true
 	}
 
-	return name
+	return strings.CutSuffix(name, ".yml")
 }
 
 func (loader *catalogLoader) catalog(base string, paths []string, visit func(string, string) error) error {
@@ -209,7 +208,9 @@ func (loader *catalogLoader) catalog(base string, paths []string, visit func(str
 		}
 
 		if !info.IsDir() {
-			err = visit(objectName(path), path)
+			name, _ := objectName(path)
+
+			err = visit(name, path)
 			if err != nil {
 				return err
 			}
@@ -287,12 +288,12 @@ func (*catalogLoader) directory(path string, visit func(string, string) error) e
 	}
 
 	for _, entry := range entries {
-		extension := filepath.Ext(entry.Name())
-		if entry.IsDir() || (extension != ".yaml" && extension != ".yml") {
+		name, isYAML := objectName(entry.Name())
+		if entry.IsDir() || !isYAML {
 			continue
 		}
 
-		err = visit(objectName(entry.Name()), filepath.Join(path, entry.Name()))
+		err = visit(name, filepath.Join(path, entry.Name()))
 		if err != nil {
 			return err
 		}
