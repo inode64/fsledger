@@ -57,25 +57,18 @@ func resetScanChoice(
 	schedule *string,
 ) error {
 	intervalValue, hasInterval := fields[intervalKey]
-
 	scheduleValue, hasSchedule := fields[scheduleKey]
-	if hasInterval && hasSchedule {
+
+	switch {
+	case hasInterval && hasSchedule:
 		return fault.New(intervalKey + " and " + scheduleKey + " are mutually exclusive")
-	}
-
-	if hasInterval {
-		if intervalValue == nil {
-			return fault.New(intervalKey + " must not be null")
-		}
-
+	case hasInterval && intervalValue == nil:
+		return fault.New(intervalKey + " must not be null")
+	case hasSchedule && scheduleValue == nil:
+		return fault.New(scheduleKey + " must not be null")
+	case hasInterval:
 		*schedule = ""
-	}
-
-	if hasSchedule {
-		if scheduleValue == nil {
-			return fault.New(scheduleKey + " must not be null")
-		}
-
+	case hasSchedule:
 		*interval = 0
 	}
 
