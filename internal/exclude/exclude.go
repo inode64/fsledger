@@ -24,7 +24,7 @@ func New(patterns ...string) (*Matcher, error) {
 	normalized := make([]string, 0, len(patterns))
 
 	for _, pattern := range patterns {
-		clean, err := normalize(pattern)
+		clean, _, err := normalize(pattern)
 		if err != nil {
 			return nil, err
 		}
@@ -35,17 +35,17 @@ func New(patterns ...string) (*Matcher, error) {
 	return &Matcher{rules: compile(normalized), protected: nil}, nil
 }
 
-// normalize drops empty components, which clean candidates never contain: "//"
-// collapses and a trailing slash, gitignore's "this directory", reduces to the
-// directory, which already excludes its contents because Match checks ancestors.
-// "." and ".." have no such reading and are rejected.
-func normalize(pattern string) (string, error) {
+// normalize collapses empty components and reports an unescaped trailing slash.
+// Only selections need that distinction, since exclusions already check ancestors.
+func normalize(pattern string) (string, bool, error) {
 	invalid := fmt.Sprintf("invalid exclusion %q", pattern)
-	kept := make([]string, 0, strings.Count(pattern, "/")+1)
+	parts := components(pattern)
+	directory := len(parts) > 1 && parts[len(parts)-1] == ""
+	kept := parts[:0]
 
-	for _, component := range components(pattern) {
+	for _, component := range parts {
 		if component == "." || component == ".." {
-			return "", fault.New(invalid + `: "." and ".." components never match; write the clean path`)
+			return "", false, fault.New(invalid + `: "." and ".." components never match; write the clean path`)
 		}
 
 		if component != "" {
@@ -59,10 +59,10 @@ func normalize(pattern string) (string, error) {
 	}
 
 	if clean == "" || !doublestar.ValidatePattern(clean) {
-		return "", fault.New(invalid)
+		return "", false, fault.New(invalid)
 	}
 
-	return clean, nil
+	return clean, directory, nil
 }
 
 // Selection normalizes an allowlist pattern as New does, for doublestar to match
@@ -70,12 +70,12 @@ func normalize(pattern string) (string, error) {
 // contents stay unselected unless a trailing slash names the directory: it then
 // becomes "dir/**", the directory and everything below it.
 func Selection(pattern string) (string, error) {
-	clean, err := normalize(pattern)
+	clean, directory, err := normalize(pattern)
 	if err != nil {
 		return "", err
 	}
 
-	if parts := components(pattern); len(parts) > 1 && parts[len(parts)-1] == "" {
+	if directory {
 		clean = strings.TrimSuffix(clean, "/") + "/**"
 	}
 
@@ -85,7 +85,7 @@ func Selection(pattern string) (string, error) {
 // components splits at separators. A backslash escapes the next byte, so an
 // escaped separator stays inside its component as written.
 func components(pattern string) []string {
-	var parts []string
+	parts := make([]string, 0, strings.Count(pattern, "/")+1)
 
 	start, escaped := 0, false
 
