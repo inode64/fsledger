@@ -352,6 +352,10 @@ func (s *run) decide(parent int, name string, kind fs.FileMode) (fs.FileInfo, ac
 	case s.options.Policy == Always, s.options.Policy == Newer && s.options.Committed.After(existing.ModTime()):
 		return existing, actionRestore, ""
 	case s.options.Policy == Newer:
+		if s.options.Committed.Equal(existing.ModTime()) {
+			return nil, actionSkip, "same modification time"
+		}
+
 		return nil, actionSkip, "destination is newer"
 	default:
 		return nil, actionSkip, "exists"

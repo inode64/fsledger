@@ -268,20 +268,26 @@ func TestApplyAlwaysReplacesKeepingModeAndOwner(t *testing.T) {
 }
 
 func TestApplyNewerComparesCommitDateWithDestination(t *testing.T) {
+	const localBody = "local"
+
 	t.Parallel()
 
 	destination := t.TempDir()
-	writeFile(t, filepath.Join(destination, "older"), "local", 0o644, committed.Add(-time.Hour))
-	writeFile(t, filepath.Join(destination, "newer"), "local", 0o644, committed.Add(time.Hour))
+	writeFile(t, filepath.Join(destination, "older"), localBody, 0o644, committed.Add(-time.Hour))
+	writeFile(t, filepath.Join(destination, "newer"), localBody, 0o644, committed.Add(time.Hour))
+	writeFile(t, filepath.Join(destination, "equal"), localBody, 0o644, committed)
 
-	result := apply(t, restore.Newer, destination, file(prefix+"/older", "archived"), file(prefix+"/newer", "archived"))
-	if result.summary != (restore.Summary{Restored: 1, Skipped: 1, Failed: 0}) ||
-		!strings.Contains(result.output.String(), "skipped "+destination+"/newer: destination is newer") {
+	result := apply(t, restore.Newer, destination,
+		file(prefix+"/older", "archived"), file(prefix+"/newer", "archived"), file(prefix+"/equal", "archived"))
+	if result.summary != (restore.Summary{Restored: 1, Skipped: 2, Failed: 0}) ||
+		!strings.Contains(result.output.String(), "skipped "+destination+"/newer: destination is newer") ||
+		!strings.Contains(result.output.String(), "skipped "+destination+"/equal: same modification time") {
 		t.Fatal(result.summary, result.output.String())
 	}
 
 	if readFile(t, filepath.Join(destination, "older")) != "archived" ||
-		readFile(t, filepath.Join(destination, "newer")) != "local" {
+		readFile(t, filepath.Join(destination, "newer")) != localBody ||
+		readFile(t, filepath.Join(destination, "equal")) != localBody {
 		t.Fatal("newer policy replaced the wrong file")
 	}
 }
