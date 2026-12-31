@@ -34,13 +34,22 @@ func withFooter(body string) string {
 	return strings.TrimRight(body, "\n") + "\n" + emailFooter()
 }
 
-func (sender *Sender) email(ctx context.Context, notifier config.Notifier, rendered renderedNotification) error {
+func (sender *Sender) prepareEmail(notifier config.Notifier) (*mail.Client, *mail.Msg, error) {
 	client, err := sender.emailClient(notifier)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
 	message, err := addressedEmail(notifier)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return client, message, nil
+}
+
+func (sender *Sender) email(ctx context.Context, notifier config.Notifier, rendered renderedNotification) error {
+	client, message, err := sender.prepareEmail(notifier)
 	if err != nil {
 		return err
 	}

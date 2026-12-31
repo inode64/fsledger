@@ -15,12 +15,7 @@ import (
 // returns the refused addresses with their SMTP code. The session ends before DATA, so nothing is sent. An
 // error means that the relay did not answer about every address.
 func (sender *Sender) RefusedRecipients(ctx context.Context, notifier config.Notifier) ([]string, error) {
-	client, err := sender.emailClient(notifier)
-	if err != nil {
-		return nil, err
-	}
-
-	message, err := addressedEmail(notifier)
+	client, message, err := sender.prepareEmail(notifier)
 	if err != nil {
 		return nil, err
 	}
