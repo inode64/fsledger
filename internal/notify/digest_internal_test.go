@@ -100,3 +100,29 @@ func TestEmailDigestCountsTheDeliveredBody(t *testing.T) {
 		}
 	}
 }
+
+func TestDigestChunkSearchesCompactPrefixesBeforeDetailedOnes(t *testing.T) {
+	t.Parallel()
+
+	deliveries := make([]catalog.Delivery, 5)
+	for index, count := range []int{100, 100, 50, 1, 1} {
+		deliveries[index].ID = int64(index + 1)
+		deliveries[index].Message = catalog.Message{Event: config.NotificationChange, Count: count}
+	}
+
+	body := "{{if or .Detailed (gt .Count 251)}}" + strings.Repeat("x", digestSlackRunes+1) + "{{end}}compact"
+	sender := New(map[string]config.Template{"compact-prefix": parsedTemplate(t, "Notice", body)})
+	notifier := config.Notifier{
+		Type:     config.NotifierSlack,
+		Template: "compact-prefix",
+		DSN:      "",
+		From:     "",
+		To:       nil,
+		URL:      "",
+	}
+
+	chunk, rendered := sender.digestChunk(notifier, catalog.MergeMessages(deliveries)[0])
+	if chunk.Message.Count != 251 || rendered == nil || rendered.body != "compact" {
+		t.Fatal("missed the compact prefix", chunk.Message.Count)
+	}
+}

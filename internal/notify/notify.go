@@ -475,7 +475,7 @@ func (sender *Sender) digestChunk(
 	}
 
 	upper := len(digest.Deliveries)
-	paths := 0
+	paths, detailed := 0, 0
 
 	for index, delivery := range digest.Deliveries {
 		if index > 0 && paths+delivery.Message.Count > digestMaxPaths {
@@ -485,6 +485,9 @@ func (sender *Sender) digestChunk(
 		}
 
 		paths += delivery.Message.Count
+		if paths <= digest.Message.DetailLimit() {
+			detailed = index + 1
+		}
 	}
 
 	candidate := mergedPrefix(digest, upper)
@@ -501,17 +504,27 @@ func (sender *Sender) digestChunk(
 
 	var bestRendered *renderedNotification
 
-	// Each prefix that fits is longer than the previous one, so the last one found is the longest.
-	sort.Search(upper-digestMinDeliveries, func(extra int) bool {
-		candidate = mergedPrefix(digest, digestMinDeliveries+extra)
+	// The first compact prefix can be smaller than the last detailed one.
+	// Search each rendering separately, preferring the longer compact prefixes.
+	search := func(start, end int) {
+		sort.Search(end-start, func(extra int) bool {
+			prefix := mergedPrefix(digest, start+extra)
 
-		rendered, fits := sender.digestFits(notifier, candidate.Message)
-		if fits {
-			best, bestRendered = candidate, &rendered
-		}
+			rendered, fits := sender.digestFits(notifier, prefix.Message)
+			if fits {
+				best, bestRendered = prefix, &rendered
+			}
 
-		return !fits
-	})
+			return !fits
+		})
+	}
+
+	split := min(upper, max(digestMinDeliveries, detailed+1))
+	search(split, upper)
+
+	if bestRendered == nil {
+		search(digestMinDeliveries, split)
+	}
 
 	return best, bestRendered
 }
