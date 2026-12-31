@@ -66,12 +66,7 @@ func (c *Config) Validate() error {
 		return err
 	}
 
-	err = c.validateLocalRemotes()
-	if err != nil {
-		return err
-	}
-
-	return c.validateDistinctRemotes()
+	return c.validateRemotes()
 }
 
 // validateDedupe keeps deduplication apart from monitoring. It changes the sources' extents, so it needs

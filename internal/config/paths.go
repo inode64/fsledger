@@ -20,7 +20,7 @@ func CleanAbsolute(path string) error {
 	return nil
 }
 
-// Overlaps reports whether either absolute path contains the other.
+// Overlaps reports whether either canonical path contains the other.
 func Overlaps(first, second string) bool {
 	return pathutil.Contains(first, second) || pathutil.Contains(second, first)
 }

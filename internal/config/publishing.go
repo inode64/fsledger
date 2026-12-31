@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -69,30 +70,32 @@ func validateRemote(remote string) error {
 	return validateEndpointPort(endpoint, "Git remote")
 }
 
-// validateLocalRemotes keeps path remotes out of state and away from every repository's sources:
-// each push writes into the remote, so a watched remote would be recorded again after every publication.
-// It runs once all sources are valid; remotes in DB repositories are never published.
-func (c *Config) validateLocalRemotes() error {
+// A watched remote would be recorded again after every push. Check the paths first, then use
+// the same resolved targets to detect conflicts between repositories.
+func (c *Config) validateRemotes() error {
 	reserved := c.InternalPaths()
+	localTargets := make(map[string]string)
 
 	for _, name := range c.Names() {
-		remote, local := c.pathRemote(name)
-		if !local {
+		locations := c.remoteLocations(name, trustedOwner)
+		if len(locations) == 0 {
 			continue
 		}
 
-		err := reservedRemote(name, c.remoteLocations(name, trustedOwner), reserved)
+		err := reservedRemote(name, locations, reserved)
 		if err != nil {
 			return err
 		}
 
-		err = overlappingRemote(name, remote, c)
+		err = overlappingRemote(name, locations[0], c)
 		if err != nil {
 			return err
 		}
+
+		localTargets[name] = locations[len(locations)-1]
 	}
 
-	return nil
+	return c.validateDistinctRemotes(localTargets)
 }
 
 // reservedRemote rejects a path remote that is, or whose trusted target is, inside state.
@@ -122,7 +125,7 @@ func overlappingRemote(name, remote string, cfg *Config) error {
 
 // Unrelated histories cannot share a branch, and Git cannot store both a ref and a ref below it.
 // A remote name may point anywhere and is not compared across repositories.
-func (c *Config) validateDistinctRemotes() error {
+func (c *Config) validateDistinctRemotes(localTargets map[string]string) error {
 	publishers := make(map[string][]string)
 
 	for _, name := range c.Names() {
@@ -131,10 +134,7 @@ func (c *Config) validateDistinctRemotes() error {
 			continue
 		}
 
-		remote, local := c.publishedPath(name)
-		if !local {
-			remote = settings.Remote
-		}
+		remote := cmp.Or(localTargets[name], settings.Remote)
 
 		for _, other := range publishers[remote] {
 			branch := c.Repositories[other].Storage.Git.Branch
@@ -143,7 +143,7 @@ func (c *Config) validateDistinctRemotes() error {
 					remote + " " + branch)
 			}
 
-			if pathutil.Contains(branch, settings.Branch) || pathutil.Contains(settings.Branch, branch) {
+			if Overlaps(branch, settings.Branch) {
 				return fault.New("repositories " + other + " and " + name + " publish conflicting Git branches: " +
 					branch + " and " + settings.Branch)
 			}
@@ -155,15 +155,16 @@ func (c *Config) validateDistinctRemotes() error {
 	return nil
 }
 
-// remoteLocations is the clean path remote plus the path Git publishes to when a trusted link resolves.
+// remoteLocations returns the clean configured path first and the publication target last.
 // A missing or untrusted link stays as written: publication already fails those, and following an
 // untrusted link here could be aimed at a reserved path to skip this check.
 func (c *Config) remoteLocations(name string, trusted func(uid uint32) bool) []string {
-	remote, local := c.pathRemote(name)
-	if !local {
+	repo := c.Repositories[name]
+	if repo.Type != RepositoryGit || !filepath.IsAbs(repo.Storage.Git.Remote) {
 		return nil
 	}
 
+	remote := filepath.Clean(repo.Storage.Git.Remote)
 	locations := []string{remote}
 
 	resolved, err := resolveGitRemote(remote, trusted)
@@ -172,32 +173,6 @@ func (c *Config) remoteLocations(name string, trusted func(uid uint32) bool) []s
 	}
 
 	return locations
-}
-
-// publishedPath is the path Git pushes to. A trusted link uses its target, so two links to one
-// repository collide; a missing or untrusted link keeps the path as written.
-func (c *Config) publishedPath(name string) (string, bool) {
-	remote, local := c.pathRemote(name)
-	if !local {
-		return "", false
-	}
-
-	resolved, err := resolveGitRemote(remote, trustedOwner)
-	if err != nil {
-		return remote, true
-	}
-
-	return resolved, true
-}
-
-// pathRemote returns the clean path remote of a Git repository; other repositories and remotes report false.
-func (c *Config) pathRemote(name string) (string, bool) {
-	repo := c.Repositories[name]
-	if repo.Type != RepositoryGit || !filepath.IsAbs(repo.Storage.Git.Remote) {
-		return "", false
-	}
-
-	return filepath.Clean(repo.Storage.Git.Remote), true
 }
 
 func validBranch(branch string) bool {
