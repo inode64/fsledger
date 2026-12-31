@@ -792,7 +792,7 @@ bloque en otro sitio, así que allí solo protege los archivos nodatacow.
 Si se detiene el servicio en plena pasada, `dedupe.result` indica `interrupted` incluso
 cuando la falta de espacio impidió compartir bloques. Los bloques ya compartidos se conservan.
 
-`fsledger dedupe --repository srv -c /etc/fsledger/dedupe.yaml` ejecuta una a demanda con
+`fsledger dedupe -c /etc/fsledger/dedupe.yaml --repository srv` ejecuta una a demanda con
 el servicio detenido. Una copia de trabajo de Git que comparte bloques con su fuente
 conserva los bloques antiguos, así que deduplica árboles que ningún repositorio Git del
 mismo sistema de archivos copie. Los detalles están en
@@ -832,6 +832,11 @@ aparece un aviso sobre esa fecha. En ese caso, comprueba el reloj del sistema.
 Con el paquete `bash-completion`, el tabulador completa los comandos, sus opciones y los nombres
 de los repositorios, que solo obtiene quien puede leer la configuración. Sin ese paquete, o con un
 binario instalado a mano, añade `source <(fsledger completion bash)` a `~/.bashrc`.
+
+Para completar nombres de repositorios de otra configuración, escribe `-c` y la ruta antes
+de `--repository`. Con los perfiles de ejemplo, si pulsas el tabulador al final de
+`fsledger dedupe -c /etc/fsledger/dedupe.yaml --repository s`, se completa `srv`.
+Después del separador `--`, fsledger deja de sugerir opciones.
 
 Para previsualizar un informe, detén el daemon y elige un repositorio cuyo catálogo
 ya haya registrado un periodo de informes. El ejemplo `web-polling` activa los informes

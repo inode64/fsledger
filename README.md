@@ -765,7 +765,7 @@ so there it only protects nodatacow files.
 If shutdown cuts the pass short, `dedupe.result` is `interrupted` even when low space
 prevented sharing. Files already sharing blocks keep them.
 
-`fsledger dedupe --repository srv -c /etc/fsledger/dedupe.yaml` runs one on demand while
+`fsledger dedupe -c /etc/fsledger/dedupe.yaml --repository srv` runs one on demand while
 the service is stopped. A Git worktree copy that shares blocks with its source keeps the
 old blocks, so deduplicate trees that no Git repository on the same filesystem copies.
 See [fsledger.yaml(5)](packaging/man/fsledger.yaml.5) for details.
@@ -802,6 +802,11 @@ seconds ahead, it warns about the timestamp. Check the system clock in that case
 With the `bash-completion` package, the Tab key completes the commands, their options and the
 names of the repositories, which only a user that can read the configuration gets. Without the
 package, or with a binary installed by hand, add `source <(fsledger completion bash)` to `~/.bashrc`.
+
+To complete repository names from another configuration, put `-c` and its path before
+`--repository`. With the example profiles, pressing Tab after
+`fsledger dedupe -c /etc/fsledger/dedupe.yaml --repository s` completes `srv`.
+After the `--` separator, fsledger stops suggesting options.
 
 To preview a report, stop the daemon and choose a repository whose catalog has
 recorded a reporting period. The example `web-polling` enables reports, while `system`
