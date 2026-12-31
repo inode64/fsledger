@@ -789,3 +789,31 @@ func TestRunRechecksChangedSourceOnDestinationRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestRunRegroupsTargetsOfIncompatibleSource(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	records := duplicates(t, root, "file-", 3, integrity.MinimumSharedSize, "x")
+
+	for _, refusal := range []int32{-int32(unix.EINVAL), -int32(unix.ETXTBSY)} {
+		var calls []request
+
+		sharing := fakeKernel(t, nil, &calls)
+		kernel := func(source int, value *unix.FileDedupeRange) error {
+			if filepath.Base(pathOf(t, int64(source))) != blamedSource {
+				return sharing(source, value)
+			}
+
+			for index := range value.Info {
+				value.Info[index].Status = refusal
+			}
+
+			return nil
+		}
+
+		summary, err := runOnce(t, records, []string{root}, kernel)
+		if err != nil || summary.Files != 1 || summary.Unsupported != 1 || len(calls) != 1 {
+			t.Errorf("summary %+v for %v: %v", summary, refusal, err)
+		}
+	}
+}

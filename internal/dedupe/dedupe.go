@@ -533,7 +533,7 @@ func (work *pass) ask(
 }
 
 // sourceAtFault counts the source, once, when the request failed because of it: it changed since it was
-// hashed, or several targets all differ from it. Blaming the targets instead would keep them from sharing
+// hashed, or several targets all differ from it or reject its layout. Blaming the targets would keep them from sharing
 // with each other, on every pass while that source sorts first in its group.
 func (work *pass) sourceAtFault(source *member, statuses []error) bool {
 	// A source can change between the kernel's initial size check and a destination comparison.
@@ -541,13 +541,24 @@ func (work *pass) sourceAtFault(source *member, statuses []error) bool {
 		return false
 	}
 
-	switch {
-	case errors.Is(integrity.CheckVersion(source.file, source.record), integrity.ErrUnstable):
+	if errors.Is(integrity.CheckVersion(source.file, source.record), integrity.ErrUnstable) {
 		work.summary.Changed++
-	case len(statuses) > 1 && !slices.ContainsFunc(statuses, func(status error) bool {
-		return !errors.Is(status, errDiffers)
-	}):
+
+		return true
+	}
+
+	if len(statuses) <= 1 {
+		return false
+	}
+
+	// A filesystem-wide refusal (EOPNOTSUPP or ENOTTY) cannot benefit from rotating the source.
+	switch {
+	case !slices.ContainsFunc(statuses, func(status error) bool { return !errors.Is(status, errDiffers) }):
 		work.summary.Differs++
+	case !slices.ContainsFunc(statuses, func(status error) bool {
+		return !errors.Is(status, unix.EINVAL) && !errors.Is(status, unix.ETXTBSY)
+	}):
+		work.summary.Unsupported++
 	default:
 		return false
 	}
