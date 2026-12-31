@@ -23,6 +23,9 @@ const (
 	responseLimit        = 4096
 	maxRetrySeconds      = int(catalog.MaxDeliveryDelay / time.Second)
 	slackPartSize        = 12000
+	slackAmpersand       = "&amp;"
+	slackLessThan        = "&lt;"
+	slackGreaterThan     = "&gt;"
 )
 
 var errLocalRateLimit = errors.New("slack delivery rate limited")
@@ -166,19 +169,35 @@ func (sender *Sender) slackParts(
 	return 0, nil
 }
 
-// slackPartEnd ends a part after its last complete line, because a path cut in two is no longer readable
-// evidence. Only a line longer than a part is cut.
+// Measure the escaped webhook text while keeping the saved offset in original runes.
+// Prefer complete lines so a path stays readable unless a single line exceeds the limit.
 func slackPartEnd(characters []rune, offset int) int {
-	limit := min(offset+slackPartSize, len(characters))
-	if limit == len(characters) {
-		return limit
-	}
+	size, lineEnd := 0, offset
 
-	for end := limit; end > offset; end-- {
-		if characters[end-1] == '\n' {
-			return end
+	for index := offset; index < len(characters); index++ {
+		switch characters[index] {
+		case '&':
+			size += len(slackAmpersand)
+		case '<':
+			size += len(slackLessThan)
+		case '>':
+			size += len(slackGreaterThan)
+		default:
+			size++
+		}
+
+		if size > slackPartSize {
+			if lineEnd > offset {
+				return lineEnd
+			}
+
+			return index
+		}
+
+		if characters[index] == '\n' {
+			lineEnd = index + 1
 		}
 	}
 
-	return limit
+	return len(characters)
 }

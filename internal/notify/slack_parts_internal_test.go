@@ -13,6 +13,7 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
 
 	"github.com/inode64/fsledger/internal/catalog"
 	"github.com/inode64/fsledger/internal/config"
@@ -323,4 +324,59 @@ func TestSlackPartsEndAtLineBoundaries(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The webhook receives escaped text, but a retry resumes at an offset in the original message.
+func TestSlackPartsBoundEscapedText(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		client, endpoint, accepted := partsWebhook(t, func(writer http.ResponseWriter, request int) bool {
+			if request == 2 {
+				writer.WriteHeader(http.StatusServiceUnavailable)
+
+				return true
+			}
+
+			return false
+		})
+
+		const escaped = "&amp;&lt;&gt;"
+
+		head := strings.Repeat("á", slackPartSize-len(escaped))
+		prefix := head + "&<>"
+		body := prefix + "&"
+
+		var saved catalog.Progress
+
+		ledger := partsLedger{
+			progress: catalog.Progress{},
+			record: func(progress catalog.Progress) error {
+				saved = progress
+
+				return nil
+			},
+		}
+		sender := New(nil)
+		sender.HTTP = client
+
+		_, err := sender.slackParts(t.Context(), endpoint, body, ledger)
+		if posted := accepted(); len(posted) == 1 && utf8.RuneCountInString(posted[0]) > slackPartSize {
+			t.Fatalf("first post has %d characters, limit %d", utf8.RuneCountInString(posted[0]), slackPartSize)
+		}
+
+		if err == nil || saved.Sent != utf8.RuneCountInString(prefix) {
+			t.Fatalf("want a saved prefix before the failed second post, got offset %d and %v", saved.Sent, err)
+		}
+
+		ledger.progress = saved
+
+		_, err = sender.slackParts(t.Context(), endpoint, body, ledger)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if posted := accepted(); !slices.Equal(posted, []string{head + escaped, "&amp;"}) {
+			t.Fatalf("expected a full escaped part and one ampersand after retry, got %d posts", len(posted))
+		}
+	})
 }

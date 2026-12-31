@@ -127,7 +127,7 @@ func New(templates map[string]config.Template) *Sender {
 	compiled[""] = builtinTemplate
 
 	return &Sender{
-		slackEscaper: strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;"),
+		slackEscaper: strings.NewReplacer("&", slackAmpersand, "<", slackLessThan, ">", slackGreaterThan),
 		mutex:        sync.Mutex{}, next: make(map[string]time.Time), sending: make(map[string]bool),
 		HTTP: &http.Client{
 			Transport: nil, Jar: nil,
