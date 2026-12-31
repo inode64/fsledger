@@ -159,3 +159,24 @@ func TestReportSelectionNormalizesLikeCommitSelection(t *testing.T) {
 		t.Fatal("report selection differs from commit selection", session.include)
 	}
 }
+
+func TestReportInputHonorsProfilesAboveDefault(t *testing.T) {
+	t.Parallel()
+
+	primary := testProfile("https://unused.invalid")
+	primary.MaxDiffBytes = 2 * config.DefaultAIDiffBytes
+	session := testSession(t, New(map[string]config.AIProfile{primaryName: primary}), primaryName)
+
+	items := make([]catalog.ReportItem, maxFiles)
+	for index := range items {
+		items[index].Detail.Path = []byte("/config")
+		items[index].Detail.Fields = []catalog.FieldChange{
+			{Field: strings.Repeat("x", config.DefaultAIDiffBytes/maxFiles), Before: "", After: ""},
+		}
+	}
+
+	size := len(session.reportInput(items))
+	if size <= config.DefaultAIDiffBytes || size > primary.MaxDiffBytes {
+		t.Fatal("configured report budget was ignored", size)
+	}
+}

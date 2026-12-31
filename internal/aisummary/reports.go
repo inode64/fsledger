@@ -45,8 +45,12 @@ func (session *Session) reportInput(items []catalog.ReportItem) string {
 	size := 0
 
 	limit := config.DefaultAIDiffBytes
-	for _, name := range session.names {
-		limit = min(limit, session.manager.profiles[name].MaxDiffBytes)
+
+	for index, name := range session.names {
+		sizeLimit := session.manager.profiles[name].MaxDiffBytes
+		if index == 0 || sizeLimit < limit {
+			limit = sizeLimit
+		}
 	}
 
 	for _, item := range items {
