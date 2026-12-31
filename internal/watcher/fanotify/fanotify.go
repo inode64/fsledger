@@ -212,6 +212,10 @@ func (w *Watcher) markTree(path string, verified map[string]bool) error {
 	info, err := os.Lstat(path)
 	// A name below a parent that became a file or a looping symlink is gone too: the parent has its own event.
 	if integrity.Replaced(err) {
+		if path == w.path {
+			w.unmarked.Store(true)
+		}
+
 		return nil
 	}
 
@@ -227,7 +231,7 @@ func (w *Watcher) markTree(path string, verified map[string]bool) error {
 	}
 
 	if !info.IsDir() {
-		return w.markExisting(filepath.Dir(path), verified)
+		return w.markParent(path, verified)
 	}
 
 	if w.matcher.Match(path) {
@@ -333,6 +337,12 @@ func (w *Watcher) refreshCoverage() {
 		w.loss(err.Error())
 
 		return
+	}
+
+	// A root can disappear between stat and the walk. Acknowledge the loss, but leave
+	// reconciliation enabled until a later refresh verifies coverage again.
+	if len(verified) == 0 {
+		w.unmarked.Store(true)
 	}
 
 	w.finishCoverageRefresh(epoch, verified)
@@ -564,9 +574,15 @@ func (w *Watcher) ignored(path string) bool {
 	return !pathutil.Contains(w.path, path) || w.matcher.Match(path)
 }
 
-// markExisting marks a directory unless it is gone or replaced, which its parent's events report.
-func (w *Watcher) markExisting(path string, verified map[string]bool) error {
-	return verify(path, w.mark(path), verified)
+func (w *Watcher) markParent(path string, verified map[string]bool) error {
+	parent := filepath.Dir(path)
+
+	markErr := w.mark(parent)
+	if path == w.path {
+		w.unmarked.Store(markErr != nil)
+	}
+
+	return verify(parent, markErr, verified)
 }
 
 func verify(path string, err error, verified map[string]bool) error {

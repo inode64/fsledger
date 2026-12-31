@@ -397,3 +397,28 @@ func identityOf(t *testing.T, path string) watcher.DirectoryIdentity {
 
 	return identity
 }
+
+func TestMissingFileRootKeepsPollingUntilParentIsMarked(t *testing.T) {
+	t.Parallel()
+	parent := t.TempDir()
+	detector := rememberedTree(t, parent)
+	detector.path = filepath.Join(parent, "missing")
+	detector.invalidateCoverage()
+	detector.refreshCoverage()
+
+	if !detector.PollingRequired() || detector.Covers(detector.path) {
+		t.Fatal("missing root lost both native coverage and polling")
+	}
+
+	err := os.WriteFile(detector.path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector.rememberMark(parent, identityOf(t, parent))
+	detector.refreshCoverage()
+
+	if detector.PollingRequired() || !detector.Covers(detector.path) {
+		t.Fatal("parent mark did not restore coverage")
+	}
+}
