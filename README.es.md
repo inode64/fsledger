@@ -965,8 +965,17 @@ directorio que falló. `--dry-run` muestra el plan sin escribir. Git no guarda m
 que el bit de ejecución: los archivos que no existían se crean con modo 0644 o 0755 y los
 directorios con 0755, así que recupera los archivos privados, como las claves, en un directorio
 al que solo entre root y ajusta su modo antes de devolverlos a su sitio. Tampoco se restauran
-propietario, ACL ni atributos extendidos. Un origen ausente o un destino inaccesible se
-notifica como fallo; se intentan recuperar los demás orígenes y el comando termina con error:
+propietario, ACL ni atributos extendidos.
+
+Consulta el resumen al terminar la restauración o la simulación. Con `--overwrite off`,
+un archivo existente del mismo tipo cuenta como omitido (`skipped`). Un conflicto de
+tipo, un origen ausente o un destino inaccesible cuentan como fallos (`failed`).
+fsledger sigue con los demás orígenes y termina con código 1 si alguno falla.
+
+Cada resultado ocupa una línea. Por ejemplo, en los nombres de archivo, un salto de
+línea se muestra como `\n` y una barra invertida como `\\`, incluso en los mensajes
+de fallo. Estas secuencias solo afectan a la salida. El nombre restaurado conserva
+sus bytes originales.
 
 ```sh
 sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh --destination /root/rescate/ssh

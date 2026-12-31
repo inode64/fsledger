@@ -926,8 +926,15 @@ is or lies below one is refused, and entries below a symlink or a failed directo
 bit: files that did not exist are created with mode 0644 or 0755 and directories with 0755, so
 restore private files, such as keys, into a directory that only root can enter and set their
 mode before putting them back. Ownership, ACLs and extended attributes are not restored either.
-A missing source or inaccessible destination is reported as a failure;
-the remaining sources are still attempted, and the command exits with an error:
+
+Read the summary after a restore or a dry run. With `--overwrite off`, an existing
+file of the same type counts as `skipped`. A type conflict, a missing source or an
+inaccessible destination counts as `failed`. fsledger still tries the remaining
+sources and exits with status 1 if any failed.
+
+Each result occupies one line. For example, a newline in a file name appears as
+`\n` and a literal backslash as `\\`, even in failure messages. These escapes
+affect only the output. The restored name keeps its original bytes.
 
 ```sh
 sudo fsledger restore --repository system --date "2026-10-01 09:00" /etc/ssh --destination /root/rescue/ssh

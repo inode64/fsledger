@@ -258,11 +258,12 @@ keeping their mode and owner, or replaced only when the commit is newer with
 .BR newer .
 Restored files and symbolic links take the commit's modification time, so newer
 can advance a previously restored version.
-Type conflicts are reported and skipped, and the command then exits with an
-error. A missing source or inaccessible destination does not prevent attempts
-to restore the remaining sources; all failures are counted in the final summary.
-Control characters, invalid UTF-8 and backslashes in the names printed are
-escaped.
+An existing file kept by the overwrite policy counts as skipped.
+Type conflicts, missing sources and inaccessible destinations count as failed.
+The command tries the remaining sources and exits with status 1 if any failed.
+Each result occupies one line, including in a dry run.
+Control characters, invalid UTF-8 and backslashes are escaped in both paths and
+failure messages. This does not change the names on disk.
 Symbolic links are never followed: a destination directory that is or
 lies below one is refused, and entries below a symbolic link or below a
 directory that failed are reported as failed. Git records no permissions besides
