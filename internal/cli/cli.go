@@ -80,20 +80,8 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 	}
 
 	// An unknown command is reported as such, whatever operands follow it.
-	if !slices.Contains(
-		[]string{
-			commandCheck,
-			"doctor",
-			"status",
-			commandFlush,
-			commandRun,
-			commandReport,
-			commandOutbox,
-			commandVerify,
-			commandDedupe,
-		},
-		command,
-	) {
+	if !repositoryCommand(command) &&
+		!slices.Contains([]string{commandCheck, commandDoctor, commandStatus, commandRun}, command) {
 		return fault.New(fmt.Sprintf("unknown command %q", command))
 	}
 
@@ -125,6 +113,12 @@ type options struct {
 	debug, effective, recipients, forgetUnmounted bool
 }
 
+// repositoryCommand identifies the commands in runConfigured that take --repository.
+// Restore parses its own flags.
+func repositoryCommand(command string) bool {
+	return slices.Contains([]string{commandFlush, commandReport, commandOutbox, commandVerify, commandDedupe}, command)
+}
+
 // misplacedFlag rejects an option given to a command that would ignore it silently.
 func misplacedFlag(flags *flag.FlagSet, command string) error {
 	var err error
@@ -138,9 +132,7 @@ func misplacedFlag(flags *flag.FlagSet, command string) error {
 		case "effective", "recipients":
 			accepted = command == commandCheck
 		case "repository":
-			accepted = slices.Contains(
-				[]string{commandFlush, commandReport, commandOutbox, commandVerify, commandDedupe}, command,
-			)
+			accepted = repositoryCommand(command)
 		case "forget-unmounted":
 			accepted = command == commandVerify
 		}
@@ -162,9 +154,9 @@ func dispatch(
 	switch command {
 	case commandCheck:
 		return checkCommand(context.Background(), stdout, cfg, switches)
-	case "doctor":
+	case commandDoctor:
 		return doctor.Print(stdout, cfg)
-	case "status":
+	case commandStatus:
 		return printStatus(stdout, cfg)
 	case commandFlush:
 		err := daemon.RequestFlush(cfg, repository)
@@ -233,6 +225,8 @@ func checkConfiguration(cfg *config.Config) error {
 
 const (
 	commandCheck   = "check"
+	commandDoctor  = "doctor"
+	commandStatus  = "status"
 	commandFlush   = "flush"
 	commandRun     = "run"
 	commandReport  = "report"
