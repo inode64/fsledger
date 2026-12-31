@@ -105,6 +105,10 @@ type renderedNotification struct {
 	messageID string
 }
 
+func (rendered renderedNotification) slackText() string {
+	return rendered.subject + "\n" + rendered.body
+}
+
 // Sender contains injectable clients for isolated HTTP/SMTP transport tests.
 type Sender struct {
 	slackEscaper *strings.Replacer
@@ -235,7 +239,7 @@ func (sender *Sender) deliver(
 			return delay, err
 		}
 
-		delay, sendErr := sender.slackParts(ctx, notifier.URL, rendered.subject+"\n"+rendered.body, ledger)
+		delay, sendErr := sender.slackParts(ctx, notifier.URL, rendered.slackText(), ledger)
 
 		sender.mutex.Lock()
 		delete(sender.sending, notifier.URL)
@@ -530,9 +534,7 @@ func (sender *Sender) digestFits(
 	}
 
 	if notifier.Type == config.NotifierSlack {
-		text := rendered.subject + "\n" + rendered.body
-
-		return rendered, utf8.RuneCountInString(text) <= digestSlackRunes
+		return rendered, utf8.RuneCountInString(rendered.slackText()) <= digestSlackRunes
 	}
 
 	return rendered, len(rendered.subject)+len(withFooter(rendered.body)) <= digestEmailBytes
