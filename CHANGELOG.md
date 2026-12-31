@@ -8,6 +8,8 @@ All notable changes to fsledger are documented in this file. The format follows
 
 Changes in behavior:
 
+- Routine scans that find no changes log their start and completion at debug level. The status and metrics
+  still record every scan. Startup, retries, full scans, changes and unstable paths remain visible at info level.
 - `fsledger restore` refuses an empty `--destination` instead of restoring over the original path, removes its
   temporary file when interrupted, and says that permissions other than the executable bit are not restored.
 - `storage.git.timeout` no longer limits `fsledger restore`, which failed on trees that take longer to write.
@@ -40,6 +42,8 @@ Changes in behavior:
 
 Fixes:
 
+- Suspicious file alerts now recognize tabs in Apache directives and line breaks in nested PHP calls.
+  An empty PHP setting followed by a comment or a different setting with a similar name no longer triggers an alert.
 - A file that a program rewrites in several steps every minute is no longer committed halfway through whenever
   `commit.max_delay` expires during the rewrite. Such a commit was followed by another that undid it.
 - `restore --date` and MCP `history` reject local times skipped by a clock change. Such a time

@@ -141,7 +141,7 @@ var (
 		{
 			regexp.MustCompile(`\$\w+\s*\(\s*\$\w+\s*\(\s*\$\w+\s*\(`),
 			ruleNestedCalls, LevelLow,
-			[][]string{{"($", "( $"}},
+			[][]string{{"($", "( ", "(\t", "(\r", "(\n", "(\f"}},
 		},
 	}
 
@@ -150,7 +150,8 @@ var (
 	phpComment   = regexp.MustCompile(`(?s)/\*.*?\*/|(?://|#)[^\n]*`)
 	phpNoEffect  = regexp.MustCompile(`(?i)<\?php|\?>|header\s*\([^;]*\)\s*;|\b(?:exit|die)\s*(?:\(\s*\))?\s*;`)
 	prependedPHP = regexp.MustCompile(
-		`(?im)^[ \t]*(?:php_value[ \t]+)?auto_(?:prepend|append)_file[ \t]*=?[ \t]*['"]?([^\s'"=]+)`,
+		`(?im)^[ \t]*(?:php_value[ \t]+)?auto_(?:prepend|append)_file(?:[ \t]*=[ \t]*|[ \t]+)` +
+			`("[^"\r\n]*"|'[^'\r\n]*'|[^\s'"=]+)`,
 	)
 
 	uploadDirectory = regexp.MustCompile(
@@ -301,18 +302,27 @@ func hasEncodedBlock(content []byte) bool {
 func inspectDirectives(name string, content []byte) []Finding {
 	var findings []Finding
 
+	apache := path.Base(name) == ".htaccess"
+
 	// Apache joins them, so a directive may hide between two. Line numbers then refer to the joined text.
 	content = continuedLine.ReplaceAll(content, nil)
 
 	for _, match := range prependedPHP.FindAllSubmatchIndex(content, -1) {
 		value := strings.ToLower(string(content[match[2]:match[3]]))
+		// A semicolon starts an INI comment only outside quotes.
+		if value[0] == '"' || value[0] == '\'' {
+			value = value[1 : len(value)-1]
+		} else if !apache {
+			value, _, _ = strings.Cut(value, ";")
+		}
+
 		// Wordfence installs its firewall this way; the file itself is inspected like any other.
-		if value != "none" && path.Base(value) != "wordfence-waf.php" {
+		if value != "" && value != "none" && path.Base(value) != "wordfence-waf.php" {
 			findings = append(findings, Finding{rulePrependedPHP, LevelHigh, lineOf(content, match[2])})
 		}
 	}
 
-	if path.Base(name) == ".htaccess" {
+	if apache {
 		if line := foreignHandler(content, uploadDirectory.MatchString(name)); line > 0 {
 			findings = append(findings, Finding{rulePHPHandler, LevelHigh, line})
 		}
@@ -329,7 +339,7 @@ func foreignHandler(content []byte, uploads bool) int {
 	for line := range strings.Lines(strings.ToLower(string(content))) {
 		number++
 
-		directive, arguments, _ := strings.Cut(strings.TrimSpace(line), " ")
+		directive, arguments, _ := strings.Cut(strings.ReplaceAll(strings.TrimSpace(line), "\t", " "), " ")
 
 		switch directive {
 		case "<files", "<filesmatch":

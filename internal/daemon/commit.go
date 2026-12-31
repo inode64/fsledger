@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"time"
@@ -162,6 +163,19 @@ func (w *worker) recordCommit(ctx context.Context, hash string) {
 	}
 }
 
+// Status records every scan. Keep routine, unchanged passes out of the operational log.
+func (w *worker) scanLogLevel(previous string) slog.Level {
+	if w.status.LastReconciliation.IsZero() || w.fullScanRequested || w.contaminated || w.announcedError || w.stopping {
+		return slog.LevelInfo
+	}
+
+	if w.status.Scan.Full || w.status.LastChange != previous || len(w.unstable) > 0 {
+		return slog.LevelInfo
+	}
+
+	return slog.LevelDebug
+}
+
 func (w *worker) reconcileRun(ctx context.Context, message string) error {
 	if w.initial {
 		err := w.catalog.SetInitialSnapshotPending(ctx, true)
@@ -179,7 +193,9 @@ func (w *worker) reconcileRun(ctx context.Context, message string) error {
 	defer func() { w.scanningUnstable = nil }()
 
 	w.announceError(ctx)
-	w.logger.Info("reconciliation started")
+
+	previous := w.status.LastChange
+	w.logger.Log(ctx, w.scanLogLevel(previous), "reconciliation started")
 
 	err = w.readySources(ctx)
 	if err != nil {
@@ -216,8 +232,8 @@ func (w *worker) reconcileRun(ctx context.Context, message string) error {
 	}
 
 	w.finishUnstableScan()
+	w.logger.Log(ctx, w.scanLogLevel(previous), "reconciliation completed", "unstable_paths", len(w.unstable))
 	w.status.LastReconciliation = time.Now()
-	w.logger.Info("reconciliation completed", "unstable_paths", len(w.unstable))
 
 	return nil
 }

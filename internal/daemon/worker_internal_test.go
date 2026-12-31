@@ -139,6 +139,45 @@ func gitOutput(t *testing.T, runner *worker, args ...string) string {
 	return string(out)
 }
 
+func TestRoutineReconciliationLogging(t *testing.T) {
+	t.Parallel()
+
+	runner := makeWorker(t)
+
+	var logs strings.Builder
+
+	scan := func(level slog.Level, starts, completions int) {
+		t.Helper()
+		logs.Reset()
+		runner.logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: level}))
+
+		err := runner.reconcile(t.Context(), "scan")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if strings.Count(logs.String(), "reconciliation started") != starts ||
+			strings.Count(logs.String(), "reconciliation completed") != completions {
+			t.Fatalf("want %d starts and %d completions, got %q", starts, completions, logs.String())
+		}
+	}
+
+	writeSource(t, runner, "file", "initial")
+	scan(slog.LevelInfo, 1, 1)
+	scan(slog.LevelInfo, 0, 0)
+	scan(slog.LevelDebug, 1, 1)
+	writeSource(t, runner, "file", "changed content")
+	scan(slog.LevelInfo, 0, 1)
+
+	runner.fullScanRequested = true
+
+	scan(slog.LevelInfo, 1, 1)
+
+	runner.contaminated = true
+
+	scan(slog.LevelInfo, 1, 1)
+}
+
 func TestInterleavedActorsProduceIsolatedCommits(t *testing.T) {
 	t.Parallel()
 	runner := makeWorker(t)

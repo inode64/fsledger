@@ -59,6 +59,7 @@ func TestCodeRules(t *testing.T) {
 		{plainScript, `<?php $f = ` + strings.Repeat("chr(65).", 12) + `'';`, "low:character-chain"},
 		{plainScript, `<?php $f = "` + strings.Repeat(`\x41`, 40) + `";`, "low:hex-escapes"},
 		{plainScript, `<?php $a($b($c($d)));`, "low:nested-calls"},
+		{plainScript, "<?php $a(\n$b(\t$c(42)));", "low:nested-calls"},
 		{plainScript, `<?php eval($x); $x = "` + strings.Repeat("QUJD", 750) + `";`, "low:encoded-block"},
 		{plainScript, `<?php move_uploaded_file($_FILES['f']['tmp_name'], 'x');`, "low:small-uploader"},
 		{"vendor/page.php", `<?php $a($b($c($d))); include $_GET['page'];`, ""},
@@ -103,17 +104,25 @@ func TestDirectiveRules(t *testing.T) {
 
 	const (
 		directives = "a/.htaccess"
+		phpINI     = "a/php.ini"
+		userINI    = "a/.user.ini"
 		handler    = "high:php-handler"
 		prepend    = "high:prepended-php"
 	)
 
 	for _, test := range []struct{ name, content, want string }{
-		{"a/.user.ini", "auto_prepend_file=/tmp/.x\n", prepend},
+		{userINI, "auto_prepend_file=/tmp/.x\n", prepend},
 		{directives, "php_value auto_append_file \"/tmp/x.gif\"\n", prepend},
 		{directives, "php_value \\\n auto_prepend_file x.gif\n", prepend},
-		{"a/php.ini", "auto_prepend_file =\nauto_append_file = none\n; auto_prepend_file = x\n", ""},
-		{"a/.user.ini", "auto_prepend_file = '/srv/www/wordfence-waf.php'\n", ""},
+		{phpINI, "auto_prepend_file =\nauto_append_file = none\n; auto_prepend_file = x\n", ""},
+		{phpINI, "auto_prepend_file = ; no override\nauto_append_file = none; disabled\n", ""},
+		{phpINI, "auto_prepend_file_suffix = off\n", ""},
+		{userINI, "auto_prepend_file = 'a;b.php'\n", prepend},
+		{userINI, "auto_prepend_file = \"/path/wordfence-waf.php;extra\"\n", prepend},
+		{userINI, "auto_prepend_file = '/srv/www/wordfence-waf.php'\n", ""},
 		{directives, "AddType application/x-httpd-php .php .jpg\n", handler},
+		{directives, "AddType\tapplication/x-httpd-php .jpg\n", handler},
+		{directives, "<FilesMatch\t\"\\.php$\">\nSetHandler application/x-httpd-php\n</FilesMatch>\n", ""},
 		{directives, "AddHandl\\\ner application/x-httpd-php jpg\n", handler},
 		{directives, "AddHandler application/x-httpd-ea-php81___lsphp .php .php8 .phtml\n", ""},
 		{directives, "SetHandler application/x-httpd-php\n", handler},
