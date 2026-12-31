@@ -736,8 +736,13 @@ propio mirror: `git -C /var/lib/fsledger/repos/system config credential.helper A
 
 fsledger publica solo la rama indicada, sin force push, y reintenta los fallos de red
 mientras sigue registrando cambios locales.
-Cada repositorio necesita su propia rama: dos repositorios no pueden publicar en la misma
-rama de una misma URL o ruta remota.
+
+Asigna una rama propia a cada repositorio. En el mismo remoto pueden convivir
+`app/web` y `app/log`. Git rechaza la combinación de `app` y `app/log` porque la
+segunda empieza por el nombre completo de la primera seguido de `/`. `fsledger check`
+detecta estos conflictos entre URL idénticas y entre rutas locales que, al resolver
+los enlaces de confianza, apuntan al mismo destino. Si usas nombres de remotos,
+comprueba su destino en cada mirror.
 
 Si también quieres aplicar cambios procedentes de esa rama, activa
 `storage.git.bidirectional: true`. Publica primero el historial local y trabaja sobre

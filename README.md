@@ -710,8 +710,12 @@ Configure credentials in SSH or, for HTTPS, in a Git credential helper. fsledger
 
 fsledger publishes only the specified branch, without force pushes, and retries network
 failures while continuing to record local changes.
-Each repository needs its own branch: two repositories cannot publish to the same branch
-of one remote URL or path.
+
+Give each repository its own branch. On the same remote, `app/web` and `app/log` can
+coexist. Git rejects `app` alongside `app/log` because the second name starts with
+the first followed by `/`. `fsledger check` detects these conflicts for identical URLs
+and local paths that resolve to the same destination through trusted links. If you
+use remote names, check their destinations in each mirror.
 
 If you also want to apply changes from that branch, enable
 `storage.git.bidirectional: true`. Publish the local history first and work from

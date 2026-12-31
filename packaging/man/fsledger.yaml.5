@@ -514,8 +514,11 @@ Credentials belong in SSH or in a Git credential helper, never the remote URL.
 The system and user Git configurations are ignored: a credential helper, or a
 remote referred to by name, must be configured in the mirror itself, the
 directory of the repository in storage.path.
-Two Git repositories cannot publish to the same branch of one URL or path remote:
-their histories are unrelated. Remote names are not compared.
+Each repository needs its own branch on a shared remote. Git also rejects
+branch names where one starts with the other followed by a slash.
+For example, app/web and app/log can coexist, but app and app/log conflict.
+These checks compare identical URLs and local paths after resolving trusted
+links. Remote names are not compared.
 Publication is serialized with repository work and never forces remote history.
 Branch permissions restrict writes; read isolation requires separate
 repositories.
