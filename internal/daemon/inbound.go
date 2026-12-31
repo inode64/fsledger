@@ -126,16 +126,7 @@ func (w *worker) fetchRemote(ctx context.Context) (string, error) {
 
 func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) error {
 	if remote == "" {
-		err := w.discardIncoming(ctx, "")
-		if err != nil {
-			return err
-		}
-
-		// The branch may have been deleted after an earlier successful publication.
-		w.status.LastPublishedCommit = ""
-		w.publish(ctx, now)
-
-		return nil
+		return w.republishLocal(ctx, now)
 	}
 
 	local, err := w.repo.Head(ctx)
@@ -153,15 +144,7 @@ func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) 
 	}
 
 	if localAhead {
-		err = w.discardIncoming(ctx, "")
-		if err != nil {
-			return err
-		}
-
-		w.status.LastPublishedCommit = ""
-		w.publish(ctx, now)
-
-		return nil
+		return w.republishLocal(ctx, now)
 	}
 
 	remoteAhead, err := w.repo.IsAncestor(ctx, local, remote)
@@ -174,6 +157,19 @@ func (w *worker) syncFetched(ctx context.Context, remote string, now time.Time) 
 	}
 
 	return w.beginIncoming(ctx, local, remote)
+}
+
+// A deleted or rewound remote branch invalidates an earlier successful publication.
+func (w *worker) republishLocal(ctx context.Context, now time.Time) error {
+	err := w.discardIncoming(ctx, "")
+	if err != nil {
+		return err
+	}
+
+	w.status.LastPublishedCommit = ""
+	w.publish(ctx, now)
+
+	return nil
 }
 
 // discardIncoming drops a conflicted plan once the branch no longer leads local history, and records the conflict
