@@ -855,15 +855,20 @@ Los cambios registrados se conservan en el catálogo:
 fsledger outbox clear --repository system
 ```
 
-`restore` recupera desde el mirror Git el contenido de una o varias rutas tal como estaba en una
-fecha y lo escribe en el servidor. Funciona con el daemon en marcha porque solo lee
+`restore` recupera una o varias rutas del último commit del mirror Git registrado hasta
+el instante indicado, inclusive. El corte usa la fecha de registro del commit en Git
+(`committer`). Si modificaste un archivo antes del corte pero el cambio se guardó en un
+commit posterior, recuperarás la versión anterior, si existía.
+Funciona con el daemon en marcha porque solo lee
 objetos Git. Cada origen es una ruta del repositorio (`/etc/ssh` y `etc/ssh` son
 equivalentes) y se restaura en su ubicación original, creando los directorios padre que falten.
 Si una misma ruta aparece varias veces, se recupera una sola vez.
 Para recuperar un único origen en otra ubicación, usa `--destination /ruta/absoluta`.
 Una segunda ruta posicional es otro origen; la antigua sintaxis `ORIGEN DESTINO` pasa a ser
 `ORIGEN --destination DESTINO`. La fecha admite
-`AAAA-MM-DD`, `AAAA-MM-DD HH:MM[:SS]` en hora local o RFC 3339. Una fecha sin hora incluye
+`AAAA-MM-DD`, `AAAA-MM-DD HH:MM[:SS]` en hora local o RFC 3339. En RFC 3339, usa dos
+cifras para la hora, un punto para las fracciones de segundo y `Z` o un desplazamiento
+como `+02:00`. Una fecha sin hora incluye
 el último segundo del día en la zona horaria del servidor, incluso si el reloj cambia a
 medianoche. Se rechazan las fechas y horas locales que el reloj se saltó. Si una hora se
 repite, indica el desplazamiento respecto a UTC. En `Europe/Madrid`, por ejemplo,
@@ -979,8 +984,9 @@ momento.
 `history` lista los commits de un repositorio Git, del más reciente al más antiguo, con el usuario y el
 proceso que indicó Linux y hasta 50 rutas cambiadas por commit, sin el contenido de los archivos.
 `changed` cuenta todas las rutas que cumplen el filtro opcional `path`, incluidas las que quedan fuera
-de las primeras 50. `date` admite las formas de `restore --date` y selecciona los commits hasta ese
-momento. Omite `date` para consultar todas las fechas. Un instante anterior a `1970-01-01T00:00:00Z`
+de las primeras 50. `date` admite las formas de `restore --date` y selecciona los commits por
+su fecha de registro en Git (`committer`) hasta ese momento, inclusive. Omite `date` para
+consultar todas las fechas. Un instante anterior a `1970-01-01T00:00:00Z`
 devuelve un error porque precede a cualquier commit de Git. Las respuestas son JSON.
 Las listas de más de 100 elementos y los textos de más de 4 KiB se recortan, lo que
 indica `truncated: true`, y una respuesta de más de 256 KiB se rechaza. Una llamada dura 30 segundos

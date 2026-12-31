@@ -825,15 +825,19 @@ Recorded changes stay in the catalog:
 fsledger outbox clear --repository system
 ```
 
-`restore` recovers the contents of one or more paths from the Git mirror as they were on a given
-date and writes them on the server. It works while the daemon runs because it only
+`restore` writes one or more paths from the last Git commit at or before the requested
+time. Git uses the committer timestamp for this cutoff. A file edited before the cutoff
+but committed later will be restored from the earlier snapshot, if present.
+The command works while the daemon runs because it only
 reads Git objects. Each source is a repository path (`/etc/ssh` and `etc/ssh` are
 equivalent) and is restored to its original location, creating missing parent directories.
 Repeated spellings of the same source are restored only once.
 To restore a single source elsewhere, use `--destination /absolute/path`. A second
 positional path is another source; the former `SOURCE DESTINATION` syntax must now use
 `SOURCE --destination DESTINATION`. The date accepts
-`YYYY-MM-DD`, `YYYY-MM-DD HH:MM[:SS]` in local time, or RFC 3339. A date alone includes
+`YYYY-MM-DD`, `YYYY-MM-DD HH:MM[:SS]` in local time, or RFC 3339. For RFC 3339, use
+two digits for the hour, a period for fractional seconds and `Z` or a numeric offset
+such as `+02:00`. A date alone includes
 the last second of that day in the server's time zone, even when the clock changes at
 midnight. A local date or time skipped by a clock change is rejected. When the same
 hour occurs twice, specify the UTC offset. In `Europe/Madrid`, for example,
@@ -945,7 +949,8 @@ in `_meta`, under `io.github.inode64/access`. An unknown client, level or argume
 `history` lists the commits of a Git repository, the newest first, with the user and process that Linux
 reported and up to 50 changed paths per commit, without file contents. `changed` counts all paths
 matching the optional `path` filter, including those beyond the first 50. `date` takes the forms of
-`restore --date` and selects commits up to that moment. Omit it for all dates. A cutoff before
+`restore --date` and includes commits whose committer timestamp is at or before that moment.
+Omit it for all dates. A cutoff before
 `1970-01-01T00:00:00Z` returns an error because it predates every Git commit. The answers are JSON.
 Lists of more than 100 elements and texts of more than 4 KiB are cut, which `truncated: true` tells, and
 an answer of more than 256 KiB is refused. A call lasts 30 seconds at most.

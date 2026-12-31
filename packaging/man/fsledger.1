@@ -228,6 +228,8 @@ must already exist and the repository daemon must be stopped.
 .B restore --repository NAME --date DATE [--overwrite off|always|newer] [--dry-run] [--destination DESTINATION] SOURCE [SOURCE ...]
 Write the contents of each SOURCE as recorded in the last commit at or before
 DATE to its original location on this host, creating missing parent directories.
+The cutoff uses Git's committer timestamp. A change committed after the cutoff
+is absent even if the file was edited earlier.
 Each SOURCE is a path inside the Git mirror, with or without the leading slash.
 Repeated spellings of the same source are restored only once.
 Use --destination with exactly one SOURCE to restore it to another
@@ -235,6 +237,8 @@ absolute path.
 A second positional path is another source; the former SOURCE DESTINATION syntax
 must now use SOURCE --destination DESTINATION. DATE
 is YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS] in local time, or RFC 3339.
+RFC 3339 timestamps require a two-digit hour, a period for any fractional
+seconds and either Z or a numeric UTC offset such as +02:00.
 A date alone selects through the last second of that day in the server's
 time zone. A local date or time skipped by a clock change is rejected.
 To distinguish two occurrences of a repeated hour, supply an RFC 3339
