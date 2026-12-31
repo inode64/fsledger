@@ -139,6 +139,7 @@ func TestDirectiveRules(t *testing.T) {
 		{userINI, "auto_prepend_file=/tmp/.x\n", prepend},
 		{directives, "php_value auto_append_file \"/tmp/x.gif\"\n", prepend},
 		{directives, "php_value \\\n auto_prepend_file x.gif\n", prepend},
+		{"a/.HtAccess", "php_value auto_pre\\\npend_file init.php\n", prepend},
 		{phpINI, "auto_prepend_file =\nauto_append_file = none\n; auto_prepend_file = x\n", ""},
 		{phpINI, "auto_prepend_file = ; no override\nauto_append_file = none; disabled\n", ""},
 		{phpINI, "; example path \\\nauto_prepend_file = init.php\n", prepend},

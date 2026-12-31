@@ -339,7 +339,7 @@ func joinApacheLines(content []byte) []byte {
 func inspectDirectives(name string, content []byte) []Finding {
 	var findings []Finding
 
-	apache := path.Base(name) == ".htaccess"
+	apache := strings.EqualFold(path.Base(name), ".htaccess")
 	if apache {
 		content = joinApacheLines(content)
 	}
