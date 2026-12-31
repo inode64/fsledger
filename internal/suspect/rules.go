@@ -158,7 +158,7 @@ var (
 	phpNoEffect  = regexp.MustCompile(`(?i)<\?php|\?>|header\s*\([^;]*\)\s*;|\b(?:exit|die)\s*(?:\(\s*\))?\s*;`)
 	prependedPHP = regexp.MustCompile(
 		`(?im)^[ \t]*(?:php_value[ \t]+)?auto_(?:prepend|append)_file(?:[ \t]*=[ \t]*|[ \t]+)` +
-			`("[^"\r\n]*"|'[^'\r\n]*'|[^\s'"=]+)`,
+			`("[^"\r\n]*"?|'[^'\r\n]*'?|[^\s'"=]+)`,
 	)
 
 	uploadDirectory = regexp.MustCompile(
@@ -346,9 +346,10 @@ func inspectDirectives(name string, content []byte) []Finding {
 
 	for _, match := range prependedPHP.FindAllSubmatchIndex(content, -1) {
 		value := strings.ToLower(string(content[match[2]:match[3]]))
-		// A semicolon starts an INI comment only outside quotes.
+		// A semicolon starts an INI comment only outside quotes. Apache accepts a value without its closing
+		// quote, and PHP lets one close on a later line.
 		if value[0] == '"' || value[0] == '\'' {
-			value = value[1 : len(value)-1]
+			value = strings.Trim(value, value[:1])
 		} else if !apache {
 			value, _, _ = strings.Cut(value, ";")
 		}
