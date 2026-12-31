@@ -27,7 +27,10 @@ func accessLevels() []Access { return []Access{AccessRead, AccessBackup, AccessW
 
 // Reaches reports whether a client with this access may use a tool of the given level.
 func (access Access) Reaches(level Access) bool {
-	return slices.Index(accessLevels(), access) >= slices.Index(accessLevels(), level)
+	levels := accessLevels()
+	required := slices.Index(levels, level)
+
+	return required >= 0 && slices.Index(levels, access) >= required
 }
 
 // MCPAccess reads the access of an MCP client from the file next to the main configuration at path. A client the

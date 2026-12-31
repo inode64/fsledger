@@ -86,3 +86,15 @@ func TestAccessLevelsIncludeThePreviousOnes(t *testing.T) {
 		t.Error("no access reaches read")
 	}
 }
+
+func TestAccessRejectsUnknownRequirements(t *testing.T) {
+	t.Parallel()
+
+	for _, access := range []config.Access{"", "invalid", config.AccessRead, config.AccessAdmin} {
+		for _, level := range []config.Access{"", "invalid"} {
+			if access.Reaches(level) {
+				t.Errorf("%q reached invalid level %q", access, level)
+			}
+		}
+	}
+}
