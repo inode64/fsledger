@@ -239,3 +239,31 @@ func assertRecreatedTreeUncovered(t *testing.T, name string, detector *Watcher, 
 		t.Fatal(name, "the surviving parent lost its coverage")
 	}
 }
+
+func TestRemountedFileRootMarksItsParentAgain(t *testing.T) {
+	t.Parallel()
+	parent := t.TempDir()
+	root := filepath.Join(parent, "file")
+
+	err := os.WriteFile(root, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector := rememberedTree(t, parent)
+	detector.path = root
+	detector.Remount(root)
+
+	if detector.Covers(root) {
+		t.Fatal("stale parent mark suppresses companion events")
+	}
+
+	select {
+	case path := <-detector.refreshPaths:
+		if path != root || detector.markTree(path, nil) == nil {
+			t.Fatal("parent mark was reused")
+		}
+	default:
+		t.Fatal("no refresh queued")
+	}
+}

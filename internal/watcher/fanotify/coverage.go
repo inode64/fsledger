@@ -129,7 +129,13 @@ func (w *Watcher) Remount(path string) {
 		return
 	}
 
-	w.forgetMarks(path)
+	if path == w.path {
+		// A file root keeps its mark on the parent, outside the subtree.
+		w.clearMarks()
+	} else {
+		w.forgetMarks(path)
+	}
+
 	w.requestTree(path)
 }
 
