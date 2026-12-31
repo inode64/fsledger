@@ -27,6 +27,9 @@ func TestParseRestoreDateAcrossClockChanges(t *testing.T) {
 		{value: "2026-03-29T02:30:00+01:00", want: "2026-03-29T02:30:00+01:00"},
 		{value: "2026-10-25 12:34:56", want: "2026-10-25T12:34:56+01:00"},
 		{value: "2026-03-29T12:34:56Z", want: "2026-03-29T12:34:56Z"},
+		{value: "2026-10-25T02:30:00.123+02:00", want: "2026-10-25T02:30:00+02:00"},
+		{value: "2026-10-25T02:30:00-00:00", want: "2026-10-25T02:30:00Z"},
+		{value: "2026-10-25T02:30:00-23:59", want: "2026-10-25T02:30:00-23:59"},
 	} {
 		t.Run(scenario.value, func(t *testing.T) {
 			t.Parallel()
@@ -40,6 +43,23 @@ func TestParseRestoreDateAcrossClockChanges(t *testing.T) {
 				t.Fatalf("got %s, want %s", got, scenario.want)
 			}
 		})
+	}
+}
+
+func TestRestoreRejectsMalformedTimestamps(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []string{
+		"2026-10-25T02:30:00+24:00",
+		"2026-10-25T02:30:00-01:60",
+		"2026-10-25T02:30:00.123+00:60",
+		"2026-10-25T2:30:00Z",
+		"2026-10-25T02:30:00,123Z",
+	} {
+		when, err := parseRestoreDate(value, time.UTC)
+		if err == nil {
+			t.Errorf("accepted %q as %v", value, when)
+		}
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -111,7 +112,7 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 // parseRestoreDate accepts local dates with optional time, or RFC 3339. A bare date means its end.
 func parseRestoreDate(value string, location *time.Location) (time.Time, error) {
 	when, err := time.Parse(time.RFC3339, value)
-	if err == nil {
+	if err == nil && validTimestampSyntax(value) {
 		return when, nil
 	}
 
@@ -145,6 +146,23 @@ func parseRestoreDate(value string, location *time.Location) (time.Time, error) 
 	}
 
 	return when, nil
+}
+
+// After a successful RFC 3339 parse, check the syntax Go accepts more liberally.
+// In particular an offset such as +00:60 would silently select a different instant.
+func validTimestampSyntax(value string) bool {
+	if value[len("2006-01-02T15")] != ':' || strings.Contains(value, ",") {
+		return false
+	}
+
+	if strings.HasSuffix(value, "Z") {
+		return true
+	}
+
+	// A numeric offset has the same hour and minute bounds as a clock reading.
+	_, err := time.Parse("15:04", value[len(value)-len("07:00"):])
+
+	return err == nil
 }
 
 // Midnight can be skipped and the last hour can occur twice. Treat the calendar date
