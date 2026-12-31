@@ -196,7 +196,14 @@ func TestUnknownCommandWithOperands(t *testing.T) {
 
 	missing := filepath.Join(t.TempDir(), fixtureMainYaml)
 
-	for _, args := range [][]string{{"veriffy", "repo"}, {"stauts"}, {"flsh", "extra"}} {
+	for _, args := range [][]string{
+		{"veriffy", "repo"},
+		{"stauts"},
+		{"flsh", "extra"},
+		{"veriffy", "--help"},
+		{"stauts", "--version"},
+		{"flsh", "--foo"},
+	} {
 		err := cli.Run(append(args, "-c", missing), io.Discard, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), `unknown command "`+args[0]+`"`) {
 			t.Errorf("%q: %v", args, err)

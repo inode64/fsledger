@@ -58,6 +58,12 @@ func Run(args []string, stdout, stderr io.Writer) error {
 }
 
 func runConfigured(command string, arguments []string, stdout, stderr io.Writer) error {
+	// An unknown command is reported as such, whatever operands follow it.
+	if !repositoryCommand(command) &&
+		!slices.Contains([]string{commandCheck, commandDoctor, commandStatus, commandRun}, command) {
+		return fault.New(fmt.Sprintf("unknown command %q", command))
+	}
+
 	action := ""
 
 	flags, path := configurationFlags(command, stderr)
@@ -74,12 +80,6 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 	operands, done, err := parseCommand(flags, arguments, stdout)
 	if done {
 		return err
-	}
-
-	// An unknown command is reported as such, whatever operands follow it.
-	if !repositoryCommand(command) &&
-		!slices.Contains([]string{commandCheck, commandDoctor, commandStatus, commandRun}, command) {
-		return fault.New(fmt.Sprintf("unknown command %q", command))
 	}
 
 	err = misplacedFlag(flags, command)
