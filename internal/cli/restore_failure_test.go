@@ -67,6 +67,26 @@ func TestRestoreContinuesAfterSourceFailure(t *testing.T) {
 	}
 }
 
+func TestRestoreSourceFailureFitsOneLine(t *testing.T) {
+	t.Parallel()
+
+	root, invoke := restoreFixture(t)
+	target := root + "/bad\nname"
+
+	output, err := invoke(fixtureRepoFlag, restoreRepoName, dateFlag, restoreLatestDate,
+		destinationFlag, target, "/etc/missing\\copy\t\xff")
+	if err == nil {
+		t.Fatal("missing source was accepted")
+	}
+
+	want := "failed " + root + `/bad\nname: etc/missing\\copy\t\xff does not exist in commit `
+
+	line, rest, _ := strings.Cut(output, "\n")
+	if !strings.HasPrefix(line, want) || !strings.HasPrefix(rest, "Restored 0, skipped 0, failed 1 from ") {
+		t.Fatalf("unexpected failure report: %q", output)
+	}
+}
+
 // Git archive ends alike for a path the commit lacks and for a tree it cannot read. Reporting the second as the first
 // would hide a damaged repository behind an apparent typing mistake.
 func TestRestoreReportsUnreadableHistory(t *testing.T) {

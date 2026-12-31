@@ -17,6 +17,7 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
 	gitrepo "github.com/inode64/fsledger/internal/git"
+	"github.com/inode64/fsledger/internal/humanize"
 	"github.com/inode64/fsledger/internal/restore"
 )
 
@@ -284,7 +285,8 @@ func reportRestoreFailure(ctx context.Context, writer io.Writer, destination str
 		return err
 	}
 
-	_, outputErr := fmt.Fprintf(writer, "failed %s: %v\n", destination, err)
+	// Both the destination and the error can contain a literal file name.
+	_, outputErr := fmt.Fprintln(writer, humanize.Printable("failed "+destination+": "+err.Error()))
 
 	return fault.Wrap("write restore failure", outputErr)
 }
