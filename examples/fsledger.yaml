@@ -17,6 +17,7 @@ storage:
   git:
     timeout: 10m
     # An empty remote disables publication. Credentials belong in SSH/Git configuration.
+    # For SSH, include the repository path, e.g. ssh://git@git.example/configuration.git.
     remote: ""
     branch: main
     push_interval: 1m

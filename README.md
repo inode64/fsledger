@@ -704,8 +704,15 @@ storage:
     push_timeout: 30s
 ```
 
+`remote` accepts an SSH or HTTPS URL, an absolute local path, or a Git remote name
+such as `origin`. An empty string disables publication. SSH URLs must include the
+repository path. Run `fsledger check` to catch a missing path (`ssh://git@git.example`)
+or unsupported SCP syntax (`git@git.example:configuration.git`) before publishing.
+This check does not contact the Git server.
+
 Configure credentials in SSH or, for HTTPS, in a Git credential helper. fsledger ignores
-`/etc/gitconfig` and `~/.gitconfig`, so set the helper in the mirror itself:
+`/etc/gitconfig` and `~/.gitconfig`, so configure named remotes and helpers in the
+mirror itself. For example, to set the helper for the `system` mirror, run
 `git -C /var/lib/fsledger/repos/system config credential.helper HELPER`.
 
 fsledger publishes only the specified branch, without force pushes, and retries network

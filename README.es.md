@@ -730,9 +730,18 @@ storage:
     push_timeout: 30s
 ```
 
+`remote` admite una URL SSH o HTTPS, una ruta local absoluta o un nombre de remoto
+de Git como `origin`. Una cadena vacía desactiva la publicación. Las URL SSH deben
+incluir la ruta del repositorio. Antes de publicar, ejecuta `fsledger check` para
+detectar si falta la ruta (`ssh://git@git.example`) o si has usado la sintaxis SCP
+(`git@git.example:configuration.git`), que no se admite. Esta comprobación se hace
+sin conectar con el servidor Git.
+
 Configura las credenciales en SSH o, con HTTPS, en un asistente de credenciales de Git.
-fsledger no lee `/etc/gitconfig` ni `~/.gitconfig`, así que configura el asistente en el
-propio mirror: `git -C /var/lib/fsledger/repos/system config credential.helper ASISTENTE`.
+fsledger no lee `/etc/gitconfig` ni `~/.gitconfig`, así que configura los remotos por
+nombre y los asistentes en el propio mirror. Por ejemplo, para fijar el asistente
+del mirror `system`, ejecuta
+`git -C /var/lib/fsledger/repos/system config credential.helper ASISTENTE`.
 
 fsledger publica solo la rama indicada, sin force push, y reintenta los fallos de red
 mientras sigue registrando cambios locales.
