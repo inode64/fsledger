@@ -59,21 +59,11 @@ func actorMessage(actor event.Actor, preferLogin bool) string {
 		observed = login
 	}
 
+	const userSection = "\n\nUser:\n  real: %s\n  login: %s\n  effective: %s\n\n"
+
 	if actor.PID == 0 {
-		return fmt.Sprintf(
-			`%s: `+event.ActorChangesDetected+`
-
-User:
-  real: %s
-  login: %s
-  effective: %s
-
-Process: unknown (grouped across processes)`,
-			observed,
-			realUser,
-			login,
-			effective,
-		)
+		return fmt.Sprintf("%s: "+event.ActorChangesDetected+userSection+"Process: unknown (grouped across processes)",
+			observed, realUser, login, effective)
 	}
 
 	// The name is process-controlled: its control characters and invalid bytes, which could add lines to the
@@ -90,14 +80,7 @@ Process: unknown (grouped across processes)`,
 		executable = "process"
 	}
 
-	return fmt.Sprintf(`%s: %s modified files
-
-User:
-  real: %s
-  login: %s
-  effective: %s
-
-Process:
+	return fmt.Sprintf("%s: %s modified files"+userSection+`Process:
   pid: %d
   `+event.ActorStartTime+` %d%s
   `+event.ActorExecutable+` %q`,
