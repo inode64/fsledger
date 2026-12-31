@@ -92,6 +92,7 @@ func TestInvalidSchedules(t *testing.T) {
 	for _, expression := range []string{
 		"@daily", "@every 1h", "0 0 8 * * *", "61 * * * *", "0 0 31 2 *",
 		"CRON_TZ=UTC 0 8 * * *", "TZ=UTC 0 8 * * *",
+		"CRON_TZ=UTC\t0\t8\t*\t*", "TZ=UTC\t0\t8\t*\t*",
 	} {
 		_, err := reportclock.Parse(expression, "UTC")
 		if err == nil {
@@ -104,5 +105,19 @@ func TestInvalidSchedules(t *testing.T) {
 		if err == nil {
 			t.Fatal("accepted", zone)
 		}
+	}
+}
+
+func TestTabSeparatedSchedule(t *testing.T) {
+	t.Parallel()
+
+	schedule, err := reportclock.Parse("15\t3\t*\t*\t*", "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := time.Date(2026, time.March, 1, 3, 15, 0, 0, time.UTC)
+	if next := schedule.Next(want.Add(-time.Minute)); !next.Equal(want) {
+		t.Fatalf("got %s, want %s", next, want)
 	}
 }

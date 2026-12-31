@@ -20,6 +20,11 @@ type Schedule struct {
 
 // Parse excludes seconds, embedded timezone overrides, duration-based schedules and calendars that never occur.
 func Parse(expression, zone string) (*Schedule, error) {
+	// The cron parser assumes a literal space after a timezone assignment and can panic on tabs.
+	if strings.Contains(expression, "=") {
+		return nil, fault.New("set the timezone separately from the cron schedule")
+	}
+
 	if len(strings.Fields(expression)) != 5 || zone == "" || strings.ContainsAny(zone, " \t\n\r") {
 		return nil, fault.New("a five-field cron schedule and an explicit timezone are required")
 	}
