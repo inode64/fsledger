@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"io"
-	"path"
 	"syscall"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 	gitrepo "github.com/inode64/fsledger/internal/git"
 	"github.com/inode64/fsledger/internal/mcpserver"
-	"github.com/inode64/fsledger/internal/mirror"
 )
 
 const (
@@ -230,7 +228,7 @@ func historyAnswer(ctx context.Context, configuration string, question historyQu
 	}
 
 	if question.Path != "" {
-		query.Path, err = mirror.Relative(path.Clean("/" + question.Path))
+		query.Path, err = historyPath(question.Path)
 		if err != nil {
 			return nil, err
 		}

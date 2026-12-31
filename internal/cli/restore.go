@@ -8,10 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"os/signal"
 	"path"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -19,7 +17,6 @@ import (
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
 	gitrepo "github.com/inode64/fsledger/internal/git"
-	"github.com/inode64/fsledger/internal/mirror"
 	"github.com/inode64/fsledger/internal/restore"
 )
 
@@ -207,7 +204,7 @@ func restorePaths(operands []string, destination string) ([]string, error) {
 	seen := make(map[string]struct{}, len(operands))
 
 	for _, operand := range operands {
-		source, err := mirror.Relative(path.Clean("/" + operand))
+		source, err := historyPath(operand)
 		if err != nil {
 			return nil, err
 		}
@@ -314,37 +311,4 @@ func restoreArchive(
 	}
 
 	return summary, errors.Join(err, closeErr)
-}
-
-// recordedHistory selects an existing Git mirror with at least one commit; Git's own failure on a
-// missing HEAD would be opaque because its stderr is discarded.
-func recordedHistory(ctx context.Context, cfg *config.Config, name string) (*gitrepo.Repository, error) {
-	repo, err := selectRepository(cfg, name)
-	if err != nil {
-		return nil, err
-	}
-
-	if repo.Type != config.RepositoryGit {
-		return nil, fault.New(
-			"repository " + name + " keeps no contents or history: its type is " + repo.Type + ", not git",
-		)
-	}
-
-	backend := gitBackend(cfg, name)
-
-	info, err := os.Lstat(filepath.Join(backend.Path, ".git"))
-	if err != nil || !info.IsDir() {
-		return nil, fault.New("repository has no Git mirror yet: " + name)
-	}
-
-	history, err := backend.HasHistory(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if !history {
-		return nil, fault.New("repository has no recorded history yet: " + name)
-	}
-
-	return backend, nil
 }
