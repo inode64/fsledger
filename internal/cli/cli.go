@@ -61,6 +61,7 @@ func runConfigured(command string, arguments []string, stdout, stderr io.Writer)
 	action := ""
 
 	flags, path := configurationFlags(command, stderr)
+	flags.Usage = func() { printConfiguredHelp(flags) }
 
 	debug := flags.Bool("debug", false, "run: debug logging")
 
@@ -130,6 +131,22 @@ func acceptsFlag(command, name string) bool {
 	default:
 		return true
 	}
+}
+
+// The parser knows all flags so it can diagnose a misplaced one, but help only lists the accepted ones.
+func printConfiguredHelp(flags *flag.FlagSet) {
+	visible := flag.NewFlagSet(flags.Name(), flag.ContinueOnError)
+	visible.SetOutput(flags.Output())
+
+	flags.VisitAll(func(option *flag.Flag) {
+		if acceptsFlag(flags.Name(), option.Name) {
+			visible.Var(option.Value, option.Name, option.Usage)
+			// A value supplied before --help is not the default.
+			visible.Lookup(option.Name).DefValue = option.DefValue
+		}
+	})
+
+	visible.Usage()
 }
 
 // misplacedFlag rejects an option given to a command that would ignore it silently.

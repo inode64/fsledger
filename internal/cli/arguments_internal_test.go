@@ -4,6 +4,7 @@ import (
 	"flag"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -71,5 +72,36 @@ func TestSplitArgumentsKeepsFlagValuesAwayFromOperands(t *testing.T) {
 				t.Fatalf("options %q operands %q", options, operands)
 			}
 		})
+	}
+}
+
+func TestConfiguredHelpListsOnlyAcceptedFlags(t *testing.T) {
+	t.Parallel()
+
+	for command, want := range map[string]string{
+		commandCheck:  "-c -effective -recipients -version",
+		commandStatus: "-c -version",
+		commandRun:    "-c -debug -version",
+		commandVerify: "-c -forget-unmounted -repository -version",
+		commandReport: "-c -repository -version",
+	} {
+		var output strings.Builder
+
+		err := Run([]string{command, "-c", "custom.yaml", "--help"}, io.Discard, &output)
+		if err != nil {
+			t.Fatal(command, err)
+		}
+
+		var names []string
+
+		for line := range strings.Lines(output.String()) {
+			if strings.HasPrefix(line, "  -") {
+				names = append(names, strings.Fields(line)[0])
+			}
+		}
+
+		if got := strings.Join(names, " "); got != want || strings.Contains(output.String(), "custom.yaml") {
+			t.Errorf("%s help lists %q, want %q with the original defaults", command, got, want)
+		}
 	}
 }
