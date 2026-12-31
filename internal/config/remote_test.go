@@ -140,6 +140,10 @@ func TestRepositoriesPublishToDistinctBranches(t *testing.T) {
 	}{
 		{"same branch", "storage: {git: {remote: 'ssh://git@git.example/fleet.git'}}", false},
 		{"inherited remote", "", false},
+		{"ancestor", "storage: {git: {branch: app}}", false},
+		{"descendant", "storage: {git: {branch: app/log/daily}}", false},
+		{"sibling", "storage: {git: {branch: app/web}}", true},
+		{"similar prefix", "storage: {git: {branch: app/logs/daily}}", true},
 		{"own branch", "storage: {git: {remote: 'ssh://git@git.example/fleet.git', branch: second}}", true},
 		{"other remote", "storage: {git: {remote: 'ssh://git@git.example/other.git'}}", true},
 		{"remote name", "storage: {git: {remote: origin}}", true},
@@ -149,7 +153,7 @@ func TestRepositoriesPublishToDistinctBranches(t *testing.T) {
 
 			base := t.TempDir()
 			path := writeConfiguration(t, base, mainFile, "paths: {repositories: [first.yaml, second.yaml]}\n"+
-				"storage: {git: {remote: 'ssh://git@git.example/fleet.git'}}")
+				"storage: {git: {remote: 'ssh://git@git.example/fleet.git', branch: app/log}}")
 			writeConfiguration(t, base, "first.yaml", "paths: [/srv/first]")
 			writeConfiguration(t, base, "second.yaml", "paths: [/srv/second]\n"+testCase.second)
 

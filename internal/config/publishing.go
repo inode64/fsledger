@@ -120,11 +120,10 @@ func overlappingRemote(name, remote string, cfg *Config) error {
 	return nil
 }
 
-// validateDistinctRemotes rejects two Git repositories publishing one branch of one URL or path remote:
-// their histories are unrelated, so the remote would reject the second one's pushes forever. A remote
-// name may point anywhere and is not compared.
+// Unrelated histories cannot share a branch, and Git cannot store both a ref and a ref below it.
+// A remote name may point anywhere and is not compared across repositories.
 func (c *Config) validateDistinctRemotes() error {
-	publishers := make(map[[2]string]string)
+	publishers := make(map[string][]string)
 
 	for _, name := range c.Names() {
 		settings := c.Repositories[name].Storage.Git
@@ -137,13 +136,20 @@ func (c *Config) validateDistinctRemotes() error {
 			remote = settings.Remote
 		}
 
-		target := [2]string{remote, settings.Branch}
-		if other, exists := publishers[target]; exists {
-			return fault.New("repositories " + other + " and " + name + " publish to the same Git branch: " +
-				remote + " " + settings.Branch)
+		for _, other := range publishers[remote] {
+			branch := c.Repositories[other].Storage.Git.Branch
+			if branch == settings.Branch {
+				return fault.New("repositories " + other + " and " + name + " publish to the same Git branch: " +
+					remote + " " + branch)
+			}
+
+			if pathutil.Contains(branch, settings.Branch) || pathutil.Contains(settings.Branch, branch) {
+				return fault.New("repositories " + other + " and " + name + " publish conflicting Git branches: " +
+					branch + " and " + settings.Branch)
+			}
 		}
 
-		publishers[target] = name
+		publishers[remote] = append(publishers[remote], name)
 	}
 
 	return nil
