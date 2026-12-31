@@ -51,7 +51,10 @@ func runComplete(words []string, stdout io.Writer) error {
 
 	last := len(words) - 1
 
-	for _, candidate := range slices.Sorted(slices.Values(candidates(words[:last], words[last]))) {
+	choices := candidates(words[:last], words[last])
+	slices.Sort(choices)
+
+	for _, candidate := range slices.Compact(choices) {
 		if !strings.HasPrefix(candidate, words[last]) {
 			continue
 		}
@@ -98,19 +101,19 @@ func commandNames() []string {
 	var names []string
 
 	for line := range strings.Lines(usageText) {
-		names = append(names, strings.Split(usageFields(line)[0], "|")...)
+		commands, _ := usageFields(line)
+		names = append(names, commands...)
 	}
 
-	slices.Sort(names)
-
-	return slices.Compact(names)
+	return names
 }
 
-// usageFields are the words of a line of usageText after the name of the program.
-func usageFields(line string) []string {
+// A single synopsis may describe several commands with the same arguments.
+func usageFields(line string) ([]string, []string) {
 	_, synopsis, _ := strings.Cut(line, "fsledger ")
+	fields := strings.Fields(synopsis)
 
-	return strings.Fields(synopsis)
+	return strings.Split(fields[0], "|"), fields[1:]
 }
 
 // commandUsage is what usageText tells of a command: its options, each with its value as written there, and its
@@ -124,9 +127,9 @@ func usageOf(command string) commandUsage {
 	usage := commandUsage{options: make(map[string]string), operands: nil}
 
 	for line := range strings.Lines(usageText) {
-		fields := usageFields(line)
-		if slices.Contains(strings.Split(fields[0], "|"), command) {
-			usage.add(fields[1:])
+		commands, arguments := usageFields(line)
+		if slices.Contains(commands, command) {
+			usage.add(arguments)
 		}
 	}
 
