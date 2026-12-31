@@ -182,13 +182,8 @@ func displayValue(name, value string) string {
 		return displayTarget(value)
 	case fieldXattrs, fieldACL:
 		return displayAttributes(value)
-	case fieldMtime, fieldCtime:
-		// Every version that exists has these times, so zero is the epoch (touch -d @0), not a missing value.
-		return displayTime(value, parseTime, humanize.Instant)
-	case fieldAtime:
-		return displayTime(value, parseTime, humanize.Time)
-	case fieldBtime:
-		return displayTime(value, parseBtime, humanize.Time)
+	case fieldMtime, fieldCtime, fieldAtime, fieldBtime:
+		return displayTime(name, value)
 	case fieldSize:
 		return displaySize(value)
 	default:
@@ -196,29 +191,29 @@ func displayValue(name, value string) string {
 	}
 }
 
-func parseTime(value string) (int64, bool) {
-	nanoseconds, err := strconv.ParseInt(value, 10, 64)
+func displayTime(name, value string) string {
+	number := value
 
-	return nanoseconds, err == nil
-}
+	if name == fieldBtime {
+		var known bool
 
-// parseBtime reads a birth time the filesystem provides; an unknown one carries no time.
-func parseBtime(value string) (int64, bool) {
-	number, found := strings.CutSuffix(value, knownTrue)
-	if !found {
-		return 0, false
+		number, known = strings.CutSuffix(value, knownTrue)
+		if !known {
+			return value
+		}
 	}
 
-	return parseTime(number)
-}
-
-func displayTime(value string, parse func(string) (int64, bool), render func(int64) string) string {
-	nanoseconds, ok := parse(value)
-	if !ok {
+	nanoseconds, err := strconv.ParseInt(number, 10, 64)
+	if err != nil {
 		return value
 	}
 
-	return render(nanoseconds)
+	// Every existing version has these times, so zero is the epoch (touch -d @0).
+	if name == fieldMtime || name == fieldCtime {
+		return humanize.Instant(nanoseconds)
+	}
+
+	return humanize.Time(nanoseconds)
 }
 
 func displaySize(value string) string {
