@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
-	"flag"
 	"io"
 	"syscall"
 	"time"
@@ -28,9 +27,7 @@ const (
 
 // runMCP answers an MCP client on standard input and output with the access that mcp.yaml gives it.
 func runMCP(args []string, stdin io.ReadCloser, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet(commandMCP, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	configuration := flags.String("c", config.DefaultPath, "configuration path")
+	flags, configuration := configurationFlags(commandMCP, stderr)
 	client := flags.String("client", "", "client name in "+config.MCPFile+", next to the configuration")
 
 	operands, done, err := parseCommand(flags, args, stdout)

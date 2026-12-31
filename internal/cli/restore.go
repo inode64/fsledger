@@ -5,7 +5,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os/signal"
@@ -42,10 +41,7 @@ type restoreRequest struct {
 }
 
 func runRestore(args []string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet(commandRestore, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-
-	configuration := flags.String("c", config.DefaultPath, "configuration path")
+	flags, configuration := configurationFlags(commandRestore, stderr)
 	repository := flags.String("repository", "", "repository name")
 	date := flags.String("date", "", "restore the last version committed at or before this date")
 	overwrite := flags.String("overwrite", "off", "overwrite policy for existing entries: off, always or newer")

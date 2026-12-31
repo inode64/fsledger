@@ -60,9 +60,7 @@ func Run(args []string, stdout, stderr io.Writer) error {
 func runConfigured(command string, arguments []string, stdout, stderr io.Writer) error {
 	action := ""
 
-	flags := flag.NewFlagSet(command, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	path := flags.String("c", config.DefaultPath, "configuration path")
+	flags, path := configurationFlags(command, stderr)
 
 	debug := flags.Bool("debug", false, "run: debug logging")
 
@@ -119,25 +117,27 @@ func repositoryCommand(command string) bool {
 	return slices.Contains([]string{commandFlush, commandReport, commandOutbox, commandVerify, commandDedupe}, command)
 }
 
+func acceptsFlag(command, name string) bool {
+	switch name {
+	case "debug":
+		return command == commandRun
+	case "effective", "recipients":
+		return command == commandCheck
+	case "repository":
+		return repositoryCommand(command)
+	case "forget-unmounted":
+		return command == commandVerify
+	default:
+		return true
+	}
+}
+
 // misplacedFlag rejects an option given to a command that would ignore it silently.
 func misplacedFlag(flags *flag.FlagSet, command string) error {
 	var err error
 
 	flags.Visit(func(option *flag.Flag) {
-		accepted := true
-
-		switch option.Name {
-		case "debug":
-			accepted = command == commandRun
-		case "effective", "recipients":
-			accepted = command == commandCheck
-		case "repository":
-			accepted = repositoryCommand(command)
-		case "forget-unmounted":
-			accepted = command == commandVerify
-		}
-
-		if !accepted && err == nil {
+		if err == nil && !acceptsFlag(command, option.Name) {
 			err = fault.New("--" + option.Name + " is not accepted by " + command)
 		}
 	})

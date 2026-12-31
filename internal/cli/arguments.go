@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/fault"
 )
 
@@ -25,6 +26,15 @@ const (
 		"       " + completionUsage + "\n" +
 		"       fsledger --version"
 )
+
+func configurationFlags(command string, stderr io.Writer) (*flag.FlagSet, *string) {
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+
+	path := flags.String("c", config.DefaultPath, "configuration path")
+
+	return flags, path
+}
 
 // splitArguments lets options and operands appear in any order without mistaking a flag value for
 // an operand; -- keeps dash-prefixed operands. Unknown flags are left for the parser to report.

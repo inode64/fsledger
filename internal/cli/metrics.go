@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -24,9 +23,7 @@ const metricsTimeout = 10 * time.Second
 // runMetrics writes in Prometheus text format what the status snapshots hold. It only reads them, so it costs the
 // same whatever the size of the sources.
 func runMetrics(args []string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet(commandMetrics, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	path := flags.String("c", config.DefaultPath, "configuration path")
+	flags, path := configurationFlags(commandMetrics, stderr)
 
 	operands, done, err := parseCommand(flags, args, stdout)
 	if done {
