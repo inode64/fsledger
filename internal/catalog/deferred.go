@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/resource"
@@ -90,15 +91,15 @@ func (store *Store) SaveDeferred(ctx context.Context, paths map[string]Deferred)
 	transaction := store.begin()
 	defer resource.Close(transaction.batch)
 
-	oldest := int64(0)
+	oldest, first := int64(0), true
 
 	for path, item := range paths {
 		if old, exists := previous[path]; !exists || old != item {
 			transaction.put(key(deferredPrefix, []byte(path)), item)
 		}
 
-		if oldest == 0 || item.Since < oldest {
-			oldest = item.Since
+		if first || item.Since < oldest {
+			oldest, first = item.Since, false
 		}
 	}
 
@@ -112,7 +113,7 @@ func (store *Store) SaveDeferred(ctx context.Context, paths map[string]Deferred)
 
 	transaction.state.Stats.DeferredSince = oldest
 	if transaction.batch.Count() == 0 || ctx.Err() != nil {
-		return fault.Wrap("save deferred paths", ctx.Err())
+		return fault.Wrap("save deferred paths", errors.Join(transaction.err, ctx.Err()))
 	}
 
 	return transaction.commit()

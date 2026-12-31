@@ -156,3 +156,23 @@ func TestExcludedObservationRetiresTrackingWithoutDeletionAlert(t *testing.T) {
 		t.Fatal("source was removed", err)
 	}
 }
+
+func TestDeferredSinceIncludesZero(t *testing.T) {
+	t.Parallel()
+	store := testStore(t)
+
+	paths := map[string]Deferred{"/first": {}}
+	for stamp := int64(1); stamp <= 16; stamp++ {
+		paths["/later"] = Deferred{Since: stamp, Policy: "", Signature: ""}
+
+		err := store.SaveDeferred(t.Context(), paths)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		stats, err := store.Stats(t.Context())
+		if err != nil || stats.DeferredSince != 0 {
+			t.Fatal("ignored earliest timestamp", stats.DeferredSince, err)
+		}
+	}
+}
