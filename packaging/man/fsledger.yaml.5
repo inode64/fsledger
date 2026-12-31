@@ -82,6 +82,11 @@ Optional five-field cron expression replacing interval. Set the IANA time zone
 in watch.reconcile.timezone (default UTC). For example, schedule "15 3 * * *"
 with timezone Europe/Madrid runs at 03:15 local time.
 All schedules reject embedded TZ= and CRON_TZ= assignments.
+For scans and reports, use "*/5 3 * * *" for every five minutes from 03:00
+through 03:55, "0-5 3 * * *" for every minute from 03:00 through 03:05,
+or "5,15 3 * * *" for just 03:05 and 03:15 in the configured time zone.
+The check command rejects ranges starting with a wildcard such as *-5 and
+empty list items such as the missing value in 5,,15.
 Explicit schedule replaces the inherited interval and explicit interval replaces
 the inherited schedule. Specifying both in the same document is an error.
 The existing scanner traverses the whole selected repository and reuses its

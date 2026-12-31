@@ -568,6 +568,17 @@ intervalos o expresiones cron de cinco campos. Para ejecutar ambos escaneos a la
 `integrity.hash.full_scan_timezone`. Los informes usan su propia zona, `reports.timezone`.
 Las tres opciones usan UTC por defecto. No incluyas `TZ=` ni `CRON_TZ=` en el cron.
 
+Los escaneos y los informes usan la misma sintaxis cron. Estos ejemplos usan UTC.
+
+| Horario | Ejecuciones diarias |
+| --- | --- |
+| `*/5 3 * * *` | Cada cinco minutos desde las 03:00 hasta las 03:55 |
+| `0-5 3 * * *` | Cada minuto desde las 03:00 hasta las 03:05 |
+| `5,15 3 * * *` | A las 03:05 y a las 03:15 |
+
+Ejecuta `fsledger check` antes de reiniciar. Rechaza los rangos que empiezan por
+un comodín, como `*-5`, y las listas con valores ausentes, como `5,,15`.
+
 Un recorrido programado observa el
 estado que existe al ejecutarse, por lo que no recoge cambios que aparezcan y desaparezcan
 entre escaneos. El [perfil nocturno completo](examples/services/web-polling.yaml)

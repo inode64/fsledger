@@ -548,6 +548,17 @@ set `watch.reconcile.timezone` and `integrity.hash.full_scan_timezone` to
 `Europe/Madrid`. Reports use their own `reports.timezone`. All three default to UTC.
 Keep `TZ=` and `CRON_TZ=` out of the cron expressions.
 
+Scans and reports use the same cron syntax. The following examples use UTC.
+
+| Schedule | Runs each day |
+| --- | --- |
+| `*/5 3 * * *` | Every five minutes from 03:00 through 03:55 |
+| `0-5 3 * * *` | Every minute from 03:00 through 03:05 |
+| `5,15 3 * * *` | At 03:05 and 03:15 |
+
+Run `fsledger check` before restarting. It rejects ranges starting with a wildcard
+such as `*-5` and lists with missing values such as `5,,15`.
+
 A scheduled scan observes the state
 that exists when it runs, so it does not capture changes that appear and disappear
 between scans. The [complete nightly profile](examples/services/web-polling.yaml)
