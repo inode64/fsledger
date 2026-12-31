@@ -844,3 +844,57 @@ func TestXFSProbeReachesReflinkCheckWithoutSharing(t *testing.T) {
 		}
 	}
 }
+
+func TestRunKeepsCompatibleSourceForLaterBatches(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	records := duplicates(t, root, "file-", batchFiles+2, integrity.MinimumSharedSize, "x")
+
+	// Only the first and last files share a layout. The intervening batch has another.
+	other := func(fd int64) bool {
+		name := filepath.Base(pathOf(t, fd))
+
+		return name != blamedSource && name != "file-"+strconv.Itoa(batchFiles+1)
+	}
+
+	summary, err := runOnce(t, records, []string{root}, func(source int, value *unix.FileDedupeRange) error {
+		for index := range value.Info {
+			target := &value.Info[index]
+			if other(int64(source)) == other(target.Dest_fd) {
+				target.Bytes_deduped = value.Src_length
+			} else {
+				target.Status = -int32(unix.EINVAL)
+			}
+		}
+
+		return nil
+	})
+	if err != nil || summary.Files != batchFiles || summary.Unsupported != 1 {
+		t.Fatalf("summary %+v: %v", summary, err)
+	}
+}
+
+func TestRunCountsChangedBatchBeforeRegrouping(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	records := duplicates(t, root, "file-", 3, integrity.MinimumSharedSize, "x")
+
+	summary, err := runOnce(t, records, []string{root}, func(_ int, value *unix.FileDedupeRange) error {
+		for index := range value.Info {
+			target := &value.Info[index]
+			target.Status = -int32(unix.EINVAL)
+
+			err := os.Truncate(pathOf(t, target.Dest_fd), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		return nil
+	})
+	if err != nil || summary.Changed != 2 || summary.Unsupported != 0 || summary.Files != 0 {
+		t.Fatalf("summary %+v: %v", summary, err)
+	}
+}

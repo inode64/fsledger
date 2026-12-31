@@ -376,12 +376,19 @@ func (work *pass) openSource(ctx context.Context, members []integrity.Record) (*
 	return nil, nil
 }
 
+// A layout mismatch is specific to a pair. Keep the source for later batches
+// and collect stable refusals across batches so they can share with one another.
+type retries struct {
+	other  []integrity.Record
+	layout []integrity.Record
+}
+
 func (work *pass) share(ctx context.Context, source *member, rest []integrity.Record) ([]integrity.Record, error) {
 	if work.lowOnSpace(source) {
 		return work.skip(ctx, source, rest)
 	}
 
-	var leftover []integrity.Record
+	var retry retries
 
 	blamed := false
 
@@ -393,27 +400,31 @@ func (work *pass) share(ctx context.Context, source *member, rest []integrity.Re
 
 		// A source at fault is so for the later batches too: counted once, their members regroup without it.
 		if blamed {
-			leftover = append(leftover, batch...)
+			retry.other = append(retry.other, batch...)
 
 			continue
 		}
 
 		targets := work.openTargets(source, batch)
-		moved, atFault, err := work.dedupe(ctx, source, targets)
+		atFault, err := work.dedupe(ctx, source, targets, &retry)
 
 		for _, target := range targets {
 			resource.Close(target.file)
 		}
 
-		leftover = append(leftover, moved...)
 		if err != nil {
-			return leftover, err
+			return nil, err
 		}
 
 		blamed = atFault
 	}
 
-	return leftover, nil
+	if len(retry.layout) > 0 {
+		// One member becomes the source of the next group rather than a shared destination.
+		work.summary.Unsupported++
+	}
+
+	return append(retry.layout, retry.other...), nil
 }
 
 func (work *pass) openTargets(source *member, batch []integrity.Record) []*member {
@@ -437,11 +448,8 @@ func (work *pass) openTargets(source *member, batch []integrity.Record) []*membe
 	return targets
 }
 
-// dedupe shares the source's extents with each target chunk by chunk. A target leaves at its first
-// failure; those another source may still share with are returned, and whether the source was blamed.
-func (work *pass) dedupe(ctx context.Context, source *member, targets []*member) ([]integrity.Record, bool, error) {
-	var leftover []integrity.Record
-
+// dedupe shares the source's extents chunk by chunk and reports whether the source was at fault.
+func (work *pass) dedupe(ctx context.Context, source *member, targets []*member, retry *retries) (bool, error) {
 	active := targets
 	size := source.record.Size
 
@@ -450,15 +458,15 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 
 		statuses, whole, shared, err := work.ask(ctx, source, active, offset, length)
 		if err != nil {
-			return leftover, false, err
+			return false, err
 		}
 
 		if work.sourceAtFault(source, statuses) {
 			for _, target := range active {
-				leftover = append(leftover, target.record)
+				retry.other = append(retry.other, target.record)
 			}
 
-			return leftover, true, nil
+			return true, nil
 		}
 
 		var remaining []*member
@@ -470,9 +478,9 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 			case status == nil:
 				remaining = append(remaining, target)
 			case elsewhere(source, target, status, whole):
-				leftover = append(leftover, target.record)
+				retry.other = append(retry.other, target.record)
 			default:
-				work.refusedTarget(target, status)
+				work.refusedTarget(target, status, retry)
 			}
 		}
 
@@ -484,7 +492,7 @@ func (work *pass) dedupe(ctx context.Context, source *member, targets []*member)
 
 	work.completed(source, active)
 
-	return leftover, false, nil
+	return false, nil
 }
 
 // Only targets that confirmed every byte remain active. A manual pass keeps no pairs.
@@ -550,7 +558,7 @@ func (work *pass) ask(
 }
 
 // sourceAtFault counts the source, once, when the request failed because of it: it changed since it was
-// hashed, or several targets all differ from it or reject its layout. Blaming the targets would keep them from sharing
+// hashed, or several targets all differ from it. Blaming the targets would keep them from sharing
 // with each other, on every pass while that source sorts first in its group.
 func (work *pass) sourceAtFault(source *member, statuses []error) bool {
 	// A source can change between the kernel's initial size check and a destination comparison.
@@ -564,23 +572,14 @@ func (work *pass) sourceAtFault(source *member, statuses []error) bool {
 		return true
 	}
 
-	if len(statuses) <= 1 {
-		return false
-	}
-
-	// A filesystem-wide refusal (EOPNOTSUPP or ENOTTY) cannot benefit from rotating the source.
-	switch {
-	case !slices.ContainsFunc(statuses, func(status error) bool { return !errors.Is(status, errDiffers) }):
+	differ := !slices.ContainsFunc(statuses, func(status error) bool { return !errors.Is(status, errDiffers) })
+	if len(statuses) > 1 && differ {
 		work.summary.Differs++
-	case !slices.ContainsFunc(statuses, func(status error) bool {
-		return !errors.Is(status, unix.EINVAL) && !errors.Is(status, unix.ETXTBSY)
-	}):
-		work.summary.Unsupported++
-	default:
-		return false
+
+		return true
 	}
 
-	return true
+	return false
 }
 
 // elsewhere reports a target that another source may still share with: one the kernel found on another
@@ -593,10 +592,14 @@ func elsewhere(source, target *member, status error, whole bool) bool {
 
 // refusedTarget counts a refused target as changed when it no longer has its hashed version: the kernel
 // refuses a file truncated after opening as it refuses one it cannot share.
-func (work *pass) refusedTarget(target *member, err error) {
+func (work *pass) refusedTarget(target *member, err error, retry *retries) {
 	changed := integrity.CheckVersion(target.file, target.record)
 	if errors.Is(changed, integrity.ErrUnstable) {
 		err = changed
+	} else if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.ETXTBSY) {
+		retry.layout = append(retry.layout, target.record)
+
+		return
 	}
 
 	work.refused(err)
