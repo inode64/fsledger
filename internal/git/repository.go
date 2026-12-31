@@ -216,12 +216,7 @@ func (r *Repository) runSetting(ctx context.Context, key, value string, args ...
 	git := r.command(ctx, args)
 	git.cmd.Env = append(git.cmd.Env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0="+key, "GIT_CONFIG_VALUE_0="+value)
 
-	err := git.start()
-	if err != nil {
-		return err
-	}
-
-	return git.wait()
+	return git.run()
 }
 
 // execute pipes only what a caller supplies or reads; a nil stdout is /dev/null.
@@ -233,12 +228,7 @@ func (r *Repository) execute(ctx context.Context, input string, stdout io.Writer
 
 	git.cmd.Stdout = stdout
 
-	err := git.start()
-	if err != nil {
-		return err
-	}
-
-	return git.wait()
+	return git.run()
 }
 
 // process is a prepared Git subprocess whose timeout and error shaping are shared by every caller.
@@ -294,6 +284,15 @@ func (r *Repository) command(ctx context.Context, args []string) process {
 	}
 
 	return process{expired: ctx.Err, release: release, cancel: cancel, cmd: command}
+}
+
+func (p process) run() error {
+	err := p.start()
+	if err != nil {
+		return err
+	}
+
+	return p.wait()
 }
 
 // start launches Git; a failed launch releases the timeout immediately.
