@@ -6,7 +6,24 @@ All notable changes to fsledger are documented in this file. The format follows
 
 ## [Unreleased]
 
-Changes in behavior:
+## [1.2.0] - 2027-01-01
+
+### Added in 1.2.0
+
+- `fsledger check --recipients` asks the mail server of each email notifier whether it accepts the configured
+  addresses, without sending anything.
+- `fsledger metrics` writes the state of every repository in Prometheus text format, from the snapshots that
+  `status` shows.
+- `fsledger mcp --client NAME` lets an MCP client read the status, the sources, the history of changes and, with the
+  level `backup`, the resolved configuration. It changes nothing and serves only the clients of `mcp.yaml`.
+- `/usr/share/mcp-programs/fsledger.yml` tells other programs how to start the MCP server and read the metrics.
+- Bash completes the commands of `fsledger`, their options and the names of the repositories. `make install` and the
+  packages install the script, which `fsledger completion bash` also prints.
+- `notifications.suspicious.use` names who is told when an added or rewritten PHP file, image, `.htaccess`, `.user.ini`
+  or `php.ini` looks like malicious code, with the reason and the line. `notifications.ignore` does not silence these
+  alerts and `debounce` does not hold them. It is off by default.
+
+### Changed in 1.2.0
 
 - If the first Git push after startup fails, fsledger retries a URL or named remote after 10 seconds
   or `push_interval`, whichever is shorter. This lets publication resume sooner when the network comes
@@ -22,15 +39,8 @@ Changes in behavior:
   temporary file when interrupted, and says that permissions other than the executable bit are not restored.
 - `storage.git.timeout` no longer limits `fsledger restore`, which failed on trees that take longer to write.
 - Scans, status snapshots and restores of large trees use less CPU and memory.
-- `fsledger check --recipients` asks the mail server of each email notifier whether it accepts the configured
-  addresses, without sending anything.
 - `fsledger status` warns about a recipient that the mail server refuses from the first failure, instead of when the
   retries end, about a day later, and counts those notifications in `catalog.rejected_notifications`.
-- `fsledger metrics` writes the state of every repository in Prometheus text format, from the snapshots that
-  `status` shows.
-- `fsledger mcp --client NAME` lets an MCP client read the status, the sources, the history of changes and, with the
-  level `backup`, the resolved configuration. It changes nothing and serves only the clients of `mcp.yaml`.
-- `/usr/share/mcp-programs/fsledger.yml` tells other programs how to start the MCP server and read the metrics.
 - With `storage.git.bidirectional`, the log warns once when diverged histories or another conflict stop the
   synchronization, and says when it ends. A divergence was only visible in `sync_conflict` of `fsledger status`.
 - The log also warns when fetching the Git remote begins to fail, once per streak of failures, and says when it
@@ -40,15 +50,10 @@ Changes in behavior:
 - `make install-systemd` and `make install-openrc` install only the service files. A first installation runs
   `make install` before. They installed everything, so updating a unit also put back the example profiles that the
   administrator had deleted, and the daemon loaded them.
-- Bash completes the commands of `fsledger`, their options and the names of the repositories. `make install` and the
-  packages install the script, which `fsledger completion bash` also prints.
-- `notifications.suspicious.use` names who is told when an added or rewritten PHP file, image, `.htaccess`, `.user.ini`
-  or `php.ini` looks like malicious code, with the reason and the line. `notifications.ignore` does not silence these
-  alerts and `debounce` does not hold them. It is off by default.
 - AI summaries of commits and reports never include `.env`, `wp-config.php` or their copies, such as `.env.local` and
   `wp-config.php.bak`, even if `ia_include` or `reports.ai.include` selects them. A broad pattern used to send them.
 
-Fixes:
+### Fixed in 1.2.0
 
 - Events delivered out of order no longer shorten the quiet interval before a commit or delay the start of
   the `commit.max_delay` timer.
@@ -242,6 +247,7 @@ Fixes:
 First stable release: file integrity monitoring with automatic Git history, actor attribution from fanotify,
 `/proc` and Linux Audit, grouped email and Slack alerts, scheduled reports, version comparison and restore.
 
-[Unreleased]: https://github.com/inode64/fsledger/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/inode64/fsledger/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/inode64/fsledger/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/inode64/fsledger/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/inode64/fsledger/releases/tag/v1.0.0

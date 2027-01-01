@@ -20,8 +20,8 @@ y conserva el cambio igualmente.
 En Debian 12 o posterior y Ubuntu 24.04 o posterior, en x86-64:
 
 ```sh
-curl -fLO https://github.com/inode64/fsledger/releases/download/v1.1.0/fsledger_1.1.0_amd64.deb
-sudo apt install ./fsledger_1.1.0_amd64.deb
+curl -fLO https://github.com/inode64/fsledger/releases/download/v1.2.0/fsledger_1.2.0_amd64.deb
+sudo apt install ./fsledger_1.2.0_amd64.deb
 sudo rm /etc/fsledger/services/web-polling.yaml    # un ejemplo que necesita tus datos de correo
 sudo systemctl enable --now fsledger
 ```
@@ -337,7 +337,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 #### Ubuntu y Debian
 
 ```sh
-sudo apt install ./fsledger_1.1.0_amd64.deb    # o fsledger_1.1.0_amd64v3.deb, fsledger_1.1.0_arm64.deb
+sudo apt install ./fsledger_1.2.0_amd64.deb    # o fsledger_1.2.0_amd64v3.deb, fsledger_1.2.0_arm64.deb
 sudoedit /etc/fsledger/fsledger.yaml
 sudo fsledger check
 sudo systemctl enable --now fsledger
@@ -353,8 +353,8 @@ registrado, y `apt purge` borra además la configuración.
 #### Otras distribuciones
 
 ```sh
-tar -xzf fsledger-v1.1.0-linux-x86_64.tar.gz
-cd fsledger-v1.1.0-linux-x86_64
+tar -xzf fsledger-v1.2.0-linux-x86_64.tar.gz
+cd fsledger-v1.2.0-linux-x86_64
 sudo install -m 0755 fsledger /usr/bin/fsledger
 sudo install -m 0755 fsledgerd /usr/sbin/fsledgerd
 ```
