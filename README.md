@@ -366,6 +366,8 @@ script and the example configuration in `/etc/fsledger`. It neither enables nor 
 service: continue with `fsledger check` and the last steps of [OpenRC](#openrc) or [systemd](#systemd),
 without the `make` commands.
 
+That installs the latest release. To build the current `main` branch instead, accept `app-forensics/fsledger **`.
+
 ### Building from source
 
 ```sh

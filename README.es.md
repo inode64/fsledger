@@ -383,6 +383,8 @@ Instala los dos binarios, los manuales, el autocompletado de bash, las unidades 
 de OpenRC y la configuración de ejemplo en `/etc/fsledger`. No habilita ni arranca el servicio: sigue
 con `fsledger check` y los últimos pasos de [OpenRC](#openrc) o [systemd](#systemd), sin las órdenes `make`.
 
+Eso instala la última versión. Para compilar en su lugar la rama `main` actual, acepta `app-forensics/fsledger **`.
+
 ### Compilación desde el código fuente
 
 ```sh
