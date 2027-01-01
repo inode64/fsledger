@@ -348,6 +348,24 @@ pages from `man/`, `mcp-programs/fsledger.yml` to `/usr/share/mcp-programs`,
 `make install-openrc` do.
 Review the configuration as described in [Getting started](#getting-started) before running the daemon.
 
+### Gentoo
+
+The [inode64 overlay](https://github.com/inode64/inode64-overlay), which is in the official list of repositories, has the
+latest release. As root (on arm64, write `~arm64`):
+
+```sh
+emerge --ask --noreplace app-eselect/eselect-repository dev-vcs/git
+eselect repository enable inode64-overlay
+emaint sync -r inode64-overlay
+echo 'app-forensics/fsledger ~amd64' >> /etc/portage/package.accept_keywords/fsledger
+emerge --ask app-forensics/fsledger
+```
+
+It installs both binaries, the manual pages, the bash completion, the systemd units, the OpenRC
+script and the example configuration in `/etc/fsledger`. It neither enables nor starts the
+service: continue with `fsledger check` and the last steps of [OpenRC](#openrc) or [systemd](#systemd),
+without the `make` commands.
+
 ### Building from source
 
 ```sh
@@ -422,6 +440,10 @@ to use the new executable. Keep the previous version so you can revert an upgrad
 
 With the `.deb` package, install the new release with `sudo apt install ./fsledger_<version>_amd64.deb`:
 it keeps your configuration and restarts the service if it is running.
+
+On Gentoo, run `emerge --ask --update app-forensics/fsledger` and restart the service. Portage leaves
+its changes to `/etc/fsledger` for `dispatch-conf` or `etc-update`: reject there the example profiles
+that you deleted.
 
 ## Getting started
 
