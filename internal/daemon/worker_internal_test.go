@@ -520,6 +520,10 @@ func TestPublicationFailureDoesNotContaminateLocalCommits(t *testing.T) {
 		t.Fatal("network outage contaminated local filesystem state", runner.status)
 	}
 
+	if runner.publishDelay != runner.cfg.Storage.Git.PushInterval {
+		t.Fatalf("local path retried after %s", runner.publishDelay)
+	}
+
 	next := runner.publishNext
 	runner.publish(t.Context(), time.Now())
 

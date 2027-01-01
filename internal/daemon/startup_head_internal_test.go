@@ -62,3 +62,50 @@ func TestPrepareCommitWithoutHistory(t *testing.T) {
 		})
 	}
 }
+
+func TestFirstPublicationRetry(t *testing.T) {
+	t.Parallel()
+
+	runner := makeWorker(t)
+	writeSource(t, runner, "config", "initial")
+
+	err := runner.reconcile(t.Context(), "Initial snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	remote := t.TempDir()
+	gitOutput(t, runner, "remote", "add", "backup", remote)
+	runner.cfg.Storage.Git.Remote = "backup"
+
+	// Only the first push can race network startup. A sustained outage still backs off.
+	for _, delay := range []time.Duration{10 * time.Second, time.Minute, 2 * time.Minute} {
+		runner.publish(t.Context(), runner.publishNext)
+
+		if runner.publishDelay != delay || runner.status.LastPublishError == "" {
+			t.Fatalf("retry in %s, want %s, error %q", runner.publishDelay, delay, runner.status.LastPublishError)
+		}
+	}
+
+	incomingGit(t, remote, "init", "--bare")
+	runner.publish(t.Context(), runner.publishNext)
+
+	if runner.status.LastPublishedCommit != runner.status.LastCommit || runner.status.LastPublishError != "" ||
+		runner.publishDelay != 0 {
+		t.Fatalf("publication did not recover: %+v", runner.status)
+	}
+
+	writeSource(t, runner, "config", "updated")
+
+	err = runner.reconcile(t.Context(), "Local change")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	gitOutput(t, runner, "remote", "remove", "backup")
+	runner.publish(t.Context(), runner.publishNext)
+
+	if runner.publishDelay != runner.cfg.Storage.Git.PushInterval {
+		t.Fatalf("later failure retried after %s", runner.publishDelay)
+	}
+}

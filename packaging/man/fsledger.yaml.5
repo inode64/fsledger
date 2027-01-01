@@ -530,6 +530,10 @@ storage.git.remote enables optional publication to storage.git.branch (default
 main).
 An empty remote disables it. push_interval defaults to 1m and push_timeout to
 30s.
+The first push after startup can precede network setup. If that push to a
+URL or named remote fails, the first retry waits 10 seconds or push_interval,
+whichever is shorter. Further failures double the wait, with push_interval
+as the minimum and 15 minutes as the cap unless push_interval is longer.
 remote accepts a configured Git remote name, an absolute local path, or an SSH
 or HTTPS URL. Local paths cannot contain a NUL byte.
 An SSH URL must include a repository path, as in

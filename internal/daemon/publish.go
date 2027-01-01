@@ -2,12 +2,16 @@ package daemon
 
 import (
 	"context"
+	"path/filepath"
 	"time"
 
 	"github.com/inode64/fsledger/internal/config"
 )
 
-const maximumPublishBackoff = 15 * time.Minute
+const (
+	startupPublishRetry   = 10 * time.Second
+	maximumPublishBackoff = 15 * time.Minute
+)
 
 // Publication runs in the repository worker, serialized with commits and maintenance.
 func (w *worker) publish(ctx context.Context, now time.Time) {
@@ -32,9 +36,14 @@ func (w *worker) publish(ctx context.Context, now time.Time) {
 		}
 
 		w.publishDelay = doubledDelay(w.publishDelay, settings.PushInterval, maximumPublishBackoff)
+		// The first push can precede network setup. A named remote can use the network too.
+		if w.publishNext.IsZero() && !filepath.IsAbs(settings.Remote) {
+			w.publishDelay = min(w.publishDelay, startupPublishRetry)
+		}
+
 		w.publishNext = time.Now().Add(w.publishDelay)
 		w.status.LastPublishError = err.Error()
-		w.logger.Warn("Git publication failed", "error", err)
+		w.logger.Warn("Git publication failed", "error", err, "retry_in", w.publishDelay)
 
 		return
 	}

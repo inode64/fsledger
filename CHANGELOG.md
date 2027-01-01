@@ -8,6 +8,9 @@ All notable changes to fsledger are documented in this file. The format follows
 
 Changes in behavior:
 
+- If the first Git push after startup fails, fsledger retries a URL or named remote after 10 seconds
+  or `push_interval`, whichever is shorter. This lets publication resume sooner when the network comes
+  up after the daemon. The warning shows the time until the next attempt.
 - `notifications.ignore_known_files` now requires a match on the file's own path. A match on a parent
   directory alone used to silence alerts for nested files with the same SHA256 and mode. Use a trailing
   slash or `/**` to select the entire directory tree.
