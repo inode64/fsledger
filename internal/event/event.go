@@ -53,6 +53,8 @@ type Raw struct {
 	// SinceBoot is CLOCK_BOOTTIME when the kernel event was read, the clock of /proc/<pid>/stat
 	// start times; zero means unknown. Without a PIDFD, it proves the PID still names the writer.
 	SinceBoot time.Duration
+	// Process tells the writer apart from any other since boot, even once its PID is reused; zero means unknown.
+	Process uint64
 	// Reaped records fanotify's FAN_NOPIDFD: the writer was gone before the event was read.
 	Reaped bool
 }

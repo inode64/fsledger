@@ -54,6 +54,9 @@ An event names the path that a program used. A file written through one of its
 hard links is recorded at once under that name, and under its other watched
 names at the next reconciliation.
 .PP
+A program that exits before all its events are read keeps the identity observed
+in an earlier one. This needs Linux 6.9 or later.
+.PP
 Explicit polling reuses the full repository scanner and inventory, without
 fanotify/inotify marks or passive Audit attribution. Interval or cron schedules
 can control ordinary traversal and full hashing independently. For polling,

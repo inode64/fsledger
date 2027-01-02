@@ -12,7 +12,6 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 	"github.com/inode64/fsledger/internal/resource"
 
-	procattr "github.com/inode64/fsledger/internal/attribution/proc"
 	"github.com/inode64/fsledger/internal/event"
 	"github.com/inode64/fsledger/internal/watcher"
 )
@@ -248,7 +247,7 @@ func (w *worker) transfer(ctx context.Context, detector watcher.Watcher) {
 
 func (w *worker) resolveProcess(ctx context.Context, raw event.Raw) event.Raw {
 	if raw.PID > 0 {
-		raw.Actor = procattr.Resolve(ctx, raw)
+		raw.Actor = w.writers.Resolve(ctx, raw)
 		if !raw.Actor.Known {
 			w.logger.Debug("loss of attribution", "pid", raw.PID, "path", raw.Path,
 				"reason", raw.Actor.UnavailableReason)

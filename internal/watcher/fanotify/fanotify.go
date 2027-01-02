@@ -501,14 +501,6 @@ func (w *Watcher) handle(record []byte, metadata int) error {
 		return err
 	}
 
-	// A queued pidfd stays open until the worker resolves its process: with every group's queue full, they
-	// would exhaust the daemon's descriptors. Past pidfdBacklog the process must predate the event instead.
-	if pidfd != nil && len(w.queue.Channel) >= pidfdBacklog {
-		resource.OptionalFile(pidfd)
-
-		pidfd = nil
-	}
-
 	if record[4] != unix.FANOTIFY_METADATA_VERSION {
 		resource.OptionalFile(pidfd)
 
@@ -560,12 +552,53 @@ func (w *Watcher) handleDescriptor(descriptor, pid int, pidfd *os.File, reaped b
 		return nil
 	}
 
-	w.queue.Send(event.Raw{
+	w.send(event.Raw{
 		Path: path, PID: pid, PIDFD: pidfd, Reaped: reaped,
 		Backend: w.Name(), Time: time.Now(), SinceBoot: event.SinceBoot(), Operation: event.Write,
 	})
 
 	return nil
+}
+
+// send queues an event with the identity of its writer. A queued pidfd stays open until the worker resolves its
+// process: with every group's queue full, they would exhaust the daemon's descriptors. Past pidfdBacklog the
+// process must predate the event instead.
+func (w *Watcher) send(raw event.Raw) {
+	raw.Process = processIdentity(raw.PIDFD)
+
+	if raw.PIDFD != nil && len(w.queue.Channel) >= pidfdBacklog {
+		resource.OptionalFile(raw.PIDFD)
+
+		raw.PIDFD = nil
+	}
+
+	w.queue.Send(raw)
+}
+
+// processIdentity returns the inode of a pidfd, which since Linux 6.9 belongs to one process until the next boot,
+// even after it exits. Older kernels give every pidfd the same anonymous inode, which identifies nothing.
+func processIdentity(pidfd *os.File) uint64 {
+	if pidfd == nil {
+		return 0
+	}
+
+	descriptor := int(pidfd.Fd())
+
+	var system unix.Statfs_t
+
+	err := unix.Fstatfs(descriptor, &system)
+	if err != nil || system.Type != unix.PID_FS_MAGIC {
+		return 0
+	}
+
+	var stat unix.Stat_t
+
+	err = unix.Fstat(descriptor, &stat)
+	if err != nil {
+		return 0
+	}
+
+	return stat.Ino
 }
 
 // ignored drops events outside the root, which a file root's marked parent or a directory moved out of the

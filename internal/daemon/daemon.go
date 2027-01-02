@@ -24,6 +24,7 @@ import (
 	"github.com/inode64/fsledger/internal/resource"
 
 	"github.com/inode64/fsledger/internal/attribution/audit"
+	procattr "github.com/inode64/fsledger/internal/attribution/proc"
 	"github.com/inode64/fsledger/internal/config"
 	"github.com/inode64/fsledger/internal/exclude"
 	gitrepo "github.com/inode64/fsledger/internal/git"
@@ -70,6 +71,7 @@ type worker struct {
 	probePIDFD       pidfdProbe
 	deferred         map[string]catalog.Deferred
 	audit            *audit.Provider
+	writers          procattr.Recent
 	scanner          *integrity.Scanner
 	cfg              *config.Config
 	catalog          *catalog.Store

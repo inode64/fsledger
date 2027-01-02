@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -133,5 +134,59 @@ func TestBacklogDropsNewPIDFDs(t *testing.T) {
 
 	if last == nil || last.Path != file.Name() || last.PIDFD != nil {
 		t.Fatal("event over the backlog kept its pidfd", last)
+	}
+}
+
+// Every pidfd of a process carries one identity, which outlives the process and no other process shares.
+func TestProcessIdentityOutlivesItsProcess(t *testing.T) {
+	t.Parallel()
+
+	var (
+		pidfds     [2]*os.File
+		identities [2]uint64
+	)
+
+	for index := range pidfds {
+		command := exec.CommandContext(t.Context(), "true")
+
+		err := command.Start()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		descriptor, openErr := unix.PidfdOpen(command.Process.Pid, 0)
+		err = command.Wait()
+
+		if openErr != nil {
+			t.Skip("pidfd unavailable:", openErr)
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		pidfds[index] = os.NewFile(uintptr(descriptor), "pidfd")
+
+		t.Cleanup(func() { resource.Close(pidfds[index]) })
+
+		identities[index] = processIdentity(pidfds[index])
+	}
+
+	if identities == [2]uint64{} {
+		t.Skip("pidfds carry no identity before Linux 6.9")
+	}
+
+	if identities[0] == 0 || identities[0] == identities[1] || identities[0] != processIdentity(pidfds[0]) {
+		t.Fatal("pidfds do not tell processes apart:", identities)
+	}
+
+	file, err := os.Create(filepath.Join(t.TempDir(), "file"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resource.Close(file)
+
+	if processIdentity(file) != 0 || processIdentity(nil) != 0 {
+		t.Fatal("a file without process identity got one")
 	}
 }

@@ -6,6 +6,12 @@ All notable changes to fsledger are documented in this file. The format follows
 
 ## [Unreleased]
 
+### Fixed since 1.2.0
+
+- On Linux 6.9 or later, a program that exits right after writing a file, such as `tar`, `cp` or `sed -i`, no longer
+  counts as a second, unknown writer of it. The change lost its user and process, often with the reason
+  `conflicting actors`, although fsledger had identified the program in an earlier event.
+
 ## [1.2.0] - 2027-01-01
 
 ### Added in 1.2.0
