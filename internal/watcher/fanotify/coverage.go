@@ -30,7 +30,7 @@ var errOtherFilesystem = errors.New("directory is on another filesystem than the
 // A marked directory that is gone stays covered: every name in it left before it did, and the kernel queued those
 // events for this watcher. The inotify ones, without an actor, may come later and would conflict with them.
 func (w *Watcher) Covers(path string) bool {
-	if w.mode != ModeDFIDName || w.coverageLost.Load() || w.queue.HasLoss() || !pathutil.Contains(w.path, path) {
+	if !w.Covering(path) {
 		return false
 	}
 
@@ -42,6 +42,11 @@ func (w *Watcher) Covers(path string) bool {
 	}
 
 	return found && heldDirectory(parent, identity)
+}
+
+// Covering reports that directories are marked as they appear around path, whether or not its own one is yet.
+func (w *Watcher) Covering(path string) bool {
+	return w.mode == ModeDFIDName && !w.coverageLost.Load() && !w.queue.HasLoss() && pathutil.Contains(w.path, path)
 }
 
 // directoryMark is what is remembered of a marked directory. A server may have more than 100,000 of them, so it

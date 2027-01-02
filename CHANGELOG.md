@@ -20,6 +20,8 @@ All notable changes to fsledger are documented in this file. The format follows
   in the summary and as `name:`. It said only `process modified files`.
 - Deleting a directory tree, as `rm -r` or the update of a plugin does, keeps the user and process of the program. Its
   files were deleted before fsledger could name their directory, which gave `conflicting actors` almost every time.
+- Creating a directory tree, as `cp -r` or the installation of a plugin does, keeps the user and process of the program.
+  Files created before fsledger had marked their new directory gave `conflicting actors` in most cases.
 - After a source directory itself is replaced, as a deployment that swaps the root of a website does, changes in the new
   directory keep their user and process. They lacked both for up to 30 seconds. The replacement also names its program,
   unless it exits at once, as `mv` does.

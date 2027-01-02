@@ -234,7 +234,7 @@ func (w *worker) transfer(ctx context.Context, detector watcher.Watcher) {
 		case <-ctx.Done():
 			return
 		case raw := <-detector.Events():
-			if w.nativeCovers(*raw) {
+			if w.nativeCovers(ctx, *raw) {
 				resource.OptionalFile(raw.PIDFD)
 
 				continue

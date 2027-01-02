@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/inode64/fsledger/internal/event"
 
@@ -41,15 +42,43 @@ func (w *worker) startWatchers(ctx context.Context) {
 
 // nativeCovers reports an inotify event that fanotify's directory marks delivered too. No mark sees a mount
 // or unmount, so the reconciliation inotify requests for a remounted directory is never one of them.
-func (w *worker) nativeCovers(raw event.Raw) bool {
+// A program that creates a directory fills it while fanotify is still marking it: an event not covered yet is looked
+// at again once it is markingGrace old. Its path is committed with the new directory, under the actor of that one, and
+// without the wait it would conflict with it.
+func (w *worker) nativeCovers(ctx context.Context, raw event.Raw) bool {
 	if raw.Backend != event.Inotify || raw.Reason != "" {
 		return false
 	}
 
+	if w.anyFanotify(func(detector *fanotify.Watcher) bool { return detector.Covers(raw.Path) }) {
+		return true
+	}
+
+	if !w.anyFanotify(func(detector *fanotify.Watcher) bool { return detector.Covering(raw.Path) }) {
+		return false
+	}
+
+	wait := time.NewTimer(time.Until(raw.Time.Add(markingGrace)))
+	defer wait.Stop()
+
+	select {
+	case <-ctx.Done():
+		return false
+	case <-wait.C:
+	}
+
+	return w.anyFanotify(func(detector *fanotify.Watcher) bool { return detector.Covers(raw.Path) })
+}
+
+// markingGrace is measured from the event, so a burst waits once, not once per event. The detector's queue holds
+// what arrives meanwhile.
+const markingGrace = 20 * time.Millisecond
+
+func (w *worker) anyFanotify(matches func(*fanotify.Watcher) bool) bool {
 	return slices.ContainsFunc(w.watchers, func(detector watcher.Watcher) bool {
 		candidate, ok := detector.(*fanotify.Watcher)
 
-		return ok && candidate.Covers(raw.Path)
+		return ok && matches(candidate)
 	})
 }
 

@@ -45,15 +45,17 @@ func TestRemountRequestIsNotFanotifyCoverage(t *testing.T) {
 	runner := &worker{watchers: []watcher.Watcher{detector}}
 	mounted := filepath.Join(root, "mounted")
 
-	if !runner.nativeCovers(event.Raw{Backend: event.Inotify, Path: mounted}) {
+	if !runner.nativeCovers(t.Context(), event.Raw{Backend: event.Inotify, Path: mounted}) {
 		t.Fatal("fanotify does not cover the entries of its root")
 	}
 
-	if runner.nativeCovers(event.Raw{Backend: event.Inotify, Path: mounted, Reason: inotify.RemountReason}) {
+	remount := event.Raw{Backend: event.Inotify, Path: mounted, Reason: inotify.RemountReason}
+	if runner.nativeCovers(t.Context(), remount) {
 		t.Fatal("the remount request was dropped as a duplicate of fanotify's events")
 	}
 
-	if runner.nativeCovers(event.Raw{Backend: event.Inotify, Path: mounted, Reason: inotify.ParentReason}) {
+	parent := event.Raw{Backend: event.Inotify, Path: mounted, Reason: inotify.ParentReason}
+	if runner.nativeCovers(t.Context(), parent) {
 		t.Fatal("the parent replacement request was dropped as a duplicate")
 	}
 }
