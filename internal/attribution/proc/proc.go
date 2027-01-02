@@ -18,8 +18,9 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 )
 
-// Resolve reads start time before and after enrichment and checks pidfd liveness.
-// Without a pidfd, the process must provably predate the event: its PID may have been reused.
+// Resolve keeps only what it read while the pidfd showed the process alive.
+// Without a pidfd, the process must provably predate the event, as its PID may have been reused, and its start time
+// is read again after enrichment.
 // Nothing is cached per process, avoiding stale identities after PID reuse.
 func Resolve(ctx context.Context, raw event.Raw) event.Actor {
 	return resolveActor(ctx, raw, nil)
@@ -61,20 +62,51 @@ func resolveActor(ctx context.Context, raw event.Raw, observedAt *time.Time) eve
 
 	actor := event.Actor{PID: raw.PID, StartTime: stat.Starttime, Known: true}
 
-	enrich(process, &actor)
+	enrichUser(process, &actor)
+	enrichLogin(&actor)
+
+	if raw.PIDFD != nil {
+		liveErr = alive(raw.PIDFD)
+		if liveErr != nil {
+			return event.Actor{UnavailableReason: liveErr.Error()}
+		}
+
+		return enrichWhileAlive(process, raw.PIDFD, actor)
+	}
+
+	return enrichAndRecheck(process, actor)
+}
+
+// enrichAndRecheck adds the program without a pidfd: only an unchanged start time tells that the PID still names the
+// same process.
+func enrichAndRecheck(process procfs.Proc, actor event.Actor) event.Actor {
+	enrichExecutable(process, &actor)
+	enrichCommand(process, &actor)
 
 	after, err := process.Stat()
 	if err != nil {
 		return event.Actor{UnavailableReason: "recheck process stat: " + err.Error()}
 	}
 
-	if after.Starttime != stat.Starttime {
+	if after.Starttime != actor.StartTime {
 		return event.Actor{UnavailableReason: "process start time changed"}
 	}
 
-	liveErr = alive(raw.PIDFD)
-	if liveErr != nil {
-		return event.Actor{UnavailableReason: liveErr.Error()}
+	return actor
+}
+
+// enrichWhileAlive adds the program to an actor read while the process ran. A short command often exits meanwhile:
+// it keeps the user and every detail read before.
+func enrichWhileAlive(process procfs.Proc, pidfd *os.File, actor event.Actor) event.Actor {
+	for _, enrich := range []func(procfs.Proc, *event.Actor){enrichExecutable, enrichCommand} {
+		detailed := actor
+		enrich(process, &detailed)
+
+		if alive(pidfd) != nil {
+			return actor
+		}
+
+		actor = detailed
 	}
 
 	return actor
@@ -109,7 +141,7 @@ func alive(pidfd *os.File) error {
 	return nil
 }
 
-func enrich(process procfs.Proc, actor *event.Actor) {
+func enrichUser(process procfs.Proc, actor *event.Actor) {
 	status, err := process.NewStatus()
 	if err == nil && status.UIDs[0] <= math.MaxUint32 && status.UIDs[1] <= math.MaxUint32 {
 		//nolint:gosec // Linux supplies bounded descriptors/UIDs; the adjacent checks or ABI define the range.
@@ -118,18 +150,20 @@ func enrich(process procfs.Proc, actor *event.Actor) {
 		actor.EUID = uint32(status.UIDs[1])
 		actor.UserKnown = true
 	}
+}
 
-	executable, executableErr := process.Executable()
-	if executableErr == nil {
+func enrichExecutable(process procfs.Proc, actor *event.Actor) {
+	executable, err := process.Executable()
+	if err == nil {
 		actor.Executable = executable
 	}
+}
 
-	command, commandErr := process.CmdLine()
-	if commandErr == nil {
+func enrichCommand(process procfs.Proc, actor *event.Actor) {
+	command, err := process.CmdLine()
+	if err == nil {
 		actor.Command = strings.Join(command, " ")
 	}
-
-	enrichLogin(actor)
 }
 
 func enrichLogin(actor *event.Actor) {

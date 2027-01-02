@@ -11,6 +11,8 @@ All notable changes to fsledger are documented in this file. The format follows
 - On Linux 6.9 or later, a program that exits right after writing a file, such as `tar`, `cp` or `sed -i`, no longer
   counts as a second, unknown writer of it. The change lost its user and process, often with the reason
   `conflicting actors`, although fsledger had identified the program in an earlier event.
+- A short command that exits while fsledger reads its details from `/proc` keeps its user, and its program if that had
+  been read. Everything was discarded and the change had no actor.
 - After a source directory itself is replaced, as a deployment that swaps the root of a website does, changes in the new
   directory keep their user and process. They lacked both for up to 30 seconds. The replacement also names its program,
   unless it exits at once, as `mv` does.

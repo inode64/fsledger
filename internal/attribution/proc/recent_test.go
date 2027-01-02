@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/inode64/fsledger/internal/attribution/proc"
 	"github.com/inode64/fsledger/internal/event"
 )
@@ -34,6 +36,16 @@ func TestRecentKeepsIdentityOfExitedWriter(t *testing.T) {
 	err = input.Close()
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	// Until its parent waits for it, an exited process keeps its user but not its program.
+	err = unix.Waitid(unix.P_PID, command.Process.Pid, nil, unix.WEXITED|unix.WNOWAIT, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if exited := recent.Resolve(t.Context(), raw); exited != live {
+		t.Fatalf("the exited writer lost its program: live=%+v exited=%+v", live, exited)
 	}
 
 	err = command.Wait()

@@ -31,7 +31,8 @@ func (r *Recent) Resolve(ctx context.Context, raw event.Raw) event.Actor {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 
-	if actor.Known {
+	// One that exited while it was resolved may lack the program that an earlier event had.
+	if actor.Known && actor.Command != "" {
 		r.remember(raw.Process, actor)
 
 		return actor
@@ -41,6 +42,10 @@ func (r *Recent) Resolve(ctx context.Context, raw event.Raw) event.Actor {
 		if known, found := generation[raw.Process]; found {
 			return known
 		}
+	}
+
+	if actor.Known {
+		r.remember(raw.Process, actor)
 	}
 
 	return actor
