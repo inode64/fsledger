@@ -81,9 +81,21 @@ func TestKernelFIDOnly(t *testing.T) {
 }
 
 // An update unpacked in a temporary directory is moved into place and the directory removed, often before the move
-// is read: the name it left no longer resolves, but the one it reached does, and its writer is known.
+// is read: the one it reached resolves, and its writer is known. The name it left is known only if the directory was
+// marked, and is reconciled otherwise.
 func TestKernelRenameFromDeletedDirectory(t *testing.T) {
 	t.Parallel()
+
+	for name, marked := range map[string]bool{"marked": true, "forgotten": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assertRenameFromDeletedDirectory(t, marked)
+		})
+	}
+}
+
+func assertRenameFromDeletedDirectory(t *testing.T, marked bool) {
+	t.Helper()
 	source := t.TempDir()
 	staging, target := filepath.Join(source, "staging"), filepath.Join(source, "target")
 
@@ -94,6 +106,9 @@ func TestKernelRenameFromDeletedDirectory(t *testing.T) {
 	}
 
 	detector := unreadWatcher(t, source)
+	if !marked {
+		detector.forgetMarks(staging)
+	}
 
 	moved := []string{filepath.Join(target, "plugin"), filepath.Join(target, "file")}
 	for _, path := range moved {
@@ -112,7 +127,7 @@ func TestKernelRenameFromDeletedDirectory(t *testing.T) {
 		t.Error("a move out of a deleted directory was reported as a loss:", detector.LossReason())
 	}
 
-	var reported []string
+	var reported, left []string
 
 	for len(detector.queue.Channel) > 0 {
 		raw := <-detector.queue.Channel
@@ -120,6 +135,7 @@ func TestKernelRenameFromDeletedDirectory(t *testing.T) {
 
 		if raw.Operation == event.Rename && raw.PID == os.Getpid() {
 			reported = append(reported, raw.Path)
+			left = append(left, raw.OldPath)
 		}
 	}
 
@@ -127,8 +143,12 @@ func TestKernelRenameFromDeletedDirectory(t *testing.T) {
 		t.Error("moves out of a deleted directory lost their writer:", reported)
 	}
 
-	if !detector.ReconciliationPending() {
-		t.Error("the names left in the deleted directory were not reconciled")
+	if marked != slices.Equal(left, []string{filepath.Join(staging, "plugin"), filepath.Join(staging, "file")}) {
+		t.Errorf("unexpected names in the deleted directory: %q", left)
+	}
+
+	if detector.ReconciliationPending() == marked {
+		t.Error("the names left in the deleted directory were not reconciled, or needlessly:", !marked)
 	}
 }
 

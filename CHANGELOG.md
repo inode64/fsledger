@@ -18,6 +18,8 @@ All notable changes to fsledger are documented in this file. The format follows
   shortest on Linux older than 6.13, and older than 6.9 such a command often stays unknown.
 - A change by a command that exited before its executable was read shows the short name of the process, such as `chmod`,
   in the summary and as `name:`. It said only `process modified files`.
+- Deleting a directory tree, as `rm -r` or the update of a plugin does, keeps the user and process of the program. Its
+  files were deleted before fsledger could name their directory, which gave `conflicting actors` almost every time.
 - After a source directory itself is replaced, as a deployment that swaps the root of a website does, changes in the new
   directory keep their user and process. They lacked both for up to 30 seconds. The replacement also names its program,
   unless it exits at once, as `mv` does.

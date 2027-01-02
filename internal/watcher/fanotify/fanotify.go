@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -51,12 +52,16 @@ type Watcher struct {
 	observe      func(event.Raw)
 	queue        *watcher.Queue
 	// marks is shared by the reader, coverage refreshes and Covers.
-	marks pathindex.Index[watcher.DirectoryIdentity]
-	mode  string
-	path  string
+	marks pathindex.Index[directoryMark]
+	// directories finds the path of a marked directory by the key of its handle once it is deleted. marksMutex
+	// guards it too.
+	directories map[uint64]string
+	mode        string
+	path        string
 	// rootParent is the marked directory that holds the root, kept apart from marks because its mask leaves out the
 	// writes to the root's siblings; zero without that mark. marksMutex guards it too.
 	rootParent    watcher.DirectoryIdentity
+	handleSeed    maphash.Seed
 	marksMutex    sync.Mutex
 	coverageEpoch uint64
 	mask          uint64
@@ -88,6 +93,7 @@ func New(path string, matcher *exclude.Matcher) (*Watcher, error) {
 		queue:        watcher.NewQueue(watcher.QueueSize),
 		done:         make(chan struct{}),
 		coverageDone: make(chan struct{}),
+		handleSeed:   maphash.MakeSeed(),
 	}
 
 	err := detector.initialize()
@@ -379,14 +385,16 @@ func (w *Watcher) finishCoverageRefresh(epoch uint64, verified map[string]bool) 
 
 	var stale []string
 
-	for path, identity := range w.marks.All() {
-		if !verified[path] && !matchesDirectory(path, identity) {
+	for path, mark := range w.marks.All() {
+		if !verified[path] && !matchesDirectory(path, mark.identity) {
 			stale = append(stale, path)
 		}
 	}
 
 	for _, path := range stale {
+		mark, _ := w.marks.Get(path)
 		w.marks.Delete(path)
+		w.forgetHandle(path, mark.handle)
 	}
 }
 

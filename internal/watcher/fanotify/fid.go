@@ -105,7 +105,7 @@ func (w *Watcher) fidPaths(info []pathInfo) (string, string, error) {
 			continue
 		}
 
-		parent, err := w.handles.Path(value.handle)
+		parent, err := w.directoryPath(value.handle)
 
 		switch {
 		case transientFIDError(err):
@@ -192,7 +192,7 @@ func transientFIDError(err error) bool {
 }
 
 func (w *Watcher) unresolvedFID(mask uint64) {
-	// A deleted directory's mark dies with its inode, and a moved one leaves its name. Without a path, forgetMarks
+	// A deleted directory's mark dies with its inode, and a moved one leaves its name. Without a path, departMarks
 	// cannot drop the remembered identity, and a recreated directory that reuses the inode (no birth time) would
 	// then look covered while the kernel has no mark: mark the tree again. Nothing is left unwatched behind,
 	// though: a parent that no longer resolves was deleted, once everything in it was deleted or moved on, each
@@ -217,7 +217,7 @@ func (w *Watcher) updateDirectoryCoverage(path, old string, mask uint64, hasOld 
 		return
 	}
 
-	w.forgetMarks(departedDirectory(path, old, mask, hasOld))
+	w.departMarks(departedDirectory(path, old, mask, hasOld))
 
 	// A directory leaving the selection keeps only its own marks: Covers checks identities and accept drops
 	// paths outside the selection, and every selected directory is still marked, so nothing was lost. The

@@ -221,7 +221,7 @@ func rememberedTree(t *testing.T, root string, directories ...string) *Watcher {
 
 		// The whole fixture lives on the root's filesystem.
 		detector.device = stat.Dev
-		detector.rememberMark(directory, identityOf(t, directory))
+		detector.rememberMark(directory, identityOf(t, directory), 0)
 	}
 
 	return detector

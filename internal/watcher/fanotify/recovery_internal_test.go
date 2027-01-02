@@ -63,8 +63,8 @@ func TestVerifiedMarksAreReusedAndLossCanRecover(t *testing.T) {
 	detector.matcher = matcher
 	detector.queue = watcher.NewQueue(1)
 	detector.path = root
-	detector.rememberMark(root, identityOf(t, root))
-	detector.rememberMark(filepath.Join(root, "vanished"), identityOf(t, root))
+	detector.rememberMark(root, identityOf(t, root), 0)
+	detector.rememberMark(filepath.Join(root, "vanished"), identityOf(t, root), 0)
 	detector.refreshCoverage()
 
 	if _, exists := detector.markedIdentity(filepath.Join(root, "vanished")); exists {
@@ -325,7 +325,7 @@ func TestHealthyNameCoverageAvoidsFullPeriodicWalk(t *testing.T) {
 	detector.mode = ModeDFIDName
 	detector.path = root
 	detector.queue = watcher.NewQueue(1)
-	detector.rememberMark(root, identityOf(t, root))
+	detector.rememberMark(root, identityOf(t, root), 0)
 
 	now := time.Now()
 	if detector.needsCoverageRefresh(now, now.Add(-coverageRefreshInterval)) {
@@ -415,7 +415,7 @@ func TestMissingFileRootKeepsPollingUntilParentIsMarked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	detector.rememberMark(parent, identityOf(t, parent))
+	detector.rememberMark(parent, identityOf(t, parent), 0)
 	detector.refreshCoverage()
 
 	if detector.PollingRequired() || !detector.Covers(detector.path) {

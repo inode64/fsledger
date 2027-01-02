@@ -2,6 +2,7 @@ package fanotify
 
 import (
 	"errors"
+	"hash/maphash"
 	"os"
 	"path/filepath"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/inode64/fsledger/internal/fault"
+	"github.com/inode64/fsledger/internal/filehandle"
 	"github.com/inode64/fsledger/internal/integrity"
 	"github.com/inode64/fsledger/internal/pathindex"
 	"github.com/inode64/fsledger/internal/pathutil"
@@ -25,6 +27,8 @@ var errOtherFilesystem = errors.New("directory is on another filesystem than the
 // Recreated directories must match the marked inode before companion events can be suppressed.
 // A path outside the root is never covered: a file root's marked parent also holds its siblings, such as
 // another source's directory root, whose events this watcher drops and only inotify then delivers.
+// A marked directory that is gone stays covered: every name in it left before it did, and the kernel queued those
+// events for this watcher. The inotify ones, without an actor, may come later and would conflict with them.
 func (w *Watcher) Covers(path string) bool {
 	if w.mode != ModeDFIDName || w.coverageLost.Load() || w.queue.HasLoss() || !pathutil.Contains(w.path, path) {
 		return false
@@ -37,14 +41,24 @@ func (w *Watcher) Covers(path string) bool {
 		identity, found = w.markedRootParent()
 	}
 
-	return found && matchesDirectory(parent, identity)
+	return found && heldDirectory(parent, identity)
+}
+
+// directoryMark is what is remembered of a marked directory. A server may have more than 100,000 of them, so it
+// keeps a key of the handle instead of the handle. One that departed keeps its path alone, with no identity that a
+// directory created there could match, until a refresh of the coverage.
+type directoryMark struct {
+	identity watcher.DirectoryIdentity
+	handle   uint64
 }
 
 func (w *Watcher) markedIdentity(path string) (watcher.DirectoryIdentity, bool) {
 	w.marksMutex.Lock()
 	defer w.marksMutex.Unlock()
 
-	return w.marks.Get(path)
+	mark, found := w.marks.Get(path)
+
+	return mark.identity, found
 }
 
 func (w *Watcher) markedRootParent() (watcher.DirectoryIdentity, bool) {
@@ -54,18 +68,65 @@ func (w *Watcher) markedRootParent() (watcher.DirectoryIdentity, bool) {
 	return w.rootParent, w.rootParent != watcher.DirectoryIdentity{}
 }
 
-func (w *Watcher) rememberMark(path string, identity watcher.DirectoryIdentity) {
+// rememberMark records the directory marked at path, with the key of its handle or zero without one.
+func (w *Watcher) rememberMark(path string, identity watcher.DirectoryIdentity, handle uint64) {
 	w.marksMutex.Lock()
 	defer w.marksMutex.Unlock()
 
-	w.marks.Set(path, identity)
+	if previous, found := w.marks.Get(path); found {
+		w.forgetHandle(path, previous.handle)
+	}
+
+	w.marks.Set(path, directoryMark{identity: identity, handle: handle})
+
+	if handle == 0 {
+		return
+	}
+
+	if w.directories == nil {
+		w.directories = make(map[uint64]string)
+	}
+
+	w.directories[handle] = path
+}
+
+// forgetHandle needs marksMutex held. The directory may be remembered under another path by now.
+func (w *Watcher) forgetHandle(path string, handle uint64) {
+	if w.directories[handle] == path {
+		delete(w.directories, handle)
+	}
+}
+
+func (w *Watcher) handleKey(handle filehandle.Handle) uint64 {
+	return maphash.Bytes(w.handleSeed, handle.Bytes)
+}
+
+// directoryPath names the directory of an event. The kernel cannot name one deleted since, as rm -r does with each
+// one it empties: the path it was marked under does, unless the root is another directory by now.
+func (w *Watcher) directoryPath(handle filehandle.Handle) (string, error) {
+	path, err := w.handles.Path(handle)
+	if !transientFIDError(err) {
+		return path, err
+	}
+
+	w.marksMutex.Lock()
+	remembered, found := w.directories[w.handleKey(handle)]
+	root, marked := w.marks.Get(w.path)
+	w.marksMutex.Unlock()
+
+	if found && marked && heldDirectory(w.path, root.identity) {
+		return remembered, nil
+	}
+
+	return "", err
 }
 
 func (w *Watcher) clearMarks() {
 	w.marksMutex.Lock()
 	defer w.marksMutex.Unlock()
 
-	w.marks = pathindex.Index[watcher.DirectoryIdentity]{}
+	w.marks = pathindex.Index[directoryMark]{}
+	w.directories = nil
 	w.rootParent = watcher.DirectoryIdentity{}
 }
 
@@ -139,10 +200,22 @@ func (w *Watcher) markAt(path string, directory int) error {
 
 	err = w.addMark(identity, directory, w.mask)
 	if err != nil {
+		// Without a mark, only inotify tells what leaves the directory.
+		w.forgetMarks(path)
+
 		return err
 	}
 
-	w.rememberMark(path, identity)
+	var key uint64
+
+	if w.handles != nil {
+		handle, handleErr := w.handles.Of(directory)
+		if handleErr == nil {
+			key = w.handleKey(handle)
+		}
+	}
+
+	w.rememberMark(path, identity, key)
 
 	return nil
 }
@@ -158,18 +231,33 @@ func (w *Watcher) addMark(identity watcher.DirectoryIdentity, directory int, mas
 	return fault.Wrap("mark directory", err)
 }
 
-// forgetMarks drops the identities remembered for a directory that left its path and for its subtree. The kernel
+// departMarks drops the identities remembered for a directory that left its path and for its subtree. The kernel
 // destroys a deleted directory's marks with its inode, and a directory recreated there may reuse the inode number
 // (ext4, xfs): the stale identity would let mark skip fanotify_mark and Covers suppress companion events of an
 // unmarked directory. The subtree goes too: a moved directory takes it along, and the child deletions of a removed
 // one name a parent that may no longer resolve.
-func (w *Watcher) forgetMarks(path string) {
+func (w *Watcher) departMarks(path string) {
 	if path == "" || !pathutil.Contains(w.path, path) {
 		return
 	}
 
 	w.marksMutex.Lock()
 	defer w.marksMutex.Unlock()
+
+	for name, mark := range w.marks.Subtree(path) {
+		w.forgetHandle(name, mark.handle)
+		w.marks.Set(name, directoryMark{})
+	}
+}
+
+// forgetMarks drops everything remembered for a directory and its subtree.
+func (w *Watcher) forgetMarks(path string) {
+	w.marksMutex.Lock()
+	defer w.marksMutex.Unlock()
+
+	for name, mark := range w.marks.Subtree(path) {
+		w.forgetHandle(name, mark.handle)
+	}
 
 	w.marks.DeleteSubtree(path)
 }
@@ -203,6 +291,13 @@ func (w *Watcher) resetMarks() error {
 	w.clearMarks()
 
 	return nil
+}
+
+// heldDirectory reports that path still names the directory, or nothing since it was deleted or moved away.
+func heldDirectory(path string, identity watcher.DirectoryIdentity) bool {
+	current, err := watcher.IdentifyPath(path)
+
+	return integrity.Replaced(err) || (err == nil && current == identity)
 }
 
 func matchesDirectory(path string, identity watcher.DirectoryIdentity) bool {

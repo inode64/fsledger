@@ -43,6 +43,16 @@ func Open(path string) (*Resolver, error) {
 	return &Resolver{anchor: value}, nil
 }
 
+// Of returns the handle of an open file, equal to the one its fanotify events carry.
+func (r *Resolver) Of(fd int) (Handle, error) {
+	handle, _, err := unix.NameToHandleAt(fd, "", unix.AT_EMPTY_PATH)
+	if err != nil {
+		return Handle{}, fault.Wrap("obtain filesystem handle", err)
+	}
+
+	return Handle{Bytes: handle.Bytes(), Type: handle.Type(), FSID: r.anchor.fsid}, nil
+}
+
 // Path opens handles with O_PATH, so special files cannot block the reader.
 func (r *Resolver) Path(handle Handle) (string, error) {
 	if r.anchor.fsid != handle.FSID {
