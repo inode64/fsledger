@@ -268,6 +268,7 @@ func (m *Manager) groupActor(actor event.Actor) event.Actor {
 		actor.PID = 0
 		actor.StartTime = 0
 		actor.Executable = ""
+		actor.Name = ""
 		actor.Command = ""
 	}
 

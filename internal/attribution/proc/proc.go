@@ -56,7 +56,7 @@ func resolveActor(ctx context.Context, raw event.Raw, observedAt *time.Time) eve
 		return event.Actor{UnavailableReason: "process not proven to predate the event; its PID may have been reused"}
 	}
 
-	actor := event.Actor{PID: raw.PID, StartTime: stat.Starttime, Known: true}
+	actor := event.Actor{PID: raw.PID, StartTime: stat.Starttime, Name: stat.Comm, Known: true}
 
 	enrichUser(process, raw.PIDFD, &actor)
 

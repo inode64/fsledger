@@ -32,25 +32,35 @@ func actorDisplayFixtures() []actorDisplayFixture {
 	return []actorDisplayFixture{
 		{
 			name:      "process",
-			message:   groupMessage(actorDisplayGroup(process, "", "fanotify", "inotify"), false),
+			message:   groupMessage(actorDisplayGroup(process, "", event.Fanotify, "inotify"), false),
 			detection: "fanotify,inotify",
 			contains:  []string{"Process:", "  pid: 4242", "  executable: /usr/bin/bash", "  evidence: audit"},
 			absent:    []string{"Detection:", "  backend: fanotify,inotify"},
 		},
 		{
-			name: "grouped-processes",
+			name: "exited-process",
 			message: groupMessage(
-				actorDisplayGroup(event.Actor{Known: true, UserKnown: true}, "", "fanotify"),
+				actorDisplayGroup(event.Actor{Known: true, PID: 7, StartTime: 1, Name: "a/b\nc"}, "", event.Fanotify),
 				false,
 			),
-			detection: "fanotify",
+			detection: event.Fanotify,
+			contains:  []string{"unknown: a/b\uFFFDc modified files", `  name: "a/b\nc"`},
+			absent:    []string{"c"},
+		},
+		{
+			name: "grouped-processes",
+			message: groupMessage(
+				actorDisplayGroup(event.Actor{Known: true, UserKnown: true}, "", event.Fanotify),
+				false,
+			),
+			detection: event.Fanotify,
 			contains:  []string{"Process: unknown (grouped across processes)"},
 			absent:    nil,
 		},
 		{
 			name:      "conflict",
-			message:   groupMessage(actorDisplayGroup(event.Actor{}, "conflicting actors", "fanotify"), false),
-			detection: "fanotify",
+			message:   groupMessage(actorDisplayGroup(event.Actor{}, "conflicting actors", event.Fanotify), false),
+			detection: event.Fanotify,
 			contains:  []string{"unknown: filesystem changes detected", "Reason: conflicting actors"},
 			absent:    []string{"Actor: unknown"},
 		},

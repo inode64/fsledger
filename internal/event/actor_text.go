@@ -11,4 +11,5 @@ const (
 	ActorReason          = "Reason:"
 	ActorStartTime       = "start_time:"
 	ActorExecutable      = "executable:"
+	ActorName            = "name:"
 )

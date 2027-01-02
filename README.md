@@ -1172,9 +1172,10 @@ every process or preserving every intermediate version of concurrent writes.
 The priority is to preserve the observed state without inventing an identity.
 
 Process command lines are used only in memory for local `command_regex` filters.
-Commits, catalog evidence, and notifications record the available user, PID, and executable,
-without process arguments. Git failures report exit status or cancellation without
-including command arguments or hook output in status, logs, or alerts.
+Commits, catalog evidence, and notifications record the available user, PID, and executable
+(or the short name of a process that has exited), without process arguments. Git failures
+report exit status or cancellation without including command arguments or hook output in
+status, logs, or alerts.
 
 ## License
 

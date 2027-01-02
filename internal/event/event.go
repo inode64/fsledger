@@ -27,6 +27,9 @@ type Actor struct {
 	Evidence          string `json:"evidence,omitempty"`
 	UnavailableReason string `json:"unavailable_reason,omitempty"`
 	Executable        string `json:"executable"`
+	// Name is the short name the kernel keeps for the process, which may change it: it only stands in for an
+	// executable that could not be read.
+	Name string `json:"name,omitempty"`
 	// Command is ephemeral evidence for local command_regex filters; arguments may contain credentials.
 	Command    string `json:"-"`
 	PID        int    `json:"pid"`

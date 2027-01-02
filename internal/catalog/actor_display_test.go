@@ -53,6 +53,10 @@ func TestActorLines(t *testing.T) {
 			},
 		},
 		{
+			name: "exited-process", actor: "root (0): chmod modified files\n  name: \"chmod\"", detection: "",
+			want: []string{"root (0): chmod modified files", "  name: chmod"},
+		},
+		{
 			name: "conflict", actor: actorConflict, detection: detectionFanotify,
 			want: []string{"unknown: filesystem changes detected", "Reason: conflicting actors"},
 		},

@@ -66,26 +66,33 @@ func actorMessage(actor event.Actor, preferLogin bool) string {
 			observed, realUser, login, effective)
 	}
 
+	label, program, name := event.ActorExecutable, actor.Executable, filepath.Base(actor.Executable)
+
+	switch {
+	case program != "":
+	case actor.Name != "":
+		label, program, name = event.ActorName, actor.Name, actor.Name
+	default:
+		name = "process"
+	}
+
 	// The name is process-controlled: its control characters and invalid bytes, which could add lines to the
 	// commit message, become U+FFFD. Escaping them instead would be escaped again where notices display the
-	// line; the executable line keeps the exact name.
-	executable := strings.Map(func(char rune) rune {
+	// line; the line below keeps the exact name.
+	name = strings.Map(func(char rune) rune {
 		if unicode.IsPrint(char) {
 			return char
 		}
 
 		return utf8.RuneError
-	}, filepath.Base(actor.Executable))
-	if actor.Executable == "" {
-		executable = "process"
-	}
+	}, name)
 
 	return fmt.Sprintf("%s: %s modified files"+userSection+`Process:
   pid: %d
   `+event.ActorStartTime+` %d%s
-  `+event.ActorExecutable+` %q`,
-		observed, executable, realUser, login, effective, actor.PID, actor.StartTime,
-		processStart(actor.StartTime), actor.Executable)
+  %s %q`,
+		observed, name, realUser, login, effective, actor.PID, actor.StartTime,
+		processStart(actor.StartTime), label, program)
 }
 
 func reconciliationMessage(reason string) string {

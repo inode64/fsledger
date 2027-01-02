@@ -82,6 +82,10 @@ func TestExitedWriterIsIdentifiedUntilItsPIDIsFree(t *testing.T) {
 		t.Fatalf("the user of an exited writer was lost: %+v", actor)
 	}
 
+	if actor.Name != "true" {
+		t.Fatalf("the name of an exited writer was lost: %+v", actor)
+	}
+
 	err = command.Wait()
 	if err != nil {
 		t.Fatal(err)

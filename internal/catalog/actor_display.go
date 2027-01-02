@@ -18,7 +18,7 @@ const unknownActorSummary = event.Unknown + ":"
 var startTimePattern = regexp.MustCompile(`^(\s*` + regexp.QuoteMeta(event.ActorStartTime) + ` )\d+ \((.+)\)$`)
 
 // ActorLines returns the actor evidence as display lines: blank lines, the Git change trailer and
-// the detection method are dropped, as is login when no identity was recorded. The executable is
+// the detection method are dropped, as is login when no identity was recorded. The program is
 // unquoted when printable and every line is escaped so process-controlled text cannot inject lines.
 func (detail Detail) ActorLines() []string {
 	lines := strings.Split(detail.Actor, "\n")
@@ -67,16 +67,23 @@ func displayActorLine(line string) string {
 	content := strings.TrimLeft(line, " ")
 	indent := line[:len(line)-len(content)]
 
-	if value, found := strings.CutPrefix(content, event.ActorExecutable+" "); found {
-		unquoted, err := strconv.Unquote(value)
-		if err == nil {
-			if humanize.Plain(unquoted) {
-				return indent + event.ActorExecutable + " " + unquoted
-			}
-
-			// Keep the quoted form so escapes are not escaped twice; Quote emits no control bytes.
-			return indent + event.ActorExecutable + " " + strconv.Quote(unquoted)
+	for _, label := range []string{event.ActorExecutable, event.ActorName} {
+		value, found := strings.CutPrefix(content, label+" ")
+		if !found {
+			continue
 		}
+
+		unquoted, err := strconv.Unquote(value)
+		if err != nil {
+			break
+		}
+
+		if humanize.Plain(unquoted) {
+			return indent + label + " " + unquoted
+		}
+
+		// Keep the quoted form so escapes are not escaped twice; Quote emits no control bytes.
+		return indent + label + " " + strconv.Quote(unquoted)
 	}
 
 	return humanize.Printable(line)
