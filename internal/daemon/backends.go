@@ -120,6 +120,8 @@ func (w *worker) tryFanotify(
 
 	candidate, err := fanotify.New(path, matcher)
 	if err == nil {
+		candidate.OnWriter(func(raw event.Raw) { w.writers.Observe(ctx, raw) })
+
 		err = candidate.Start(ctx)
 		if err == nil {
 			w.watchers = append(w.watchers, candidate)

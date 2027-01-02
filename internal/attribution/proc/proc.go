@@ -18,7 +18,8 @@ import (
 	"github.com/inode64/fsledger/internal/fault"
 )
 
-// Resolve keeps only what it read while the pidfd showed the process alive.
+// Resolve keeps only what it read while the pidfd showed that the PID still belonged to the process, which lasts
+// until its parent waits for it.
 // Without a pidfd, the process must provably predate the event, as its PID may have been reused, and its start time
 // is read again after enrichment.
 // Nothing is cached per process, avoiding stale identities after PID reuse.
@@ -33,11 +34,6 @@ func resolveActor(ctx context.Context, raw event.Raw, observedAt *time.Time) eve
 
 	if raw.Reaped {
 		return event.Actor{UnavailableReason: "writer exited before the event was read (FAN_NOPIDFD)"}
-	}
-
-	liveErr := alive(raw.PIDFD)
-	if liveErr != nil {
-		return event.Actor{UnavailableReason: liveErr.Error()}
 	}
 
 	process, err := procfs.NewProc(raw.PID)
@@ -62,16 +58,15 @@ func resolveActor(ctx context.Context, raw event.Raw, observedAt *time.Time) eve
 
 	actor := event.Actor{PID: raw.PID, StartTime: stat.Starttime, Known: true}
 
-	enrichUser(process, &actor)
-	enrichLogin(&actor)
+	enrichUser(process, raw.PIDFD, &actor)
 
 	if raw.PIDFD != nil {
-		liveErr = alive(raw.PIDFD)
-		if liveErr != nil {
-			return event.Actor{UnavailableReason: liveErr.Error()}
+		err = holdsPID(raw.PIDFD)
+		if err != nil {
+			return event.Actor{UnavailableReason: err.Error()}
 		}
 
-		return enrichWhileAlive(process, raw.PIDFD, actor)
+		return enrichWhileHeld(process, raw.PIDFD, actor)
 	}
 
 	return enrichAndRecheck(process, actor)
@@ -80,6 +75,7 @@ func resolveActor(ctx context.Context, raw event.Raw, observedAt *time.Time) eve
 // enrichAndRecheck adds the program without a pidfd: only an unchanged start time tells that the PID still names the
 // same process.
 func enrichAndRecheck(process procfs.Proc, actor event.Actor) event.Actor {
+	enrichLogin(process, &actor)
 	enrichExecutable(process, &actor)
 	enrichCommand(process, &actor)
 
@@ -95,14 +91,14 @@ func enrichAndRecheck(process procfs.Proc, actor event.Actor) event.Actor {
 	return actor
 }
 
-// enrichWhileAlive adds the program to an actor read while the process ran. A short command often exits meanwhile:
-// it keeps the user and every detail read before.
-func enrichWhileAlive(process procfs.Proc, pidfd *os.File, actor event.Actor) event.Actor {
-	for _, enrich := range []func(procfs.Proc, *event.Actor){enrichExecutable, enrichCommand} {
+// enrichWhileHeld adds the login and the program to an actor whose PID was still its own. A short command is often
+// gone meanwhile: it keeps the user and every detail read before.
+func enrichWhileHeld(process procfs.Proc, pidfd *os.File, actor event.Actor) event.Actor {
+	for _, enrich := range []func(procfs.Proc, *event.Actor){enrichLogin, enrichExecutable, enrichCommand} {
 		detailed := actor
 		enrich(process, &detailed)
 
-		if alive(pidfd) != nil {
+		if holdsPID(pidfd) != nil {
 			return actor
 		}
 
@@ -112,14 +108,21 @@ func enrichWhileAlive(process procfs.Proc, pidfd *os.File, actor event.Actor) ev
 	return actor
 }
 
-func alive(pidfd *os.File) error {
-	if pidfd == nil {
-		return nil
-	}
-
+// holdsPID fails once the PID may belong to another process. An exited process keeps it, with its user, until its
+// parent waits for it. Without permission to signal the process, only a running one is known to hold it.
+func holdsPID(pidfd *os.File) error {
 	descriptor := pidfd.Fd()
 	if descriptor > math.MaxInt32 {
 		return fault.New("invalid pidfd")
+	}
+
+	err := unix.PidfdSendSignal(int(descriptor), 0, nil, 0)
+	if err == nil {
+		return nil
+	}
+
+	if errors.Is(err, unix.ESRCH) {
+		return fault.New("writer exited before it was identified")
 	}
 
 	fds := []unix.PollFd{{Fd: int32(descriptor), Events: unix.POLLIN, Revents: 0}}
@@ -141,7 +144,22 @@ func alive(pidfd *os.File) error {
 	return nil
 }
 
-func enrichUser(process procfs.Proc, actor *event.Actor) {
+// enrichUser asks the pidfd first, since Linux 6.13 one call that takes a fraction of reading procfs: a command such as
+// chmod is gone some 20 microseconds after its event is read.
+func enrichUser(process procfs.Proc, pidfd *os.File, actor *event.Actor) {
+	if pidfd != nil {
+		var info unix.PidfdInfo
+
+		info.Mask = unix.PIDFD_INFO_CREDS
+
+		err := unix.IoctlPidfdInfo(int(pidfd.Fd()), &info)
+		if err == nil && info.Mask&unix.PIDFD_INFO_CREDS != 0 {
+			actor.UID, actor.EUID, actor.UserKnown = info.Ruid, info.Euid, true
+
+			return
+		}
+	}
+
 	status, err := process.NewStatus()
 	if err == nil && status.UIDs[0] <= math.MaxUint32 && status.UIDs[1] <= math.MaxUint32 {
 		//nolint:gosec // Linux supplies bounded descriptors/UIDs; the adjacent checks or ABI define the range.
@@ -166,8 +184,8 @@ func enrichCommand(process procfs.Proc, actor *event.Actor) {
 	}
 }
 
-func enrichLogin(actor *event.Actor) {
-	base := "/proc/" + strconv.Itoa(actor.PID)
+func enrichLogin(process procfs.Proc, actor *event.Actor) {
+	base := "/proc/" + strconv.Itoa(process.PID)
 
 	//nolint:gosec // The path is configured locally or built from a kernel PID; no remote path input is accepted.
 	login, err := os.ReadFile(filepath.Join(base, "loginuid"))

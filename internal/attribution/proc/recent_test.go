@@ -69,6 +69,31 @@ func TestRecentKeepsIdentityOfExitedWriter(t *testing.T) {
 	}
 }
 
+func TestObservedWriterIsKnownOnceItExits(t *testing.T) {
+	t.Parallel()
+
+	const writer = 7
+
+	raw := event.Raw{PID: os.Getpid(), SinceBoot: readLater(t)}
+	recent := new(proc.Recent)
+
+	// Without an identity that outlives the process, nothing could find it again.
+	recent.Observe(t.Context(), raw)
+
+	raw.Process = writer
+	exited := event.Raw{PID: raw.PID, Process: writer, Reaped: true}
+
+	if actor := recent.Resolve(t.Context(), exited); actor.Known {
+		t.Fatalf("a writer without identity was remembered: %+v", actor)
+	}
+
+	recent.Observe(t.Context(), raw)
+
+	if actor := recent.Resolve(t.Context(), exited); !actor.Known || actor.PID != raw.PID {
+		t.Fatalf("the writer observed when its event was read was lost: %+v", actor)
+	}
+}
+
 func TestRecentForgetsOldWriters(t *testing.T) {
 	t.Parallel()
 

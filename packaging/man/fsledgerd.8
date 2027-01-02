@@ -55,7 +55,8 @@ hard links is recorded at once under that name, and under its other watched
 names at the next reconciliation.
 .PP
 A program that exits before all its events are read keeps the identity observed
-in an earlier one. This needs Linux 6.9 or later.
+in an earlier one. This needs Linux 6.9 or later. One that is gone before its
+first event is read, within microseconds, stays unknown.
 .PP
 Explicit polling reuses the full repository scanner and inventory, without
 fanotify/inotify marks or passive Audit attribution. Interval or cron schedules

@@ -38,10 +38,8 @@ func (r *Recent) Resolve(ctx context.Context, raw event.Raw) event.Actor {
 		return actor
 	}
 
-	for _, generation := range []map[uint64]event.Actor{r.current, r.previous} {
-		if known, found := generation[raw.Process]; found {
-			return known
-		}
+	if known, found := r.find(raw.Process); found {
+		return known
 	}
 
 	if actor.Known {
@@ -49,6 +47,31 @@ func (r *Recent) Resolve(ctx context.Context, raw event.Raw) event.Actor {
 	}
 
 	return actor
+}
+
+// Observe remembers the writer of raw unless it is known already. Called as soon as an event is read, it identifies
+// short commands that are gone microseconds later, at the cost of one lookup for the other events of a process.
+func (r *Recent) Observe(ctx context.Context, raw event.Raw) {
+	if raw.Process == 0 {
+		return
+	}
+
+	r.mutex.Lock()
+	_, known := r.find(raw.Process)
+	r.mutex.Unlock()
+
+	if !known {
+		r.Resolve(ctx, raw)
+	}
+}
+
+func (r *Recent) find(process uint64) (event.Actor, bool) {
+	actor, found := r.current[process]
+	if !found {
+		actor, found = r.previous[process]
+	}
+
+	return actor, found
 }
 
 func (r *Recent) remember(process uint64, actor event.Actor) {

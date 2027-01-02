@@ -13,6 +13,9 @@ All notable changes to fsledger are documented in this file. The format follows
   `conflicting actors`, although fsledger had identified the program in an earlier event.
 - A short command that exits while fsledger reads its details from `/proc` keeps its user, and its program if that had
   been read. Everything was discarded and the change had no actor.
+- A command that lives for microseconds, such as `chmod` or a small `cp`, is identified as soon as its event is read,
+  and for as long as its PID is still its own. Most of them left changes without user or process. The time left is
+  shortest on Linux older than 6.13, and older than 6.9 such a command often stays unknown.
 - After a source directory itself is replaced, as a deployment that swaps the root of a website does, changes in the new
   directory keep their user and process. They lacked both for up to 30 seconds. The replacement also names its program,
   unless it exits at once, as `mv` does.

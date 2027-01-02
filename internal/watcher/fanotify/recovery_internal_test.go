@@ -31,7 +31,7 @@ func TestDeletedDescriptorRequestsReconciliationWithoutLoss(t *testing.T) {
 	detector := new(Watcher)
 	detector.queue = watcher.NewQueue(1)
 
-	err = detector.handleDescriptor(int(file.Fd()), 0, nil, false)
+	err = detector.handleDescriptor(int(file.Fd()), event.Raw{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestDetachedHardlinkRequestsReconciliation(t *testing.T) {
 
 	detector.queue = watcher.NewQueue(1)
 
-	err = detector.handleDescriptor(int(file.Fd()), 0, nil, false)
+	err = detector.handleDescriptor(int(file.Fd()), event.Raw{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestRealDeletedSuffixIsNotDiscarded(t *testing.T) {
 
 	detector.queue, detector.matcher, detector.path = watcher.NewQueue(1), matcher, filepath.Dir(file.Name())
 
-	err = detector.handleDescriptor(int(file.Fd()), 0, nil, false)
+	err = detector.handleDescriptor(int(file.Fd()), event.Raw{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func TestEventOutsideRootIsDiscarded(t *testing.T) {
 	detector.queue, detector.matcher = watcher.NewQueue(1), matcher
 	detector.path = filepath.Join(filepath.Dir(file.Name()), "root")
 
-	err = detector.handleDescriptor(int(file.Fd()), 0, nil, false)
+	err = detector.handleDescriptor(int(file.Fd()), event.Raw{})
 	if err != nil || len(detector.queue.Channel) != 0 {
 		t.Fatal("event outside the root was queued", err)
 	}

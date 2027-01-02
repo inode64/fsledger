@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -139,17 +138,17 @@ func (w *Watcher) fidPaths(info []pathInfo) (string, string, error) {
 	return "", "", fault.New("fanotify event has no resolvable FID")
 }
 
-func (w *Watcher) handleFID(data []byte, pid int, pidfd *os.File, reaped bool, mask uint64) error {
+func (w *Watcher) handleFID(data []byte, raw event.Raw, mask uint64) error {
 	info, err := parseFIDs(data)
 	if err != nil {
-		resource.OptionalFile(pidfd)
+		resource.OptionalFile(raw.PIDFD)
 
 		return err
 	}
 
 	path, old, err := w.fidPaths(info)
 	if path == "" {
-		resource.OptionalFile(pidfd)
+		resource.OptionalFile(raw.PIDFD)
 
 		if transientFIDError(err) {
 			w.unresolvedFID(mask)
@@ -170,7 +169,7 @@ func (w *Watcher) handleFID(data []byte, pid int, pidfd *os.File, reaped bool, m
 
 	if w.ignored(path) {
 		if old == "" || w.ignored(old) {
-			resource.OptionalFile(pidfd)
+			resource.OptionalFile(raw.PIDFD)
 
 			return nil
 		}
@@ -182,10 +181,8 @@ func (w *Watcher) handleFID(data []byte, pid int, pidfd *os.File, reaped bool, m
 		old = ""
 	}
 
-	w.send(event.Raw{
-		Path: path, OldPath: old, PID: pid, PIDFD: pidfd, Reaped: reaped,
-		Backend: event.Fanotify, Operation: operation(mask), Time: time.Now(), SinceBoot: event.SinceBoot(),
-	})
+	raw.Path, raw.OldPath, raw.Operation = path, old, operation(mask)
+	w.send(raw)
 
 	return nil
 }

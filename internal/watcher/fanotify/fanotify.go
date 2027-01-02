@@ -31,8 +31,10 @@ const (
 	metadataSize      = 24
 	coverageQueueSize = 64
 	infoHeaderSize    = 4
-	eventBufferSize   = 64 * 1024
-	pollMilliseconds  = 100
+	// The kernel fills the buffer for as long as a program keeps writing: a larger one would return its events when it
+	// may have exited. One event takes about 1 KiB at most.
+	eventBufferSize  = 4096
+	pollMilliseconds = 100
 	// FAN_ATTRIB requires FID groups: in fd mode, metadata changes come from the companion inotify/polling backend.
 	notificationMask = unix.FAN_CLOSE_WRITE | unix.FAN_MODIFY | unix.FAN_EVENT_ON_CHILD
 )
@@ -46,6 +48,7 @@ type Watcher struct {
 	done         chan struct{}
 	handles      *filehandle.Resolver
 	matcher      *exclude.Matcher
+	observe      func(event.Raw)
 	queue        *watcher.Queue
 	// marks is shared by the reader, coverage refreshes and Covers.
 	marks pathindex.Index[watcher.DirectoryIdentity]
@@ -97,6 +100,10 @@ func New(path string, matcher *exclude.Matcher) (*Watcher, error) {
 
 // Name identifies this detector's notifications.
 func (*Watcher) Name() string { return event.Fanotify }
+
+// OnWriter has observe called with the writer of each event as soon as it is read, before its path is known: a short
+// command exits within microseconds. observe must not block nor keep the pidfd, and is set before Start.
+func (w *Watcher) OnWriter(observe func(raw event.Raw)) { w.observe = observe }
 
 // LossReason consumes the cause of the loss reported by Dirty.
 func (w *Watcher) LossReason() string { return w.queue.LossReason() }
@@ -523,8 +530,10 @@ func (w *Watcher) handle(record []byte, metadata int) error {
 		return nil
 	}
 
+	raw := w.writtenBy(pid, pidfd, reaped)
+
 	if descriptor < 0 && w.handles != nil {
-		return w.handleFID(record[metadata:], pid, pidfd, reaped, mask)
+		return w.handleFID(record[metadata:], raw, mask)
 	}
 
 	if descriptor < 0 {
@@ -535,44 +544,55 @@ func (w *Watcher) handle(record []byte, metadata int) error {
 		return nil
 	}
 
-	return w.handleDescriptor(descriptor, pid, pidfd, reaped)
+	return w.handleDescriptor(descriptor, raw)
 }
 
-func (w *Watcher) handleDescriptor(descriptor, pid int, pidfd *os.File, reaped bool) error {
+// writtenBy starts the event of a writer, identified before anything else is done: a command such as mv exits while
+// the paths of its event are resolved.
+func (w *Watcher) writtenBy(pid int, pidfd *os.File, reaped bool) event.Raw {
+	raw := event.Raw{
+		PID: pid, PIDFD: pidfd, Reaped: reaped, Process: processIdentity(pidfd),
+		Backend: event.Fanotify, Time: time.Now(), SinceBoot: event.SinceBoot(),
+	}
+
+	if w.observe != nil {
+		w.observe(raw)
+	}
+
+	return raw
+}
+
+func (w *Watcher) handleDescriptor(descriptor int, raw event.Raw) error {
 	path, err := filehandle.DescriptorPath(descriptor)
 	if errors.Is(err, filehandle.ErrDeleted) {
-		resource.OptionalFile(pidfd)
+		resource.OptionalFile(raw.PIDFD)
 		w.transientPath()
 
 		return nil
 	}
 
 	if err != nil {
-		resource.OptionalFile(pidfd)
+		resource.OptionalFile(raw.PIDFD)
 
 		return err
 	}
 
 	if w.ignored(path) {
-		resource.OptionalFile(pidfd)
+		resource.OptionalFile(raw.PIDFD)
 
 		return nil
 	}
 
-	w.send(event.Raw{
-		Path: path, PID: pid, PIDFD: pidfd, Reaped: reaped,
-		Backend: w.Name(), Time: time.Now(), SinceBoot: event.SinceBoot(), Operation: event.Write,
-	})
+	raw.Path, raw.Operation = path, event.Write
+	w.send(raw)
 
 	return nil
 }
 
-// send queues an event with the identity of its writer. A queued pidfd stays open until the worker resolves its
+// send queues an event. A queued pidfd stays open until the worker resolves its
 // process: with every group's queue full, they would exhaust the daemon's descriptors. Past pidfdBacklog the
 // process must predate the event instead.
 func (w *Watcher) send(raw event.Raw) {
-	raw.Process = processIdentity(raw.PIDFD)
-
 	if raw.PIDFD != nil && len(w.queue.Channel) >= pidfdBacklog {
 		resource.OptionalFile(raw.PIDFD)
 
