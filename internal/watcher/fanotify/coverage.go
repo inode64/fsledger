@@ -33,6 +33,9 @@ func (w *Watcher) Covers(path string) bool {
 	parent := filepath.Dir(path)
 
 	identity, found := w.markedIdentity(parent)
+	if !found && path == w.path {
+		identity, found = w.markedRootParent()
+	}
 
 	return found && matchesDirectory(parent, identity)
 }
@@ -42,6 +45,13 @@ func (w *Watcher) markedIdentity(path string) (watcher.DirectoryIdentity, bool) 
 	defer w.marksMutex.Unlock()
 
 	return w.marks.Get(path)
+}
+
+func (w *Watcher) markedRootParent() (watcher.DirectoryIdentity, bool) {
+	w.marksMutex.Lock()
+	defer w.marksMutex.Unlock()
+
+	return w.rootParent, w.rootParent != watcher.DirectoryIdentity{}
 }
 
 func (w *Watcher) rememberMark(path string, identity watcher.DirectoryIdentity) {
@@ -56,25 +66,62 @@ func (w *Watcher) clearMarks() {
 	defer w.marksMutex.Unlock()
 
 	w.marks = pathindex.Index[watcher.DirectoryIdentity]{}
+	w.rootParent = watcher.DirectoryIdentity{}
+}
+
+// markRootParent asks for the names created, moved and deleted beside the root: the root's own mark follows the
+// directory that a deployment moves away, and only its parent reports the one put in its place. Without this mark,
+// as at a mount point, which no rename replaces, inotify reports the root without an actor.
+func (w *Watcher) markRootParent() {
+	parent := filepath.Dir(w.path)
+	if w.mode != ModeDFIDName || parent == w.path {
+		return
+	}
+
+	var identity watcher.DirectoryIdentity
+
+	directory, err := openDirectory(parent)
+	if err == nil {
+		identity, err = watcher.IdentifyDescriptor(directory)
+		if err == nil {
+			err = w.addMark(identity, directory, w.mask&^(unix.FAN_CLOSE_WRITE|unix.FAN_MODIFY))
+		}
+
+		resource.FD(directory)
+	}
+
+	if err != nil {
+		identity = watcher.DirectoryIdentity{}
+	}
+
+	w.marksMutex.Lock()
+	defer w.marksMutex.Unlock()
+
+	w.rootParent = identity
 }
 
 // mark opens path without following any symlink, so the mark lands on the directory named under the root.
 func (w *Watcher) mark(path string) error {
-	parent, name, err := integrity.OpenParent(path)
+	directory, err := openDirectory(path)
 	if err != nil {
-		return fault.Wrap("open directory to mark", err)
-	}
-
-	directory, err := integrity.OpenDirectory(parent, name, integrity.DirectoryFlags)
-	resource.FD(parent)
-
-	if err != nil {
-		return fault.Wrap("open directory to mark", err)
+		return err
 	}
 
 	defer resource.FD(directory)
 
 	return w.markAt(path, directory)
+}
+
+func openDirectory(path string) (int, error) {
+	parent, name, err := integrity.OpenParent(path)
+	if err != nil {
+		return -1, fault.Wrap("open directory to mark", err)
+	}
+
+	directory, err := integrity.OpenDirectory(parent, name, integrity.DirectoryFlags)
+	resource.FD(parent)
+
+	return directory, fault.Wrap("open directory to mark", err)
 }
 
 // markAt marks the opened directory, never path itself: path may lead elsewhere by now.
@@ -90,19 +137,25 @@ func (w *Watcher) markAt(path string, directory int) error {
 		}
 	}
 
-	// The descriptor about to be marked is checked, so a mount racing the walk cannot slip in.
-	if identity.Device != w.device {
-		return errOtherFilesystem
-	}
-
-	err = unix.FanotifyMark(w.fd, unix.FAN_MARK_ADD|unix.FAN_MARK_ONLYDIR, w.mask, directory, ".")
+	err = w.addMark(identity, directory, w.mask)
 	if err != nil {
-		return fault.Wrap("mark directory", err)
+		return err
 	}
 
 	w.rememberMark(path, identity)
 
 	return nil
+}
+
+func (w *Watcher) addMark(identity watcher.DirectoryIdentity, directory int, mask uint64) error {
+	// The descriptor about to be marked is checked, so a mount racing the walk cannot slip in.
+	if identity.Device != w.device {
+		return errOtherFilesystem
+	}
+
+	err := unix.FanotifyMark(w.fd, unix.FAN_MARK_ADD|unix.FAN_MARK_ONLYDIR, mask, directory, ".")
+
+	return fault.Wrap("mark directory", err)
 }
 
 // forgetMarks drops the identities remembered for a directory that left its path and for its subtree. The kernel

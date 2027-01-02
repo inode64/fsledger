@@ -48,9 +48,12 @@ type Watcher struct {
 	matcher      *exclude.Matcher
 	queue        *watcher.Queue
 	// marks is shared by the reader, coverage refreshes and Covers.
-	marks         pathindex.Index[watcher.DirectoryIdentity]
-	mode          string
-	path          string
+	marks pathindex.Index[watcher.DirectoryIdentity]
+	mode  string
+	path  string
+	// rootParent is the marked directory that holds the root, kept apart from marks because its mask leaves out the
+	// writes to the root's siblings; zero without that mark. marksMutex guards it too.
+	rootParent    watcher.DirectoryIdentity
 	marksMutex    sync.Mutex
 	coverageEpoch uint64
 	mask          uint64
@@ -207,6 +210,10 @@ func (w *Watcher) markTree(path string, verified map[string]bool) error {
 	path = filepath.Clean(path)
 	if !pathutil.Contains(w.path, path) {
 		return fault.New("refuse fanotify mark outside watched root: " + path)
+	}
+
+	if path == w.path {
+		w.markRootParent()
 	}
 
 	info, err := os.Lstat(path)

@@ -159,3 +159,86 @@ func unreadWatcher(t *testing.T, source string) *Watcher {
 
 	return detector
 }
+
+// A deployment that builds a site aside and swaps its directory replaces the root itself, whose own mark leaves with
+// the old one. The swap names its writer, and the new tree is watched at once, not at the next coverage check.
+func TestKernelReplacedRootKeepsItsWriter(t *testing.T) {
+	t.Parallel()
+
+	for name, swap := range map[string]func(source, next string) error{
+		"two renames": func(source, next string) error {
+			return errors.Join(os.Rename(source, source+".old"), os.Rename(next, source))
+		},
+		"exchange": func(source, next string) error {
+			return unix.Renameat2(unix.AT_FDCWD, next, unix.AT_FDCWD, source, unix.RENAME_EXCHANGE)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assertReplacedRoot(t, swap)
+		})
+	}
+}
+
+func assertReplacedRoot(t *testing.T, swap func(source, next string) error) {
+	t.Helper()
+	parent := t.TempDir()
+	source, next := filepath.Join(parent, "site"), filepath.Join(parent, "next")
+
+	err := errors.Join(os.Mkdir(source, 0o700), os.Mkdir(next, 0o700))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector := unreadWatcher(t, source)
+
+	err = errors.Join(os.WriteFile(filepath.Join(parent, "access.log"), nil, 0o600), swap(source, next))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertOnlyWritten(t, detector, source)
+
+	for len(detector.refreshPaths) > 0 {
+		err = detector.markTree(<-detector.refreshPaths, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	path := filepath.Join(source, "index.html")
+
+	err = os.WriteFile(path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertOnlyWritten(t, detector, path)
+
+	if detector.Dirty() {
+		t.Fatal("a replaced root was reported as a loss:", detector.LossReason())
+	}
+}
+
+// assertOnlyWritten reads the waiting events, which must all name path and this process.
+func assertOnlyWritten(t *testing.T, detector *Watcher, path string) {
+	t.Helper()
+
+	err := detector.readBatch(make([]byte, eventBufferSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(detector.queue.Channel) == 0 || !detector.Covers(path) {
+		t.Fatal("change without events, or left to inotify:", path, len(detector.queue.Channel))
+	}
+
+	for len(detector.queue.Channel) > 0 {
+		raw := <-detector.queue.Channel
+		resource.OptionalFile(raw.PIDFD)
+
+		if raw.Path != path || raw.PID != os.Getpid() {
+			t.Fatalf("event of another path or writer: %+v", raw)
+		}
+	}
+}

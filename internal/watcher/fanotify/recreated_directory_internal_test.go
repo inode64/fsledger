@@ -267,3 +267,45 @@ func TestRemountedFileRootMarksItsParentAgain(t *testing.T) {
 		t.Fatal("no refresh queued")
 	}
 }
+
+// The directory that holds a directory root answers for the root's own name only, and only while it is the marked one.
+func TestRootParentCoversTheRootOnly(t *testing.T) {
+	t.Parallel()
+	parent := filepath.Join(t.TempDir(), "parent")
+	root := filepath.Join(parent, "site")
+
+	err := os.MkdirAll(root, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detector := rememberedTree(t, root)
+	if detector.Covers(root) {
+		t.Fatal("a root was covered without a mark on its parent")
+	}
+
+	detector.rootParent = identityOf(t, parent)
+	if !detector.Covers(root) || detector.Covers(filepath.Join(parent, "access.log")) {
+		t.Fatal("the marked parent does not cover the root, or covers a sibling")
+	}
+
+	err = os.Rename(parent, parent+".old")
+	if err == nil {
+		err = os.MkdirAll(root, 0o700)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if detector.Covers(root) {
+		t.Fatal("a replaced parent still covers the root")
+	}
+
+	// This watcher cannot mark anything: the failed mark must be forgotten without reporting a loss.
+	detector.markRootParent()
+
+	if detector.rootParent != (watcher.DirectoryIdentity{}) || detector.Dirty() {
+		t.Fatal("a parent without a mark kept its coverage or reported a loss")
+	}
+}
